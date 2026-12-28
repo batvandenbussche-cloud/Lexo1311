@@ -5,7 +5,7 @@ import { Piano } from './audio.js';
 import { MidiInput, MicInput, midiSupported } from './inputs.js';
 import { Engine } from './engine.js';
 import { View } from './view.js';
-import { Coach, Drill, STEPS, GOAL } from './coach.js';
+import { Coach, Drill, STEPS, GOAL, weakSpot } from './coach.js';
 import { addFingers } from './fingers.js';
 import { CATALOG } from './catalog.js';
 import { decode } from './catalog-format.js';
@@ -215,6 +215,7 @@ async function importFiles(files) {
   let last = null;
   for (const f of files) {
     let rec;
+    if (/\.json$/i.test(f.name)) { await takeBackup(f); continue; }
     try {
       let data;
       try { data = await f.arrayBuffer(); } catch { throw new Error('le téléphone n’arrive pas à l’ouvrir. S’il est dans iCloud, ouvre-le une fois dans Fichiers pour le télécharger, puis réessaie.'); }
@@ -237,6 +238,41 @@ async function importFiles(files) {
   await home();
   if (last && files.length === 1) openSong(last);
 }
+
+// --- sauvegarde et installation -------------------------------------------------------
+async function takeBackup(f) {
+  try {
+    const n = await store.restore(await f.text());
+    models.clear(); await home();
+    await ask({ title: n ? 'C’est repris' : 'Tout est déjà là', text: n ? `${n} morceau${n > 1 ? 'x' : ''} et tes progrès ont retrouvé leur place.` : 'Cet appareil a déjà une version plus récente de chaque morceau.', no: null });
+  } catch (e) { await ask({ title: 'Je n’ai pas pu lire cette sauvegarde', text: e instanceof SyntaxError ? 'Le fichier est abîmé ou ce n’est pas le bon.' : e.message, no: null }); }
+}
+$('restore').onclick = () => $('file').click();
+$('backup').onclick = async () => {
+  const text = store.backup(), filename = 'lexo-piano-sauvegarde.json', done = () => ask({ title: 'Sauvegarde prête', text: 'Garde ce fichier. Sur l’autre appareil, ouvre Lexo Piano, onglet « À moi », et touche « Reprendre une sauvegarde ».', no: null });
+  try {
+    const d = await window.claude?.use?.('downloads');
+    if (d) { await d.save({ filename, data: text }); return void done(); }
+    const file = new File([text], filename, { type: 'application/json' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return void done(); }
+    const a = el('a', { href: URL.createObjectURL(file), download: filename });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    done();
+  } catch (e) { if (!/abort|declin|cancel/i.test(`${e.name} ${e.code} ${e.message}`)) ask({ title: 'La sauvegarde n’est pas partie', text: 'Ce navigateur a refusé de créer le fichier. Réessaie dans Safari ou Chrome.', no: null }); }
+};
+// installer sur l'écran d'accueil : seulement hors de Claude, et tant que ce n'est pas fait
+let installer = null;
+const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function offerInstall() {
+  const here = window.claude || window !== top || navigator.standalone || matchMedia('(display-mode: standalone)').matches || prefs.get('noinstall', false);
+  $('install').hidden = !!here || !(installer || apple);
+  $('install-go').hidden = !installer;
+  $('install-line').textContent = installer ? 'Une icône comme pour les autres applications, en plein écran, même sans internet.' : 'Dans Safari, touche le bouton Partager (le carré avec une flèche), puis « Sur l’écran d’accueil ». Tu auras une icône, le plein écran, et ça marche sans internet.';
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; offerInstall(); });
+addEventListener('appinstalled', () => { installer = null; $('install').hidden = true; });
+$('install-go').onclick = async () => { const i = installer; installer = null; await i?.prompt(); offerInstall(); };
+$('install-no').onclick = () => { prefs.set('noinstall', true); offerInstall(); };
 
 // --- page d'un morceau -------------------------------------------------------------
 function show(id) { for (const m of ['home', 'song', 'practice']) $(m).hidden = m !== id; $('nav').hidden = id !== 'home'; document.body.classList.toggle('lib', id === 'home'); if (id !== 'practice') scrollTo(0, 0); }
@@ -282,6 +318,9 @@ function songPage() {
   else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, 'Ce passage est appris. Touche une étape pour la refaire.');
   else if (mine && n.review) set('Réviser ce passage en rythme', () => startStep(p, 'tempo'), 'Tu ne l’as pas joué depuis quelques jours : une révision le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
+  const weak = c.weak();
+  $('weak').hidden = !weak.length;
+  $('weak-list').replaceChildren(...weak.map((w) => { const b = el('button', { type: 'button' }, el('b', { textContent: `Mesure ${w.spot.m + 1}` }), el('small', { textContent: w.p.R && w.p.L ? HANDS[w.spot.hand] : '' })); b.onclick = () => { S.sel = w.p.i; startSpot(w.p, w.spot); }; return el('li', {}, b); }));
   peek(p, STEPS[now].hand || 'both');
 }
 // battements par minute à cette vitesse, dans l'unité de temps de la mesure
@@ -354,6 +393,7 @@ function enter(run) {
   $('model').style.visibility = run.mode === 'listen' ? 'hidden' : '';
   show('practice');
   view.mode = settings.view; view.names = settings.names; view.fingers = settings.fingers;
+  view.labels = !run.concert; view.hands = run.hands;
   if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
   view.setScene(null);
   picture(m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
@@ -371,10 +411,17 @@ function startStep(p, step, extra = {}) {
   const m = S.model, c = m.coach, q = c.passages[S.sel] && c.root(c.passages[S.sel]) === c.root(p) ? c.passages[S.sel] : p;
   const st = STEPS[step], hands = st.hand || 'both', mode = step === 'listen' ? 'listen' : st.timed ? 'play' : 'learn';
   const from = step === 'link' && q.i ? { ...q, a: c.passages[q.i - 1].a } : q; // enchaîner : on part du passage d'avant
-  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom });
+  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot });
   const a = m.song.measures[from.a], z = m.song.measures[from.b];
   S.sel = q.i;
-  enter({ p: q, from, step, mode, hands, drill, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: st.name, tip: st.tip });
+  enter({ p: q, from, step, mode, hands, drill, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: innerWidth < 600 && st.short ? st.short : st.name, tip: extra.tip || st.tip });
+  if (drill?.task) block();
+}
+const HANDS = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
+// retravailler tout de suite un endroit précis
+function startSpot(p, spot) {
+  const two = p.R && p.L, step = spot.hand !== 'both' ? spot.hand : two ? 'both' : p.R ? 'R' : 'L';
+  startStep(p, step, { spot, tip: `Mesure ${spot.m + 1}, ${HANDS[spot.hand]} : c’est là que ça accrochait. On la reprend, puis on repart d’un peu avant.` });
 }
 function startWhole() {
   const r = Math.min(1, S.rec.stats.whole || 0.7);
@@ -385,6 +432,15 @@ function showDrill() {
   const run = S.run, d = run?.drill;
   if (!d) return;
   const dots = [];
+  if (d.task) {
+    const t = d.task, both = run.p.R && run.p.L;
+    $('drill-line').textContent = t.kind === 'before' ? `On arrive sur la mesure ${t.m + 1}` : `Mesure ${t.m + 1}, ${t.hand === 'both' ? (both ? 'deux mains' : 'l’endroit difficile') : HANDS[t.hand]}`;
+    d.side.forEach((_, i) => dots.push(i ? '' : 'now'));
+    $('dots').replaceChildren(...dots.map((c) => { const i = el('i', { className: c }); if (c) i.style.setProperty('--p', t.good ? '50%' : '0%'); return i; }));
+    $('drill').classList.add('spot'); $('skip').hidden = false; $('skip').textContent = 'Passer';
+    return;
+  }
+  $('drill').classList.remove('spot');
   if (d.timed) {
     $('drill-line').textContent = d.rate >= d.goal ? 'Dernier palier' : `Objectif : ${beats(S.model, run.p, d.goal)}`;
     for (let r = Math.min(d.start, d.rate); r <= d.goal + 0.001; r += 0.1) dots.push(r < d.rate - 0.001 ? 'ok' : r < d.rate + 0.099 ? 'now' : '');
@@ -401,9 +457,16 @@ function showDrill() {
   $('skip').hidden = d.timed || (d.stage !== 'parts' && !d.parts.length) || d.stage === 'last';
   $('skip').textContent = d.stage === 'parts' ? 'Passer' : 'Découper';
 }
-$('skip').onclick = () => { const d = S.run.drill; eng.pause(); clearTimeout(S.auto); if (d.stage === 'parts') d.skip(); else d.split(); block(); say('Touche le bouton rond quand tu es prêt.', 0); };
+$('skip').onclick = () => { const d = S.run.drill; eng.pause(); clearTimeout(S.auto); if (d.task || d.stage === 'parts') d.skip(); else d.split(); block(); say('Touche le bouton rond quand tu es prêt.', 0); };
 // place le moteur sur le fragment ou le palier en cours
-function block() { const run = S.run, d = run.drill; run.range = d.range; run.rate = d.rate; eng.set({ range: d.range, rate: run.slowed ? 0.6 : d.rate }); eng.seek(eng.startT); showRate(); showDrill(); }
+function block() {
+  const run = S.run, d = run.drill, song = eng.song, timed = d.mode === 'play';
+  run.range = d.range; run.mode = d.mode; run.hands = d.hand; run.rate = timed ? d.rate : 1;
+  eng.set({ mode: d.mode, hands: d.hand, range: d.range, rate: run.slowed ? 0.6 : run.rate, accomp: timed && settings.source !== 'mic' && settings.accomp, metro: timed ? settings.tick : settings.metro });
+  eng.seek(eng.startT);
+  const near = song.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] && (d.hand === 'both' || n.hand === d.hand));
+  view.frame(near.length ? near : view.focus, d.hand); showRate(); showDrill();
+}
 // et enchaîne tout seul : pas besoin de quitter le clavier du piano
 function goOn(text, ms = 1500) {
   const run = S.run;
@@ -495,7 +558,7 @@ $('play').onclick = toggle;
 $('model').onclick = playModel;
 
 const setMode = seg('mode', 'learn', (v) => { S.run.mode = v; eng.set({ mode: v }); });
-const setHands = seg('hands', 'both', (v) => { S.run.hands = v; eng.set({ hands: v }); });
+const setHands = seg('hands', 'both', (v) => { S.run.hands = view.hands = v; eng.set({ hands: v }); view.layout(); });
 function setRate(r) { r = Math.max(0.2, Math.min(1.5, Math.round(r * 20) / 20)); if (!S.run.model) { S.run.rate = r; if (S.run.drill?.timed) { S.run.drill.rate = r; showDrill(); } } eng.set({ rate: r }); showRate(); }
 function showRate() {
   const r = eng.opt.rate, b = beats(S.model, S.run?.p, r);
@@ -528,7 +591,11 @@ function heard() {
   const s = c.stepFor(p);
   result({ title: 'Tu l’as dans l’oreille ?', line: 'Réécoute autant que tu veux, puis commence à jouer.', acts: [{ label: STEPS[s].go, on: () => startStep(p, s) }, { label: 'Réécouter', soft: true, on: () => { eng.seek(eng.startT); toggle(); } }] });
 }
-function worstOf(res) { let w = null; for (const [m, [ok, no]] of res?.per || []) if (no && (!w || ok / (ok + no) < w.v)) w = { m, v: ok / (ok + no) }; return w; }
+// dire où ça a accroché, avec des mots simples
+function where(spot, two) {
+  const h = two && spot.hand !== 'both' ? `, ${HANDS[spot.hand]}` : '', n = spot.note ? `, vers le ${nameFr(spot.note)}` : '';
+  return { notes: `Tu as eu du mal mesure ${spot.m + 1}${h}${n}.`, slow: `Tu as hésité mesure ${spot.m + 1}${h}${n}.`, time: `Le rythme bouge un peu mesure ${spot.m + 1}${h}.` }[spot.why];
+}
 
 function judged(score, res) {
   const run = S.run, d = run.drill, c = S.model.coach;
@@ -537,13 +604,19 @@ function judged(score, res) {
     if (mic.on) stopMic();
     let next = null;
     if (run.whole && score >= 80) { S.rec.stats.whole = Math.min(1, Math.max(S.rec.stats.whole || 0, Math.round(run.rate * 10 + 1) / 10)); save(); if (run.rate < 1) next = { label: `Encore, à ${Math.round(S.rec.stats.whole * 100)} %`, on: startWhole }; }
-    const w = worstOf(res), ps = c.passages, hole = run.whole && score < 80 && w ? ps.find((p) => w.m >= p.a && w.m <= p.b) : null;
-    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}`, score, acts: [...(next ? [next] : []), ...(hole ? [{ label: `Retravailler le passage ${hole.i + 1}`, on: () => { S.sel = hole.i; startStep(hole, 'both'); } }] : []), { label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }, again] });
+    const seen = run.whole ? weakSpot(eng.song, res.log) : null, spot = seen && (score < 90 || seen.v >= 2) ? seen : null, hole = spot && c.passages.find((p) => spot.m >= p.a && spot.m <= p.b);
+    if (hole) { c.remember(hole, spot, [spot.a, spot.b]); save(); }
+    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}${hole ? ` ${where(spot, true)}` : ''}`, score, acts: [...(next ? [next] : []), ...(hole ? [{ label: `Retravailler la mesure ${spot.m + 1}`, soft: !!next, on: () => { S.sel = hole.i; startSpot(hole, spot); } }] : []), { label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }, again] });
     return;
   }
-  const { p, step } = run, r = d.push(score), late = Math.abs(res?.bias || 0) > 0.09 ? (res.bias < 0 ? ' Tu joues un peu en avance.' : ' Tu joues un peu en retard.') : '';
+  const { p, step } = run, spot = res?.log ? weakSpot(eng.song, res.log) : null, two = d.hand === 'both' && p.R && p.L;
+  // un endroit juste avant ce passage appartient au passage précédent
+  const home = spot && c.passages.find((x) => spot.m >= x.a && spot.m <= x.b);
+  if (res?.log) c.remember(home || p, spot, run.range || d.range);
+  const r = d.push(score, spot), late = Math.abs(res?.bias || 0) > 0.09 ? (res.bias < 0 ? ' Tu joues un peu en avance.' : ' Tu joues un peu en retard.') : '';
   if (d.timed && r.do === 'faster') { c.reach(p, step, d.rate); save(); }
-  if (r.do === 'done') { stepDone(p, step, score, res); return; }
+  if (r.do === 'done') { stepDone(p, step, score, res, d); return; }
+  if (res?.log) save();
   if (r.stuck && step !== 'link') {
     if (mic.on) stopMic();
     block(); hush();
@@ -553,36 +626,50 @@ function judged(score, res) {
   if (r.do === 'model') { run.keep = true; block(); say('Écoute-le encore une fois.', 0); S.auto = setTimeout(() => { if (S.run === run) playModel(); }, 1400); return; }
   const b = beats(S.model, p, d.rate);
   goOn({
+    spot: spot && `${where(spot, two)} ${two && d.task?.hand !== 'both' ? 'On reprend cette main seule.' : 'On ne travaille que ça.'}`,
+    before: 'C’est passé. On repart d’un peu avant, pour arriver dessus.', join: d.task ? 'Bien. Au même endroit, avec les deux mains.' : 'Maintenant, tout le passage.',
+    back: d.timed ? 'L’endroit est réparé. On reprend en rythme.' : 'L’endroit est réparé. On reprend tout le passage.', leave: 'On laisse reposer, on y reviendra. On reprend le passage.',
     split: r.back ? 'Presque. On repasse par les fragments.' : d.parts.length ? 'On le prend par petits bouts.' : 'Encore une fois, tranquillement.',
-    more: 'Bien. Encore une fois pareil.', next: 'C’est acquis. Fragment suivant.', join: 'Maintenant, tout le passage.', again: `Encore une fois.${late}`,
+    more: 'Bien. Encore une fois pareil.', next: 'C’est acquis. Fragment suivant.', again: `Encore une fois.${late}`,
     faster: `Propre ! On passe à ${b}.${late}`, slower: `On redescend à ${b}, calmement.${late}`,
-  }[r.do], r.do === 'split' || r.do === 'join' ? 2200 : 1500);
+  }[r.do], r.do === 'spot' ? 3400 : ['split', 'join', 'before', 'back', 'leave'].includes(r.do) ? 2400 : 1500);
 }
 
 const PRAISE = ['Bien joué', 'Bravo', 'Superbe', 'Très beau'];
-function stepDone(p, step, score, res) {
+function stepDone(p, step, score, res, d) {
   const c = S.model.coach, was = c.complete(p), stop = { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice };
-  if (mic.on) stopMic();
-  c.finish(p, step); save(); eng.seek(eng.startT);
+  c.finish(p, step);
+  const got = c.learnFrom(p, step, { score, tries: d.tries, hes: res?.hes, log: res?.log }, d.timed);
+  save(); eng.seek(eng.startT);
   const n = c.next();
   if (c.complete(p) && !was) {
+    if (mic.on) stopMic();
     result({ title: 'Passage appris !', line: n.whole ? 'C’était le dernier. Tu connais tout le morceau.' : `Tu connais maintenant ${pct(S.model)} % du morceau.`, acts: [n.whole ? { label: 'Jouer le morceau en entier', on: startWhole } : { label: `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`, on: () => { S.sel = n.p.i; startStep(n.p, n.step); } }, stop] });
     return;
   }
-  const s = c.complete(p) ? null : c.stepFor(p);
-  result({ title: PRAISE[Math.floor(Math.random() * PRAISE.length)], line: `${STEPS[step].name} : c’est fait${biasText(res)}`, acts: [s ? { label: `Suite : ${STEPS[s].name.toLowerCase()}`, on: () => startStep(p, s) } : { label: 'Continuer', on: leavePractice }, { label: 'Refaire', soft: true, on: () => startStep(p, step) }, ...(s ? [stop] : [])] });
+  const s = c.complete(p) ? null : c.stepFor(p), auto = s && s !== 'listen' && settings.source !== 'self';
+  if (!auto && mic.on) stopMic();
+  // le guide décide de la suite et dit pourquoi ; sans réponse, il enchaîne pour ne pas quitter le piano des mains
+  result({ title: PRAISE[Math.floor(Math.random() * PRAISE.length)], line: `${STEPS[step].name} : c’est fait${biasText(res)} ${s ? whyNext(step, s, got) : ''}`, auto: auto ? 6 : 0, acts: [s ? { label: `Suite : ${STEPS[s].name.toLowerCase()}`, on: () => { startStep(p, s); if (auto) S.auto = setTimeout(toggle, 1800); } } : { label: 'Continuer', on: leavePractice }, { label: 'Refaire', soft: true, on: () => startStep(p, step) }, ...(s ? [stop] : [])] });
+}
+function whyNext(step, s, got) {
+  if (got.skipped) return `Tu l’as jouée sans une hésitation : pas besoin de la reprendre au métronome. ${s === 'L' ? 'On passe à la main gauche.' : s === 'both' ? 'On met les deux mains.' : 'On continue.'}`;
+  return { Rt: 'Tes doigts connaissent le chemin : on la joue en rythme.', Lt: 'Tes doigts connaissent le chemin : on la joue en rythme.', L: 'La main droite tient toute seule : on passe à la gauche.', both: 'Chaque main tient toute seule : on les met ensemble.', tempo: step === 'both' ? 'Les notes sont là : on installe le rythme, puis la vitesse.' : 'On installe la vitesse.', link: 'On le colle au passage d’avant.' }[s] || '';
 }
 const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.bias < 0 ? ', un peu en avance sur le temps.' : ', un peu en retard sur le temps.') : '.');
 
-function result({ title, line, acts = [], score }) {
+function result({ title, line, acts = [], score, auto = 0 }) {
+  clearTimeout(S.auto);
   $('r-title').textContent = title; $('r-line').textContent = line;
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
   $('r-medal').dataset.t = `${v} %`; $('r-medal').style.setProperty('--p', `${v}%`);
-  $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { d.close(); a.on(); }; return b; }));
+  $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { clearTimeout(S.auto); d.close(); a.on(); }; return b; }));
   d.showModal();
+  const b = $('r-act').firstChild;
+  if (auto) { b.classList.add('count'); b.style.setProperty('--s', `${auto}s`); S.auto = setTimeout(() => { if (d.open && !document.hidden) b.click(); }, auto * 1000); }
 }
-$('result').addEventListener('cancel', (e) => { e.preventDefault(); $('result').close(); leavePractice(); });
+$('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout(S.auto); $('result').close(); leavePractice(); });
 
 // --- entrées : micro, câble, écran, ou sans écoute ------------------------------------------
 const touch = new Map();
@@ -591,7 +678,7 @@ const mic = new MicInput(piano, () => eng.expected(), (m) => { lastGood = piano.
   if (checking) { $('heard-note').textContent = nameFr(spell(m)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; return; }
   if (!eng.playing || eng.opt.mode !== 'learn' || piano.time - lastGood < 0.5) return;
   clearTimeout(heardT);
-  heardT = setTimeout(() => { if (!eng.playing) return; say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
+  heardT = setTimeout(() => { if (!eng.playing) return; eng.doubt(m); say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
 });
 const midi = new MidiInput((n) => { eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), () => showSource());
 function stopMic() { mic.stop(); showSource(); }
@@ -671,7 +758,7 @@ cv.addEventListener('pointermove', (e) => {
   if (!t.moved && Math.hypot(dx, dy) < 8) return;
   t.moved = true;
   eng.pause();
-  eng.seek(t.sheet ? eng.song.toSec(Math.max(0, t.beat - dx / view.ppb)) : t.pos + dy / view.pps);
+  eng.seek(t.sheet ? eng.song.toSec(Math.max(0, t.beat - dx / view.ppb)) : view.slide(t.pos, dy));
 });
 for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => {
   const t = touch.get(e.pointerId);
@@ -708,8 +795,8 @@ $('gear').onclick = () => {
   $('accomp-row').hidden = !(S.run?.free || S.run?.drill?.timed);
   sheet($('settings'));
 };
-$('names').onchange = (e) => { settings.names = view.names = e.target.checked; saveSettings(); };
-$('fingers').onchange = (e) => { settings.fingers = view.fingers = e.target.checked; saveSettings(); };
+$('names').onchange = (e) => { settings.names = view.names = e.target.checked; view.layout(); saveSettings(); };
+$('fingers').onchange = (e) => { settings.fingers = view.fingers = e.target.checked; view.layout(); saveSettings(); };
 function setMetro(v) { settings[S.run?.drill?.timed ? 'tick' : 'metro'] = v; eng.set({ metro: v }); saveSettings(); }
 $('metro').onchange = (e) => setMetro(e.target.checked);
 $('accomp').onchange = (e) => { settings.accomp = e.target.checked; if (S.run?.free || S.run?.drill?.timed) eng.set({ accomp: settings.accomp }); saveSettings(); };
@@ -769,7 +856,7 @@ function loop() {
 piano.volume = settings.vol;
 view.mode = settings.view;
 document.fonts.load('40px Bravura', '\uE050').catch(() => {});
-goTab('now'); show('home');
+goTab('now'); show('home'); offerInstall();
 await store.open();
 await home();
 document.fonts.load('700 17px Gabarito').then(() => { if (!$('home').hidden) home(); }, () => {});
@@ -782,5 +869,5 @@ store.connect(async () => {
   if (!$('home').hidden) home();
   else if (S.rec && !$('song').hidden) { const r = records().find((x) => x.id === S.rec.id); if (r) openSong(r, true); }
 }).catch(() => {});
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext && window === top) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.lexo = { eng, view, mic, piano, S, settings, store };

@@ -178,6 +178,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
   notes = simplify(notes, level);
   notes.forEach((n, id) => {
     n.id = id;
+    if (level !== 'full') delete n.f0;
     n.m = measureAt(n.beat);
     if (!n.step) Object.assign(n, spell(n.midi, measures[n.m].fifths));
     n.d = diatonic(n);

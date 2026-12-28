@@ -77,3 +77,14 @@ test('micro : reconnaît un accord et refuse le demi-ton voisin', () => {
   assert.deepEqual([...hear([48, 64, 67], [48, 64, 67])].sort(), [48, 64, 67]);
   for (const m of [40, 52, 60, 69, 76, 88]) { assert.equal(hear([m], [m]).size, 1, `note ${m}`); assert.equal(hear([m + 1], [m]).size, 0, `voisine de ${m}`); }
 });
+
+test('la sauvegarde contient tout et ne remplace jamais une version plus récente', async () => {
+  const store = await import('../js/store.js');
+  await store.put({ id: 'a', title: 'A', data: new Uint8Array([1, 2, 250]).buffer, stats: { whole: 0.5 }, opt: {} });
+  const text = store.backup(), old = store.get('a').u;
+  store.get('a').stats.whole = 0.9; store.get('a').u = old + 5;
+  assert.equal(await store.restore(text), 0); assert.equal(store.get('a').stats.whole, 0.9);
+  await store.del('a'); assert.equal(store.all().length, 0);
+  assert.equal(await store.restore(text), 1); assert.deepEqual([...new Uint8Array(store.get('a').data)], [1, 2, 250]); assert.equal(store.get('a').stats.whole, 0.5);
+  await assert.rejects(store.restore('{"x":1}'));
+});

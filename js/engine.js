@@ -54,13 +54,15 @@ export class Engine {
     this.stepIdx = this.steps.findIndex((s) => s.t >= this.pos - 0.02);
     if (this.stepIdx < 0) this.stepIdx = this.steps.length;
     this.openStep();
-    this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map() };
+    this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map(), log: [], hes: 0, halt: 0 };
+    this.waits = [];
   }
 
   openStep() {
     const s = this.steps[this.stepIdx];
     this.need = new Set(s ? s.notes.map((n) => n.midi) : []);
-    this.stepWrong = 0;
+    this.stepWrong = 0; this.stepDoubt = 0; this.tried = new Map();
+    this.stepAt = this.piano?.time ?? 0;
   }
 
   play() {
@@ -73,7 +75,8 @@ export class Engine {
 
   begin() {
     this.piano.stopAll();
-    this.last = this.piano.time;
+    this.last = this.stepAt = this.piano.time;
+    this.fresh = true; // le temps de se mettre en place n'est pas une hésitation
     let from = this.pos;
     this.from = this.pos;
     if (this.timed) {
@@ -181,6 +184,7 @@ export class Engine {
     this.state.set(n.id, kind);
     this.judged[kind]++;
     if (delta !== undefined) this.judged.deltas.push(delta);
+    this.judged.log.push({ beat: n.beat, miss: kind === 'miss' ? 1 : 0, off: delta || 0, hands: kind === 'miss' ? [[n.hand, 1]] : [], notes: [n] });
     this.tally(n.m, kind === 'hit');
   }
   tally(m, ok) {
@@ -212,12 +216,30 @@ export class Engine {
     if (s.notes.some((n) => n.midi === midi)) return 'hit';
     this.stepWrong++;
     this.judged.wrong++;
+    this.blame(s, midi);
     this.on.wrong?.(midi, s);
     return 'wrong';
   }
 
+  // la touche ratée appartient à la main qui joue le plus près
+  blame(s, midi) { let b = null; for (const n of s.notes) if (this.need.has(n.midi) && (!b || Math.abs(n.midi - midi) < Math.abs(b.midi - midi))) b = n; const h = (b || s.notes[0]).hand; this.tried.set(h, (this.tried.get(h) || 0) + 1); }
+  // au micro : une autre note que celle attendue, sans certitude
+  doubt(midi) { const s = this.steps[this.stepIdx]; if (!s || !this.playing || this.opt.mode !== 'learn' || this.stepDoubt >= 2) return; this.stepDoubt++; this.blame(s, midi); }
+
+  // une attente est une hésitation si elle dépasse nettement le rythme habituel de la personne
+  hesitates(wait) {
+    const w = [...this.waits].sort((a, b) => a - b), mid = w[w.length >> 1];
+    return wait > 6 || (w.length >= 3 && wait > Math.max(1.4, mid * 2.4));
+  }
+
   nextStep(s) {
-    const clean = !this.stepWrong;
+    const clean = !this.stepWrong, prev = this.steps[this.stepIdx - 1], want = prev ? s.t - prev.t : 0;
+    const wait = Math.max(0, this.piano.time - this.stepAt - want); // une note longue se tient : ce n'est pas une attente
+    const slow = !this.fresh && this.hesitates(wait);
+    if (!this.fresh) this.waits.push(Math.min(wait, 6));
+    this.fresh = false;
+    if (slow) { this.judged.hes++; if (clean) this.judged.halt++; }
+    this.judged.log.push({ beat: s.notes[0].beat, wrong: Math.min(3, this.stepWrong), doubt: this.stepDoubt, slow, wait, want, hands: [...this.tried], notes: s.notes });
     this.judged.steps++;
     if (clean) this.judged.clean++;
     this.tally(s.m, clean);
@@ -260,6 +282,6 @@ export class Engine {
     const j = this.judged, learn = this.opt.mode === 'learn';
     const total = learn ? j.steps : j.hit + j.miss;
     const d = [...j.deltas].sort((a, b) => a - b);
-    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? j.clean : j.hit) / total) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per };
+    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? j.clean - j.halt * 0.5 : j.hit) / total) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per, log: j.log, hes: j.hes };
   }
 }

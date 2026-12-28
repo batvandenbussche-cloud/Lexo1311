@@ -15,7 +15,7 @@ const SHARPS = { t: [38, 35, 39, 36, 33, 37, 34], b: [24, 21, 25, 22, 19, 23, 20
 const FLATS = { t: [34, 37, 33, 36, 32, 35, 31], b: [20, 23, 19, 22, 18, 21, 17] };
 
 export class View {
-  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.fingers = false; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.fingers = false; this.labels = false; this.hands = 'both'; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   setScene(img) { if (img !== this.img) { this.img = img; this.night = null; } this.sparks = []; }
 
@@ -35,8 +35,49 @@ export class View {
 
   // ne montre que les touches utiles au passage travaillé : elles sont plus grandes
   setFocus(notes) { this.focus = notes?.length ? notes : null; this.layout(); }
+  // change d'extrait en faisant glisser le clavier
+  frame(notes, hands) { const old = this.cam; this.hands = hands; this.setFocus(notes); if (old && this.w && this.mode !== 'sheet') { this.cam = old; this.placeKeys(); } }
+  // en travail : une étiquette « nom + doigt » par note à jouer
+  get tags() { return this.labels && (this.names || this.fingers); }
   // pareil, mais le clavier glisse et zoome en douceur
   glide(notes) { if (notes.length && this.w) { this.focus = notes; this.aim(); } }
+
+  // écart entre deux notes qui se suivent vite, dans ce qu'on travaille
+  tight(times) { const g = []; times.forEach((t, i) => { const d = t - times[i - 1]; if (i && d > 0.03) g.push(d); }); g.sort((a, b) => a - b); return g[Math.floor(g.length * 0.15)] || 1; }
+
+  // hauteur d'un instant au-dessus du clavier. En « attends-moi », chaque note a la même place, même si elles vont vite :
+  // le nom et le doigt restent lisibles, et les prochaines notes sont toujours visibles.
+  scale(eng, H) {
+    const st = eng.steps || [], rate = eng.opt.rate || 1, row = this.tags ? 28 : 26;
+    if (this.sc?.st !== st || this.sc.H !== H || this.sc.row !== row || this.sc.rate !== rate || this.sc.mode !== eng.opt.mode) {
+      const fast = this.tight(st.map((s) => s.t)), base = H / 2.8;
+      this.sc = { st, H, row, rate, mode: eng.opt.mode, knots: null };
+      if (this.tags && eng.opt.mode === 'learn' && st.length) {
+        let y = 0;
+        this.sc.knots = st.map((s, i) => { if (i) y += Math.max(row * (this.tags && st[i - 1].notes.length > 3 && this.kw < 30 ? 1.75 : 1), Math.min(row * 2.4, (s.t - st[i - 1].t) * base)); return [s.t, y]; });
+        this.pps = base;
+      } else this.pps = Math.max(90, Math.min(this.tags ? Math.max(base, H / (1.4 * rate)) : 320, Math.max(base, Math.min(row / fast, H / (this.tags ? 1.4 * rate : 1.3)))));
+    }
+    return this.sc.knots;
+  }
+  height(t, k = this.sc?.knots) {
+    if (!k) return t * this.pps;
+    if (t <= k[0][0]) return (t - k[0][0]) * this.pps;
+    let lo = 0, hi = k.length - 1;
+    if (t >= k[hi][0]) return k[hi][1] + (t - k[hi][0]) * this.pps;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (k[m][0] <= t) lo = m; else hi = m; }
+    return k[lo][1] + (t - k[lo][0]) / (k[hi][0] - k[lo][0]) * (k[hi][1] - k[lo][1]);
+  }
+  // l'inverse : à quel instant correspond une hauteur
+  timeAt(y, k = this.sc?.knots) {
+    if (!k) return y / this.pps;
+    if (y <= 0) return k[0][0] + y / this.pps;
+    const n = k.length - 1;
+    if (y >= k[n][1]) return k[n][0] + (y - k[n][1]) / this.pps;
+    const i = k.findIndex((q) => q[1] > y);
+    return k[i - 1][0] + (y - k[i - 1][1]) / (k[i][1] - k[i - 1][1]) * (k[i][0] - k[i - 1][0]);
+  }
+  slide(pos, dy) { return this.timeAt(this.height(pos) + dy); }
 
   // étendue visée, en touches blanches, arrondie à des repères pratiques
   aim() {
@@ -70,25 +111,30 @@ export class View {
     const per = w / Math.min(24, this.goal[1] - this.goal[0]);
     this.kh = this.bare || (this.mode === 'sheet' && h < 380) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
     this.ky = h - this.kh;
-    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.52 : 0.42));
+    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.52 : this.tags && h < 700 ? 0.46 : 0.42));
 
     // portée : l'espace vertical dépend de la tessiture réelle
     const e = this.ext, top = Math.max(3, e.tTop), gap = Math.max(5.5, e.tBot + e.bTop + 1.5), bot = Math.max(2.5, e.bBot);
     const total = top + 4 + gap + 4 + bot;
-    this.sp = Math.max(4, Math.min(13, this.sh / total));
-    const extra = (this.sh - total * this.sp) / 2;
-    this.yN = Math.max(15, extra + this.sp * 0.9);          // numéros de mesure
+    // lignes « nom, doigt » : au-dessus pour la main droite, en dessous pour la gauche
+    let row = this.tags && !this.bare ? (this.names ? 15 : 0) + (this.fingers ? 16 : 0) + 3 : 0;
+    if ((this.sh - row * (this.hands === 'both' ? 2 : 1) - 13) / total < 5) row = 0; // portée trop basse : les notes qui tombent portent déjà le texte
+    const up = this.hands !== 'L' ? row + (row ? 13 : 0) : 0, dn = this.hands !== 'R' ? row : 0;
+    this.sp = Math.max(4, Math.min(13, (this.sh - up - dn) / total));
+    const extra = up + (this.sh - up - dn - total * this.sp) / 2;
+    this.yN = up ? 13 : Math.max(15, extra + this.sp * 0.9);          // numéros de mesure
+    this.rowR = up ? 13 + 15 : 0; this.rowL = dn ? this.sh - row + 11 : 0;
     this.yT = Math.max(0, extra) + (top + 4) * this.sp;       // ligne du bas de la portée du haut
     this.yB = this.yT + (gap + 4) * this.sp;
     this.ppb = Math.max(this.sp * 5, Math.min(this.sp * 2.1 / this.dense, this.sp * 15));
+    if (row) this.ppb = Math.max(this.ppb, Math.min(170, (this.names ? 33 : 18) / this.tight((this.focus || this.song.notes).filter((n) => this.hands === 'both' || n.hand === this.hands).map((n) => n.beat))));
     this.cursor = Math.max(8 + this.sp * 12, w * 0.24);
     if (this.bare) { // aperçu fixe : tout le passage dans la largeur, si possible
       const n = this.song.measures.filter((m) => m.beat >= this.bare[0] - 0.01 && m.beat < this.bare[1] - 0.01).length, f = Math.abs(this.song.measures[this.song.measureAt(this.bare[0] + 0.01)].fifths);
       this.cursor = this.sp * (8.2 + f * 0.95) + 8;
       this.ppb = Math.max(this.sp * 1.9, Math.min(this.sp * 9, (w - this.cursor - n * this.sp * 1.7 - this.sp) / (this.bare[1] - this.bare[0])));
     }
-    const fast = this.dense * 60 / this.song.bpm;
-    this.pps = Math.max(90, Math.min(320, Math.max((this.ky - this.sh) / 2.8, Math.min(26 / fast, (this.ky - this.sh) / 1.3))));
+    this.sc = null;
     // abscisse de chaque mesure, avec un peu d'air après la barre
     let x = 0;
     this.mx = this.song.measures.map((m) => { const v = x; x += m.len * this.ppb + this.sp * 1.7; return v; });
@@ -286,6 +332,7 @@ export class View {
     // curseur
     if (this.bare) { g.restore(); return; }
     g.fillStyle = C.ink; g.globalAlpha = 0.8; g.fillRect(this.cursor + sp * 0.6 - 1, 0, 2, this.sh); g.globalAlpha = 1;
+    if (this.rowR || this.rowL) this.drawRows(eng, X, headW);
     g.restore();
   }
 
@@ -325,7 +372,8 @@ export class View {
     if (this.night) g.drawImage(this.night, 0, y0, w, H); else { g.fillStyle = C.night; g.fillRect(0, y0, w, H); }
     g.fillStyle = '#ffffff12';
     for (const [m, k] of this.keys) if (!k.black && [0, 5].includes(m % 12)) g.fillRect(k.x, y0, 1, H);
-    const Y = (t) => y1 - (t - eng.pos) * this.pps, tMax = eng.pos + H / this.pps;
+    this.scale(eng, H);
+    const h0 = this.height(eng.pos), Y = (t) => y1 - this.height(t) + h0, tMax = this.timeAt(h0 + H);
     g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '600 12px Figtree, sans-serif';
     for (const m of s.measures) { if (m.t < eng.pos - 0.1) continue; if (m.t > tMax) break; g.fillStyle = '#ffffff26'; g.fillRect(0, Y(m.t), w, 1); g.fillStyle = '#cfc8d1'; g.fillText(m.i + 1, 6, Y(m.t) - 5); }
 
@@ -347,6 +395,8 @@ export class View {
       const st = eng.state.get(n.id), on = this.active(eng, n), now2 = eng.playing && n.t <= eng.pos && st !== 'miss' && eng.opt.mode !== 'learn';
       const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
       const b = Y(n.t), t = Math.min(Y(n.end) + 3, b - 12), x = k.x + (k.black ? 0 : k.w * 0.07), bw = k.black ? k.w : k.w * 0.86, r = Math.min(10, bw / 2.4);
+      // note courte à jouer : la tête ovale suffit
+      if (this.tags && on && !st && b - t < 30 * Math.max(1, Math.min(1.35, this.kw / 34))) continue;
       if (on && st !== 'miss') for (const [e, a] of [[7, 0.1], [3, 0.2]]) { g.globalAlpha = now2 ? a * 2 : a; g.fillStyle = c; g.beginPath(); g.roundRect(x - e, t - e, bw + 2 * e, b - t + 2 * e, r + e); g.fill(); }
       g.globalAlpha = on ? 1 : 0.28;
       g.fillStyle = c; g.beginPath(); g.roundRect(x, t, bw, b - t, r); g.fill();
@@ -357,9 +407,10 @@ export class View {
         g.fillStyle = v; g.fill();
         if (now2) { g.globalAlpha = 0.35; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }
       }
-      if (this.names && bw > 15 && b - t > 17) { g.fillStyle = C.night; g.font = `800 ${Math.min(17, bw * 0.52)}px Figtree, sans-serif`; g.fillText(nameFr(n), x + bw / 2, b - 7); }
+      const tagged = this.tags && on && st !== 'hit' && st !== 'miss';
+      if (!tagged && this.names && bw > 15 && b - t > 17) { g.fillStyle = C.night; g.font = `800 ${Math.min(17, bw * 0.52)}px Figtree, sans-serif`; g.fillText(nameFr(n), x + bw / 2, b - 7); }
       // doigté : au-dessus du nom, ou à côté quand la note est trop courte
-      if (this.fingers && on && n.f && bw > 9 && eng.opt.mode !== 'listen' && st !== 'miss') {
+      if (!this.labels && this.fingers && on && n.f && bw > 9 && eng.opt.mode !== 'listen' && st !== 'miss') {
         const tall = this.names && bw > 15 ? 25 : 6, fz = Math.min(16, Math.max(12, bw * 0.6)), inside = b - t > tall + 11 && bw > 11;
         g.font = `700 ${fz}px Figtree, sans-serif`;
         if (inside) { g.fillStyle = C.night; g.globalAlpha = 0.72; g.fillText(n.f, x + bw / 2, b - tall); } else { g.fillStyle = '#fff'; g.fillText(n.f, x + bw + fz * 0.55, (b + t) / 2 + fz * 0.36); }
@@ -367,9 +418,73 @@ export class View {
       }
     }
     g.globalAlpha = 1;
+    if (this.tags) this.drawTags(eng, Y, y0, tMax);
     this.drawSparks(lit, dt, y1);
     g.restore();
     this.lit = lit;
+  }
+
+  // le nom et le doigt sont écrits dans la note ; une note trop fine s'arrondit en petite tête ovale autour du texte
+  drawTags(eng, Y, y0, tMax) {
+    const { g, w } = this, st = eng.steps, now = eng.opt.mode === 'learn' ? eng.stepIdx : -1;
+    let i = st.findIndex((s) => s.t > eng.pos - 0.25);
+    if (i < 0) return;
+    let last = i; while (st[last + 1] && st[last + 1].t < tMax) last++;
+    const z = Math.max(1, Math.min(1.35, this.kw / 34)), fz = Math.round(12 * z), h = Math.round(18 * z), font = (k) => { g.font = `${k} ${fz}px Figtree, sans-serif`; };
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (; last >= i; last--) {
+      const s = st[last], b = Y(s.t), room = st[last + 1] ? b - Y(st[last + 1].t) : 99, cur = last === now;
+      const list = s.notes.filter((n) => !eng.state.has(n.id) && this.keys.has(n.midi)).sort((a, c) => a.midi - c.midi);
+      if (!list.length || b < y0 + 8) continue;
+      const chips = list.map((n) => {
+        const k = this.keys.get(n.midi), f = this.fingers && n.f ? String(n.f) : '', t = this.names && (room > h - 3 || !f) ? nameFr(n) : '';
+        font(700); const tw = t ? g.measureText(t).width : 0;
+        font(800); const fw = f ? g.measureText(f).width : 0, inner = tw + fw + (t && f ? 3 * z : 0);
+        return { n, t, f, tw, inner, x: k.x + k.w / 2, w: Math.max(inner + 11 * z, h, k.black ? k.w : k.w * 0.86) };
+      });
+      // un accord serré s'écarte juste assez pour rester lisible
+      // et un gros accord se pose sur deux étages, pour que chaque note reste au-dessus de sa touche
+      const tight = chips.some((c, j) => j && c.x - chips[j - 1].x < (c.w + chips[j - 1].w) / 2 - 4), by = tight && chips.length > 2 && room > 2 * h ? 2 : 1;
+      let shift = 0;
+      chips.forEach((c, j) => { const p = chips[j - by], x = c.x; c.up = by === 2 && j % 2 ? h + 2 : 0; if (p) c.x = Math.max(c.x, p.x + (p.w + c.w) / 2 + 1); shift += c.x - x; });
+      shift /= chips.length;
+      const L = Math.min(...chips.map((c) => c.x - c.w / 2)) - shift, R = Math.max(...chips.map((c) => c.x + c.w / 2)) - shift, fix = L < 2 ? 2 - L : R > w - 2 ? w - 2 - R : 0;
+      for (const c of chips) {
+        const x = c.x - shift + fix, y = b - h - c.up, col = C[c.n.hand], x1 = x - c.inner / 2;
+        g.fillStyle = cur ? '#fff' : col; g.beginPath(); g.roundRect(x - c.w / 2, y, c.w, h, h / 2); g.fill();
+        if (cur) { g.strokeStyle = C[c.n.hand + 'b']; g.lineWidth = 2; g.stroke(); }
+        const cy = y + h / 2 + 1;
+        if (c.t) { font(700); g.fillStyle = C.night; g.fillText(c.t, x1, cy); }
+        if (c.f) { font(800); g.fillStyle = cur ? C[c.n.hand + 's'] : c.t ? '#fff' : C.night; if (c.t && !cur) { g.strokeStyle = C[c.n.hand + 's']; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeText(c.f, x1 + c.tw + 3 * z, cy); } g.fillText(c.f, c.t ? x1 + c.tw + 3 * z : x1, cy); }
+      }
+    }
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  }
+
+  // sous la portée : le nom puis le doigt, à l'aplomb de la note
+  drawRows(eng, X, x0) {
+    const { g, w, sp } = this, free = { R: -99, L: -99 }, freeD = { R: -99, L: -99 };
+    g.textAlign = 'center'; g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineJoin = 'round';
+    const put = (t, x, y) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
+    for (const [k, c] of this.chords.entries()) {
+      const y = c.hand === 'R' ? this.rowR : this.rowL;
+      if (!y || !this.active(eng, c.notes[0])) continue;
+      const x = X(c.beat, c.m) + sp * 0.6;
+      if (x > w + 30) break;
+      if (x < x0) continue;
+      let nx = Infinity; for (let j = k + 1; j < this.chords.length; j++) if (this.chords[j].hand === c.hand && this.chords[j].beat > c.beat + 0.03) { nx = X(this.chords[j].beat, this.chords[j].m) + sp * 0.6; break; }
+      const o = [...c.notes].sort((a, b) => a.midi - b.midi), done = eng.state.get(o[0].id) === 'hit';
+      const names = o.map(nameFr).join(' '), digits = o.map((n) => n.f || '').join(' '), line = y + (this.names ? 15 : 0);
+      g.globalAlpha = done ? 0.4 : 1;
+      if (this.names) {
+        g.font = '700 13px Figtree, sans-serif'; g.fillStyle = C.ink;
+        const tw = g.measureText(names).width;
+        if (x - tw / 2 > free[c.hand] + 1 && (o.length === 1 || tw < (nx - x) * 1.7)) { put(names, x, y); free[c.hand] = x + tw / 2; }
+      }
+      if (this.fingers) { g.font = '800 15px Figtree, sans-serif'; g.fillStyle = C[c.hand + 's']; const dw = g.measureText(digits).width; if (o.length === 1 || x - dw / 2 > freeD[c.hand] + 5) { put(digits, x, line); freeD[c.hand] = x + dw / 2; } }
+      g.globalAlpha = 1;
+    }
+    g.textAlign = 'left';
   }
 
   drawSparks(lit, dt, y1) {
@@ -413,7 +528,7 @@ export class View {
       const c = col(m, false), d = c ? 0 : 5;
       g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1, [0, 0, 5, 5]); g.fillStyle = '#aba49b'; g.fill();
       g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1 - d, [0, 0, 5, 5]); g.fillStyle = c || ivory; g.fill();
-      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? C.night : '#6d665f'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(spell(m)), k.x + k.w / 2, ky + kh - 13); }
+      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? C.night : '#6d665f'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(wait.get(m) || spell(m)), k.x + k.w / 2, ky + kh - 13); }
     }
     for (const [m, k] of this.keys) {
       if (!k.black) continue;
@@ -426,12 +541,13 @@ export class View {
     // nom des touches à jouer, dans une étiquette lisible
     if (this.fingers) for (const [m, n] of wait) {
       const k = this.keys.get(m);
-      if (!k || !n.f || this.kw < 15) continue;
-      const r = Math.min(14, k.w * 0.4), cy = ky + (k.black ? kh * 0.62 - r - (k.w >= 30 && this.names ? 34 : 8) : kh - 34 - r);
+      const r = Math.min(14, (k?.w || 0) * 0.4);
+      if (!n.f || r < 8) continue;
+      const cy = ky + (k.black ? kh * 0.62 - r - (k.w >= 30 && this.names ? 34 : 8) : kh - 34 - r);
       g.fillStyle = C.night; g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, 7); g.fill();
       g.fillStyle = '#fff'; g.font = `800 ${r * 1.3}px Figtree, sans-serif`; g.textBaseline = 'middle'; g.fillText(n.f, k.x + k.w / 2, cy + 1); g.textBaseline = 'alphabetic';
     }
-    if (this.names) for (const [m, n] of wait) {
+    if (this.names && !(this.tags && this.mode !== 'sheet')) for (const [m, n] of wait) {
       const k = this.keys.get(m);
       if (!k || (!k.black && this.kw >= 20)) continue;
       if (k.w >= 30) { g.fillStyle = C.night; g.font = '800 16px Figtree, sans-serif'; g.fillText(nameFr(n), k.x + k.w / 2, ky + kh * 0.62 - 14); continue; }

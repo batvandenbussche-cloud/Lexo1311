@@ -1,13 +1,20 @@
 {
+  "id": "./",
   "name": "Lexo Piano",
   "short_name": "Lexo Piano",
+  "description": "Apprendre un morceau de piano pas à pas, avec le nom des notes et les doigts.",
   "lang": "fr",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
+  "categories": ["music", "education"],
   "background_color": "#121014",
   "theme_color": "#121014",
   "icons": [
     { "src": "assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

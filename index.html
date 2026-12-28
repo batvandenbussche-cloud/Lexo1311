@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Lexo Piano</title>
-<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa propre partition MIDI ou MusicXML. Plus de cent morceaux libres de droits sont fournis, du débutant à l’avancé. La méthode découpe le morceau en passages puis en fragments : écouter, main droite, main gauche, deux mains, tempo qui monte peu à peu. Notes qui tombent sur un clavier, partition, doigtés, écoute du piano au micro ou en MIDI. Écran sombre orné de peintures, pour iPad, ordinateur et téléphone.">
+<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa partition MIDI ou MusicXML. Plus de cent morceaux libres de droits, du débutant à l’avancé. Le nom de la note et le doigt sont écrits dans chaque note qui tombe. Le guide écoute au micro ou en MIDI, repère l’endroit qui accroche, le fait retravailler, puis décide quand passer à l’autre main, aux deux mains et au rythme. Partition défilante, tempo progressif, sauvegarde à emporter. Écran sombre orné de peintures, pour iPad, ordinateur et téléphone.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#121014">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lexo Piano">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/icon-180.png">
@@ -40,6 +42,7 @@
     <div class="wrap">
       <section class="day" id="day" hidden><div class="dayhead"><h2>Aujourd’hui</h2><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
       <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, avec la partition qui défile.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, lentement</b>Puis j’accélère, seulement quand c’est propre.</li><li><b>Tu enchaînes</b>Les passages se collent jusqu’au morceau entier.</li></ol></section>
+      <section class="card" id="install" hidden><img src="assets/icon-180.png" alt="" width="64" height="64"><div><h2>Mettre Lexo Piano sur l’écran d’accueil</h2><p id="install-line"></p><div class="row"><button class="big" id="install-go">Installer</button><button class="plain" id="install-no">Plus tard</button></div></div></section>
       <div id="shelves"></div>
     </div>
   </div>
@@ -52,6 +55,7 @@
   <div id="v-mine" class="wrap" hidden>
     <h1>À moi</h1>
     <div id="mine"></div>
+    <section class="card" id="keep"><h2>Mes progrès</h2><p id="keep-line">Un seul fichier contient tes partitions, tes pochettes et tes progrès. Il sert à passer d’un appareil à l’autre.</p><div class="row"><button class="soft" id="backup">Créer ma sauvegarde</button><button class="soft" id="restore">Reprendre une sauvegarde</button></div></section>
     <details><summary>Où trouver un fichier MIDI ?</summary>
       <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter. Sur ordinateur, tu peux aussi glisser le fichier dans la page.</p></details>
     <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
@@ -75,6 +79,7 @@
       <button class="big wide" id="go"></button>
       <p class="why" id="go-why"></p>
     </div>
+    <section class="weak" id="weak" hidden><h2>Ce qui accroche</h2><p>Repéré pendant que tu jouais. Touche pour le retravailler maintenant.</p><ul id="weak-list"></ul></section>
     <ol class="steps" id="steps"></ol>
     <h2 class="maph">Tout le morceau</h2>
     <div class="map" id="song-segs"></div>

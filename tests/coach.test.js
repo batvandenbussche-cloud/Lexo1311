@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSong } from '../js/song.js';
 import { piece } from './piece.js';
-import { Coach, Drill, fragments, makePassages } from '../js/coach.js';
+import { Coach, Drill, fragments, makePassages, weakSpot } from '../js/coach.js';
 import { addFingers } from '../js/fingers.js';
 
 const ode = () => buildSong(piece('ex-ode'));
@@ -64,4 +64,47 @@ test('aucun passage ne demande trop de fragments, et le métronome bat à une vi
     const m = s.measures[4], bpm = 60 / (s.toSec(m.beat + s.pulse(m)) - m.t);
     assert.ok(bpm > 38 && bpm < 220, `${id} : ${bpm}`);
   }
+});
+
+// journal d'un essai : fautes seulement là où `bad` le dit
+const played = (s, d, bad) => {
+  const list = s.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] - 0.02 && (d.hand === 'both' || n.hand === d.hand)), log = [];
+  for (const n of list) { const l = log.at(-1); if (l && n.beat - l.beat < 0.04) l.notes.push(n); else log.push({ beat: n.beat, notes: [n], wrong: 0, hands: [] }); }
+  for (const o of log) { const x = o.notes.find(bad); if (x) { o.wrong = 1; o.hands = [[x.hand, 1]]; } }
+  return { log, score: Math.round(100 * log.filter((o) => !o.wrong).length / log.length) };
+};
+test('le guide trouve l’endroit difficile et la main fautive', () => {
+  const s = buildSong(piece('fantaisie-impromptu')), p = makePassages(s).find((x) => x.R && x.L), d = new Drill(s, p, 'both');
+  const m = s.measures[p.b], bad = (n) => n.hand === 'L' && n.m === p.b && n.beat - m.beat < 0.7;
+  const { log, score } = played(s, d, bad), w = weakSpot(s, log);
+  assert.ok(w); assert.equal(w.m, p.b); assert.equal(w.hand, 'L'); assert.equal(w.why, 'notes'); assert.ok(w.b - w.a < 3, `${w.b - w.a} temps`);
+  assert.equal(weakSpot(s, played(s, d, () => false).log), null);
+  // seul, puis les deux mains, puis avec ce qui précède, puis tout le passage
+  assert.equal(d.push(score, w).do, 'spot'); assert.equal(d.hand, 'L'); assert.equal(d.mode, 'learn');
+  assert.equal(d.push(100).do, 'more'); assert.equal(d.push(100).do, 'join'); assert.equal(d.hand, 'both');
+  const from = d.range[0]; assert.equal(d.push(90).do, 'before'); assert.ok(d.range[0] < from);
+  assert.equal(d.push(90).do, 'back'); assert.equal(d.task, null); assert.equal(d.push(95).do, 'done');
+});
+test('un endroit qui résiste ne bloque jamais la séance', () => {
+  for (const [id, step] of [['sonate-clair-3', 'R'], ['fantaisie-impromptu', 'both'], ['sonate-clair-3', 'tempo'], ['ex-ode', 'both']]) {
+    const s = buildSong(piece(id)), p = makePassages(s).find((x) => x.R && x.L), d = new Drill(s, p, step), hard = s.notes.filter((n) => n.m === p.a && d.hands !== (n.hand === 'R' ? 'L' : 'R'))[3];
+    let n = 0, r, luck = 0;
+    // l'élève rate cet endroit neuf fois sur dix au début, puis de moins en moins
+    do { const t = played(s, d, (x) => x === hard && (luck = (luck * 7 + 3) % 10) >= Math.min(8, n / 8)); r = d.push(t.score, weakSpot(s, t.log)); n++; } while (r.do !== 'done' && n < 150);
+    assert.equal(r.do, 'done', `${id} ${step} : ${n} essais`);
+  }
+});
+test('une main jouée sans hésiter dispense de l’étape en rythme, les endroits difficiles sont retenus puis oubliés', () => {
+  const s = buildSong(piece('sonate-clair-3')), rec = { stats: {} }, c = new Coach(s, rec, 'full'), p = c.passages[0], log = [{ want: 0.1, wait: 0.1 }, { want: 0.1, wait: 0.1 }];
+  c.finish(p, 'R'); assert.equal(c.learnFrom(p, 'R', { score: 100, tries: 1, hes: 0, log }).skipped, 'Rt'); assert.ok(c.isDone(p, 'Rt'));
+  c.finish(p, 'L'); assert.ok(!c.learnFrom(p, 'L', { score: 90, tries: 3, hes: 2, log }).skipped); assert.ok(!c.isDone(p, 'Lt'));
+  const spot = { a: 4, b: 5, v: 2, hand: 'L', m: 1 };
+  c.remember(p, spot, [0, 8]); c.remember(p, spot, [0, 8]);
+  assert.equal(c.weak().length, 1); assert.equal(c.weak()[0].spot.m, 1); assert.equal(JSON.stringify(rec).includes('"w"'), true);
+  for (let i = 0; i < 4; i++) c.remember(p, null, [0, 8]);
+  assert.equal(c.weak().length, 0);
+});
+test('les doigtés imprimés sont repris et restent cohérents', () => {
+  const s = buildSong(piece('sonate-clair-3')), n = s.notes.filter((x) => x.f0); assert.ok(n.length > 600);
+  addFingers(s); assert.ok(n.filter((x) => x.f === x.f0).length / n.length > 0.97);
 });

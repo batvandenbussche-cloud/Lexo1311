@@ -5,14 +5,18 @@ Application web gratuite pour travailler le piano avec ses propres partitions.
 - **Choisir** parmi 102 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
-- **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Un fragment raté est redécoupé, une étape réussie fait avancer toute seule
-- **Voir les doigtés** proposés, calculés pour chaque main
+- **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Le guide repère l'endroit précis qui accroche (fausses notes, hésitations, rythme) et la main fautive, le fait retravailler, repart d'un peu avant, puis décide de la suite
+- **Lire le nom et le doigt** dans chaque note à jouer. 26 morceaux reprennent les doigtés imprimés de leur édition ; les autres sont calculés
 - **Voir ses progrès** : une case se remplit par passage appris
 - **Jouer librement** : vitesse, mains séparées, boucle, trois versions (facile, moyenne, complète)
 - Écoute du piano **au micro** (iPad, piano acoustique) ou **en MIDI** (Chrome ou Edge)
 
 Les partitions et les progrès restent sur l'appareil (ou dans l'espace privé de la personne quand la page est ouverte sur claude.ai).
 Ce dépôt est public : n'y ajoutez pas de partitions achetées.
+
+## Installer sur iPad ou téléphone
+
+Une fois le site servi en `https` (par exemple GitHub Pages : Settings, Pages, branche principale, dossier `/`), ouvrir l'adresse dans Safari ou Chrome puis « Sur l'écran d'accueil ». L'application s'ouvre en plein écran et marche sans internet. « À moi » permet de créer et de reprendre une sauvegarde.
 
 ## Lancer
 
@@ -28,7 +32,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/dsp.js` | reconnaissance des notes au micro |
 | `js/engine.js` | modes de jeu et score |
 | `js/coach.js` | découpage en passages et fragments, étapes, séance (`Drill`), révisions |
-| `js/fingers.js` | doigtés proposés |
+| `js/fingers.js`, `js/finger-weights.js` | doigtés proposés, réglés sur les doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
 | `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/hands.txt` : mains relues morceau par morceau |

@@ -9,6 +9,7 @@ const src = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const files = fs.readdirSync(src), meta = JSON.parse(fs.readFileSync(src + '/meta.json')), allBars = JSON.parse(fs.readFileSync(src + '/bars.json')), art = JSON.parse(fs.readFileSync(root + 'tools/art.json'));
 fs.mkdirSync(root + 'assets/pieces', { recursive: true });
 const voices = JSON.parse(fs.readFileSync(src + '/voices.json'));
+const printed = fs.existsSync(src + '/fingers.json') ? JSON.parse(fs.readFileSync(src + '/fingers.json')) : {};
 const HANDS = Object.fromEntries(fs.readFileSync(root + 'tools/hands.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('|')));
 const FORM = { 'valse-si': [[0, 64], [33, 63], [65, 999]] };
 const LOW = /^:?(down|lower|lh|left|bass|two|izq|staffl|mg)/i, HIGH = /^:?(up|rh|right|treble|one|der|staffu|oben|md)/i;
@@ -17,14 +18,14 @@ const { ode } = await import('./ode.mjs');
 for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n')) {
   if (!line || line[0] === '#') continue;
   const [id, title, by, lv, file, ped, tempo] = line.split('|');
-  let raw, credit = null, bars = null, V = [];
+  let raw, credit = null, bars = null, V = [], F = [];
   if (file === 'folk') raw = id === 'ex-ode' ? ode() : FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);
     const b = fs.readFileSync(src + '/' + f[0]);
     raw = parseMidi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-    credit = meta[f[0]]; bars = allBars[f[0]]; V = voices[f[0]] || [];
+    credit = meta[f[0]]; bars = allBars[f[0]]; V = voices[f[0]] || []; F = printed[f[0]] || [];
     if (!credit) throw new Error('licence inconnue : ' + f[0]);
   }
   // main d'après le nom de la portée, sinon d'après la hauteur
@@ -36,6 +37,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
     const hand = LOW.test(name) ? 'L' : HIGH.test(name) ? 'R' : avg(t) - low < high - avg(t) ? 'L' : 'R';
     for (const n of t.notes) notes.push({ ...n, hand });
   }
+  printFingers(notes, F);
   // reprise que la partition n'a pas dépliée : liste de mesures à jouer dans l'ordre
   if (FORM[id]) {
     const end = Math.max(...notes.map((n) => n.beat + n.dur)), all = [0, 1]; while (all[all.length - 1] < end - 0.1) all.push(all[all.length - 1] + 3);
@@ -52,6 +54,10 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   }
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
   let kept = setHands(id, notes, V, bars, raw);
+  const marked = kept.filter((n) => n.f0).length;
+  spreadFingers(kept);
+  // doigtés de l'édition : écart d'index × 10 + doigt
+  const digits = (h) => { let p = 0; return kept.filter((n) => n.hand === h).flatMap((n, i) => { if (!n.f0) return []; const r = (i - p) * 10 + n.f0; p = i; return [r]; }); };
   const enc = (h) => { let p = 0; return kept.filter((n) => n.hand === h).flatMap((n) => { const b = Math.round(n.beat * T), r = [b - p, Math.max(10, Math.round(n.dur * T)), n.midi, n.vel]; p = b; return r; }); };
   const cross = (h) => { let p = 0; return kept.filter((n) => n.hand === h).flatMap((n, i) => { if (!n.staff || n.staff === h) return []; const r = i - p; p = i; return [r]; }); };
   retime(raw, tempo, Math.max(...kept.map((n) => n.beat + n.dur)));
@@ -65,7 +71,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
     for (let b = first; b <= end; b += every) pedals.push([Math.round(b * T), 1], [Math.round((b + every) * T) - 12, 0]);
   }
   const tb = bars && bars.map((b) => Math.round(b * T)), reg = !tb || tb.every((b, i) => !i || b - tb[i - 1] === sigs[0][1] * 4 * T / sigs[0][2]);
-  const json = { v: 1, ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), ...(cross('R').length ? { XR: cross('R') } : {}), ...(cross('L').length ? { XL: cross('L') } : {}), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
+  const json = { v: 1, ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), ...(cross('R').length ? { XR: cross('R') } : {}), ...(cross('L').length ? { XL: cross('L') } : {}), ...(marked ? { FR: digits('R'), FL: digits('L') } : {}), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
   fs.writeFileSync(`${root}assets/pieces/${id}.json`, JSON.stringify(json));
   const { decode } = await import('../js/catalog-format.js');
   const song = buildSong(decode(json)), c = new Coach(song, { stats: {} }, 'full');
@@ -74,10 +80,41 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   for (const h of ['R', 'L']) { const N = song.notes.filter((n) => n.hand === h); for (let i = 0; i < N.length;) { let j = i; while (j < N.length && N[j].beat - N[i].beat < 0.03) j++; const m = N.slice(i, j).map((n) => n.midi); if (Math.max(...m) - Math.min(...m) > 16) wide++; i = j; } }
   const a = art[id === 'ex-ode' ? 'ode' : id === 'ex-prelude' ? 'prelude-do' : id];
   out.push({ id, title, by, lv: +lv, dur: Math.round(song.duration), n: c.toLearn().length, ...(credit ? { typ: credit.by, lic: credit.lic } : {}), art: `${a.a}, ${a.t}` });
-  report.push(`${id.padEnd(20)} niv ${lv} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}  noire ${song.bpm}`);
+  report.push(`${id.padEnd(20)} niv ${lv} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}  noire ${song.bpm}  doigtés ${marked} → ${kept.filter((n) => n.f0).length}`);
 }
 fs.writeFileSync(root + 'js/catalog.js', `// Fichier fabriqué par tools/build.mjs : ne pas modifier à la main.\nexport const CATALOG = [\n${out.map((x) => '  ' + JSON.stringify(x)).join(',\n')},\n];\n`);
 console.log(report.join('\n'));
+
+// doigtés imprimés dans l'édition, rattachés aux notes
+function printFingers(notes, F) {
+  const near = (b, midi, w) => { let r = null; for (const n of notes) { const d = Math.abs(n.beat - b); if (n.midi === midi && d < w && (!r || d < Math.abs(r.beat - b))) r = n; } return r; };
+  for (const [b, grace, kind, v] of F) {
+    const w = grace ? 0.4 : 0.06;
+    if (kind === 'own') { for (const [m, d] of v) { const n = near(b, m, w); if (n) { n.f0 = d; n.fh = n.hand; } } continue; }
+    const g = v[0].map((m) => near(b, m, w)).filter(Boolean).sort((x, y) => x.midi - y.midi);
+    if (g.length !== v[1].length) continue;
+    const ds = g[0].hand === 'R' ? v[1] : [...v[1]].reverse();
+    g.forEach((n, i) => { n.f0 = ds[i]; n.fh = n.hand; });
+  }
+}
+// l'éditeur n'écrit un doigté qu'une fois : on le reporte sur les passages identiques (même main, mêmes touches, à l'octave près)
+function spreadFingers(notes) {
+  for (const n of notes) if (n.f0 && n.fh !== n.hand) delete n.f0;
+  for (const h of ['R', 'L']) {
+    const g = [];
+    for (const n of notes) if (n.hand === h) { const l = g[g.length - 1]; if (l && n.beat - l[0].beat < 0.04) l.push(n); else g.push([n]); }
+    // dans une gamme, toutes les fenêtres se ressemblent : on ne reporte que si le dessin est reconnaissable
+    const plain = (i, W) => { let up = 0, down = 0, c = 0; for (let j = i - W + 1; j <= i + W; j++) { if (!g[j] || !g[j - 1]) continue; c++; const d = g[j][0].midi - g[j - 1][0].midi; if (d > 0 && d <= 3) up++; if (d < 0 && d >= -3) down++; } return Math.max(up, down) >= c - 1; };
+    for (const [W, need] of [[4, 9], [3, 7]]) {
+      const known = new Map(), key = (i, k) => { if (plain(i, W)) return null; const o = []; let c = 0; for (let j = i - W; j <= i + W; j++) { if (!g[j] || (j > i - W && g[j][0].beat - g[j - 1][0].beat > 2.1)) return null; o.push(g[j].map((n) => n.midi - g[i][0].midi).join(',')); c++; } return c >= need ? `${g[i][0].midi % 12}:${k}:${o.join('|')}` : null; };
+      g.forEach((c, i) => c.forEach((n, k) => { if (n.f0) { const q = key(i, k); if (q) { if (!known.has(q)) known.set(q, new Set()); known.get(q).add(n.f0); } } }));
+      g.forEach((c, i) => c.forEach((n, k) => { if (n.f0) return; const v = known.get(key(i, k)); if (v && v.size === 1) { const d = [...v][0]; if (!c.some((o) => o.f0 === d || o.f1 === d)) n.f1 = d; } }));
+      // un report qui met le même doigt sur deux touches voisines est faux
+      g.forEach((c, i) => { for (const o of [g[i - 1], g[i + 1]]) if (o && Math.abs(o[0].beat - c[0].beat) < 0.6) for (const n of c) if (n.f1 && o.some((x) => x.midi !== n.midi && (x.f0 || x.f1) === n.f1)) n.f1 = 0; });
+      for (const c of g) for (const n of c) if (n.f1) { n.f0 = n.f1; delete n.f1; }
+    }
+  }
+}
 
 function setHands(id, notes, V, bars, raw) {
   const spec = (HANDS[id] || '').split(';').filter(Boolean).map((x) => x.trim().split(/\s+/));

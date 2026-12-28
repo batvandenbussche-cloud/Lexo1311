@@ -31,6 +31,29 @@ export const del = (id) => put({ id, deleted: true });
 const toB64 = (buf) => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 
+// Sauvegarde à emporter : partitions, pochettes et progrès dans un seul fichier.
+export function backup() {
+  const songs = [...mem.values()].filter((s) => !s.deleted).map(({ data, ...r }) => (data ? { ...r, b64: toB64(data) } : r)), days = prefs.get('days', {});
+  return JSON.stringify({ lexo: 1, at: Date.now(), songs, days });
+}
+// Reprend une sauvegarde : pour chaque morceau, la version la plus récente gagne. Renvoie le nombre de morceaux repris.
+export async function restore(text) {
+  const j = JSON.parse(text);
+  if (j?.lexo !== 1 || !Array.isArray(j.songs)) throw new Error('ce n’est pas une sauvegarde de Lexo Piano.');
+  let n = 0;
+  for (const { b64, ...r } of j.songs) {
+    if (typeof r?.id !== 'string') continue;
+    const l = mem.get(r.id);
+    if (l && !l.deleted && (l.u || 0) >= (r.u || 0)) continue;
+    const s = { ...r, stats: r.stats || {}, opt: r.opt || {}, ...(b64 ? { data: fromB64(b64) } : {}) };
+    await put(s, { quiet: true }); push(s); n++;
+  }
+  const days = prefs.get('days', {});
+  for (const [k, v] of Object.entries(j.days || {})) if (typeof v === 'number') days[k] = Math.max(days[k] || 0, v);
+  prefs.set('days', days);
+  return n;
+}
+
 // une seule écriture à la fois par morceau, regroupée
 function push(s) {
   if (!col) return;

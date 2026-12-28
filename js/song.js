@@ -6,7 +6,8 @@ const FR = { C: 'Do', D: 'Ré', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
 const ACC = { '-2': '𝄫', '-1': '♭', 0: '', 1: '♯', 2: '𝄪' };
 
 // Orthographe d'une note selon l'armure (quinte la plus proche de la tonalité).
-export function spell(midi, fifths = 0) {
+export function spell(midi, fifths = 0, minor = false) {
+  if (minor) fifths++; // en mineur, la sensible de la dominante est plus courante que la note baissée
   let p = (midi * 7) % 12;
   while (p > fifths + 8) p -= 12;
   while (p < fifths - 3) p += 12;
@@ -180,7 +181,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     n.id = id;
     if (level !== 'full') delete n.f0;
     n.m = measureAt(n.beat);
-    if (!n.step) Object.assign(n, spell(n.midi, measures[n.m].fifths));
+    if (!n.step) Object.assign(n, spell(n.midi, measures[n.m].fifths, raw.minor));
     n.d = diatonic(n);
     n.t = toSec(n.beat);
     n.end = toSec(n.beat + n.dur);

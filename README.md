@@ -2,7 +2,7 @@
 
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
-- **Choisir** parmi 102 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
+- **Choisir** parmi 108 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Le guide repère l'endroit précis qui accroche (fausses notes, hésitations, rythme) et la main fautive, le fait retravailler, repart d'un peu avant, puis décide de la suite
@@ -35,7 +35,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/fingers.js`, `js/finger-weights.js` | doigtés proposés, réglés sur les doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
-| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/hands.txt` : mains relues morceau par morceau |
+| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |
 | `js/store.js` | sauvegarde |
 | `js/view.js` | portée, touches qui tombent, clavier |
 | `js/app.js` | interface |
@@ -45,5 +45,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 - Sons : Salamander Grand Piano V3, Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), convertis en MP3 et raccourcis
 - Polices : Bravura (Steinberg, réduite aux signes utilisés), Gabarito, Figtree et Bodoni Moda, [SIL Open Font License 1.1](https://openfontlicense.org)
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.
+- La Campanella : partition du jeu de données [ASAP](https://github.com/fosfrancesco/asap-dataset), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `assets/pieces/campanella.json` reste sous cette licence : pas d'usage commercial.
+- L'hiver de Vivaldi (cordes) : réduit pour piano dans `tools/arrange.mjs` à partir de l'édition Mutopia, CC BY-SA 3.0. Carol of the Bells : arrangement libre écrit pour l'application, dans le même fichier
 - Airs traditionnels : arrangements écrits pour l'application (`tools/folk.mjs`)
 - Pochettes : peintures du domaine public, [Art Institute of Chicago](https://www.artic.edu)

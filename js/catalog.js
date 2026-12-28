@@ -102,4 +102,10 @@ export const CATALOG = [
   {"id":"premier-chagrin","title":"Premier chagrin","by":"Robert Schumann","lv":2,"dur":85,"n":10,"typ":"Philippe Hézaine","lic":"CC BY-SA 2.5","art":"Follower of Jean Baptiste Greuze, Little Girl Pouting"},
   {"id":"priere","title":"Prière du matin","by":"Tchaïkovski","lv":2,"dur":74,"n":6,"typ":"Rem Zolotykh","lic":"domaine public","art":"Emanuel de Witte, Interior of the Oude Kerk, Delft"},
   {"id":"janvier","title":"Janvier, au coin du feu","by":"Tchaïkovski","lv":4,"dur":309,"n":21,"typ":"Till Rettig","lic":"domaine public","art":"Willem van Mieris, A Mother Feeding her Child (The Happy Mother)"},
+  {"id":"nocturne-3","title":"Nocturne op. 9 n° 3","by":"Frédéric Chopin","lv":4,"dur":395,"n":42,"typ":"Glen Larsen","lic":"CC BY-SA 4.0","art":"Claude Monet, Houses of Parliament, London"},
+  {"id":"scriabine","title":"Étude op. 2 n° 1","by":"Alexandre Scriabine","lv":4,"dur":185,"n":11,"typ":"Guy D. Lederfein","lic":"domaine public","art":"Jean Charles Cazin, October Day"},
+  {"id":"campanella","title":"La Campanella","by":"Franz Liszt","lv":4,"dur":278,"n":72,"typ":"ASAP Dataset","lic":"CC BY-NC-SA 4.0","art":"Francesco Guardi, The Grand Canal, Venice"},
+  {"id":"hiver","title":"L’hiver, allegro","by":"Antonio Vivaldi","lv":4,"dur":199,"n":31,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"John Henry Twachtman, Icebound"},
+  {"id":"hiver-largo","title":"L’hiver, largo","by":"Antonio Vivaldi","lv":3,"dur":108,"n":9,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"Camille Pissarro, Snow at Louveciennes"},
+  {"id":"carol","title":"Carol of the Bells","by":"Mykola Leontovytch","lv":3,"dur":63,"n":11,"art":"George Wesley Bellows, Love of Winter"},
 ];

@@ -101,3 +101,9 @@ fouettard|Le Père Fouettard|Robert Schumann|3|fouettard|0|104|old man winter fo
 premier-chagrin|Premier chagrin|Robert Schumann|2|premier-chagrin|0|68|sad girl
 priere|Prière du matin|Tchaïkovski|2|priere|0|58|church interior light
 janvier|Janvier, au coin du feu|Tchaïkovski|4|janvier|0|60|fireplace interior evening lamp
+nocturne-3|Nocturne op. 9 n° 3|Frédéric Chopin|4|nocturne-3.mid|0|d395|
+scriabine|Étude op. 2 n° 1|Alexandre Scriabine|4|scriabine.mid|1|d185|
+campanella|La Campanella|Franz Liszt|4|campanella.mid|1.5|94|
+hiver|L’hiver, allegro|Antonio Vivaldi|4|hiver-allegro.mid|0|76|
+hiver-largo|L’hiver, largo|Antonio Vivaldi|3|hiver-largo.mid|1|40|
+carol|Carol of the Bells|Mykola Leontovytch|3|folk|0|168|

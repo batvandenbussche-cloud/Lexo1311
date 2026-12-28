@@ -610,5 +610,41 @@
 "a": "Willem van Mieris",
 "d": "1707",
 "id": 497
+},
+"nocturne-3": {
+"t": "Houses of Parliament, London",
+"a": "Claude Monet",
+"d": "1900–1",
+"id": 16584
+},
+"scriabine": {
+"t": "October Day",
+"a": "Jean Charles Cazin",
+"d": "1890–93",
+"id": 876
+},
+"campanella": {
+"t": "The Grand Canal, Venice",
+"a": "Francesco Guardi",
+"d": "c. 1760",
+"id": 111074
+},
+"hiver": {
+"t": "Icebound",
+"a": "John Henry Twachtman",
+"d": "c. 1889",
+"id": 72801
+},
+"hiver-largo": {
+"t": "Snow at Louveciennes",
+"a": "Camille Pissarro",
+"d": "c. 1870",
+"id": 45838
+},
+"carol": {
+"t": "Love of Winter",
+"a": "George Wesley Bellows",
+"d": "1914",
+"id": 109780
 }
 }

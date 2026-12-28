@@ -5,6 +5,8 @@ import { parseMidi } from '../js/midi-file.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
 import { FOLK } from './folk.mjs';
+import { winter, largo, carol } from './arrange.mjs';
+const ARRANGE = { hiver: winter, 'hiver-largo': largo };
 const src = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const files = fs.readdirSync(src), meta = JSON.parse(fs.readFileSync(src + '/meta.json')), allBars = JSON.parse(fs.readFileSync(src + '/bars.json')), art = JSON.parse(fs.readFileSync(root + 'tools/art.json'));
 fs.mkdirSync(root + 'assets/pieces', { recursive: true });
@@ -19,12 +21,13 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   if (!line || line[0] === '#') continue;
   const [id, title, by, lv, file, ped, tempo] = line.split('|');
   let raw, credit = null, bars = null, V = [], F = [];
-  if (file === 'folk') raw = id === 'ex-ode' ? ode() : FOLK[id];
+  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);
     const b = fs.readFileSync(src + '/' + f[0]);
     raw = parseMidi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    if (ARRANGE[id]) raw = ARRANGE[id](raw);
     credit = meta[f[0]]; bars = allBars[f[0]]; V = voices[f[0]] || []; F = printed[f[0]] || [];
     if (!credit) throw new Error('licence inconnue : ' + f[0]);
   }
@@ -71,7 +74,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
     for (let b = first; b <= end; b += every) pedals.push([Math.round(b * T), 1], [Math.round((b + every) * T) - 12, 0]);
   }
   const tb = bars && bars.map((b) => Math.round(b * T)), reg = !tb || tb.every((b, i) => !i || b - tb[i - 1] === sigs[0][1] * 4 * T / sigs[0][2]);
-  const json = { v: 1, ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), ...(cross('R').length ? { XR: cross('R') } : {}), ...(cross('L').length ? { XL: cross('L') } : {}), ...(marked ? { FR: digits('R'), FL: digits('L') } : {}), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
+  const json = { v: 1, ...(raw.minor ? { minor: 1 } : {}), ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), ...(cross('R').length ? { XR: cross('R') } : {}), ...(cross('L').length ? { XL: cross('L') } : {}), ...(marked ? { FR: digits('R'), FL: digits('L') } : {}), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
   fs.writeFileSync(`${root}assets/pieces/${id}.json`, JSON.stringify(json));
   const { decode } = await import('../js/catalog-format.js');
   const song = buildSong(decode(json)), c = new Coach(song, { stats: {} }, 'full');

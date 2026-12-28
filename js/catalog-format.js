@@ -10,6 +10,7 @@ export function decode(j) {
     sure: true, // les mains ont été vérifiées : ne plus y toucher
     tracks: [{ name: 'Main droite', notes: finger(cross(notes(j.R), j.XR, 'L'), j.FR) }, { name: 'Main gauche', notes: finger(cross(notes(j.L), j.XL, 'R'), j.FL) }],
     tempos: j.tempos.map(([b, spq]) => ({ beat: b / T, spq })), timesigs: j.sigs.map(([b, num, den]) => ({ beat: b / T, num, den })),
+    minor: !!j.minor,
     ...(j.bars ? { bars: j.bars.map((b) => b / T) } : {}),
     keysigs: j.keys.map(([b, fifths]) => ({ beat: b / T, fifths })), pedals: j.ped.map(([b, on]) => ({ beat: b / T, on: !!on, ch: 0 })),
   };

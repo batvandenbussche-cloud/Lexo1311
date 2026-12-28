@@ -2,7 +2,7 @@
 
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
-- **Choisir** parmi 108 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
+- **Choisir** parmi 111 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Le guide repère l'endroit précis qui accroche (fausses notes, hésitations, rythme) et la main fautive, le fait retravailler, repart d'un peu avant, puis décide de la suite
@@ -47,5 +47,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.
 - La Campanella : partition du jeu de données [ASAP](https://github.com/fosfrancesco/asap-dataset), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `assets/pieces/campanella.json` reste sous cette licence : pas d'usage commercial.
 - L'hiver de Vivaldi (cordes) : réduit pour piano dans `tools/arrange.mjs` à partir de l'édition Mutopia, CC BY-SA 3.0. Carol of the Bells : arrangement libre écrit pour l'application, dans le même fichier
+- Canon de Pachelbel (trois violons et basse) : réduit pour piano dans `tools/arrange.mjs`, édition Mutopia de Michael Fischer v. Mollard, CC BY 4.0
+- Lacrimosa de Mozart : arrangement d'après la réduction pour chœur et piano d'Oliver Ditson & Co. (Boston, XIXe siècle, domaine public, Internet Archive), dans `tools/arrange.mjs`
 - Airs traditionnels : arrangements écrits pour l'application (`tools/folk.mjs`)
 - Pochettes : peintures du domaine public, [Art Institute of Chicago](https://www.artic.edu)

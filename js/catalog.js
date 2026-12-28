@@ -108,4 +108,7 @@ export const CATALOG = [
   {"id":"hiver","title":"L’hiver, allegro","by":"Antonio Vivaldi","lv":4,"dur":199,"n":31,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"John Henry Twachtman, Icebound"},
   {"id":"hiver-largo","title":"L’hiver, largo","by":"Antonio Vivaldi","lv":3,"dur":108,"n":9,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"Camille Pissarro, Snow at Louveciennes"},
   {"id":"carol","title":"Carol of the Bells","by":"Mykola Leontovytch","lv":3,"dur":63,"n":11,"art":"George Wesley Bellows, Love of Winter"},
+  {"id":"etude-noires","title":"Étude « Touches noires »","by":"Frédéric Chopin","lv":4,"dur":100,"n":19,"typ":"Roland Goretzki","lic":"domaine public","art":"Hilaire Germain Edgar Degas, Café Singer"},
+  {"id":"canon","title":"Canon en ré","by":"Johann Pachelbel","lv":3,"dur":244,"n":14,"typ":"Michael Fischer v. Mollard, réduite pour piano par Lexo Piano","lic":"CC BY 4.0","art":"Vincent van Gogh, The Poet's Garden"},
+  {"id":"lacrimosa","title":"Lacrimosa","by":"Wolfgang Amadeus Mozart","lv":3,"dur":164,"n":8,"art":"Peintre espagnol, Heraclitus, the Weeping Philosopher"},
 ];

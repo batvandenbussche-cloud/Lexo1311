@@ -5,8 +5,8 @@ import { parseMidi } from '../js/midi-file.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
 import { FOLK } from './folk.mjs';
-import { winter, largo, carol } from './arrange.mjs';
-const ARRANGE = { hiver: winter, 'hiver-largo': largo };
+import { winter, largo, carol, canon, lacrimosa } from './arrange.mjs';
+const ARRANGE = { hiver: winter, 'hiver-largo': largo, canon };
 const src = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const files = fs.readdirSync(src), meta = JSON.parse(fs.readFileSync(src + '/meta.json')), allBars = JSON.parse(fs.readFileSync(src + '/bars.json')), art = JSON.parse(fs.readFileSync(root + 'tools/art.json'));
 fs.mkdirSync(root + 'assets/pieces', { recursive: true });
@@ -21,7 +21,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   if (!line || line[0] === '#') continue;
   const [id, title, by, lv, file, ped, tempo] = line.split('|');
   let raw, credit = null, bars = null, V = [], F = [];
-  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : FOLK[id];
+  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);

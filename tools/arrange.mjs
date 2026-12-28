@@ -115,3 +115,85 @@ export function carol() {
   put(R, m, 0, 3, [67, 70, 74], 44); put(L, m, 0, 3, [43, 50], 44);
   return { tracks: [{ name: 'up', notes: R }, { name: 'down', notes: L }], tempos: [{ beat: 0, spq: 1 }], timesigs: [{ beat: 0, num: 3, den: 4 }], keysigs: [{ beat: 0, fifths: -2 }], pedals: [] };
 }
+
+// Canon de Pachelbel : le premier violon à droite, doublé par les deux autres quand ils tombent sous la main ; la basse et ses accords à gauche.
+export function canon(raw) {
+  const P = (k) => raw.tracks.find((t) => t.name.replace(':', '') === k).notes, v = P('violinI'), low = [...P('violinII'), ...P('violinIII')], bass = P('violoncello');
+  const R = [], L = [], ROOT = { 50: [2, 6, 9], 45: [9, 1, 4], 47: [11, 2, 6], 42: [6, 9, 1], 43: [7, 11, 2], 38: [2, 6, 9] }, end = Math.max(...bass.map((n) => n.beat));
+  const put = (H, b, d, m, vel) => { if (!H.some((n) => near(n.beat, b) && n.midi === m)) H.push({ beat: b, dur: d, midi: m, vel, ch: 0 }); };
+  for (const n of v) {
+    const bar = n.beat / 4 + 1, big = bar >= 47;
+    if (near(n.beat, end)) continue;
+    put(R, n.beat, n.dur, n.midi, big ? 88 : bar < 11 ? 72 : 80);
+    if (!near(n.beat, Math.round(n.beat)) || n.dur < 0.45) continue;
+    const under = [...new Set(low.filter((o) => o.beat < n.beat + 0.02 && o.beat + o.dur > n.beat + 0.1 && o.dur > 0.2).map((o) => o.midi))].filter((m) => n.midi - m >= 3 && n.midi - m <= (big ? 12 : 9)).sort((x, y) => y - x);
+    for (const m of under.slice(0, big ? 2 : 1)) put(R, n.beat, n.dur, m, big ? 74 : 64);
+  }
+  for (const c of bass) {
+    const b = c.beat, bar = Math.floor(b / 4 + 0.001) + 1, ps = ROOT[c.midi], g = c.midi;
+    if (near(b, end)) continue;
+    // sous la main droite : sa note la plus grave pendant ce temps
+    const roof = Math.min(74, ...R.filter((n) => n.beat < b + 0.98 && n.beat + n.dur > b + 0.05).map((n) => n.midi));
+    const up = ps.map((p) => { let x = p; while (x <= g + 2) x += 12; return x; }).filter((x) => x < roof && x - g <= 12).sort((x, y) => x - y);
+    if (bar < 3 || !up.length) { put(L, b, 0.95, g, 62); continue; }
+    const fast = bar >= 19 && bar < 23, vel = bar >= 47 ? 62 : 52, chord = up.slice(-2);
+    if (fast) { for (const x of [g, ...chord]) put(L, b, 0.95, x, vel); continue; }
+    put(L, b, 0.5, g, vel + 10);
+    if (bar < 11) put(L, b + 0.5, 0.48, up.find((x) => x - g === 7) ?? up[up.length - 1], vel);
+    else if (bar >= 47 && up.length === 3) [up[0], up[1], up[2]].forEach((x, i) => put(L, b + 0.25 * (i + 1), 0.25, x, vel));
+    else for (const x of chord) put(L, b + 0.5, 0.45, x, vel);
+  }
+  for (const m of [66, 69, 74]) put(R, end, 4, m, 70);
+  for (const m of [38, 45, 50]) put(L, end, 4, m, 60);
+  return out(trim(R), trim(L), raw);
+}
+
+// Lacrimosa : chœur et orchestre de Mozart et Süssmayr, d'après la réduction publiée chez Oliver Ditson (Boston, XIXe siècle, domaine public).
+// Une ligne par mesure ; durées en croches ; « . » = silence.
+const LACRIMOSA = {
+  1: ['. C#5 D5 . G#5 A5 . D5 C#5 . C6 Bb5', 'D4+F4:2 . F4+A4:2 . E4+G4:2 . G4+C#5:2 .'],
+  2: ['. A5 D6 . Bb5 G5 . E5 F5 . A5 C#5', 'F4+D5:2 . G3+E4:2 . A3+D4:2 . A3+G4:2 .'],
+  3: ['F4+A4:3 A4 A4+F5 F4+D5 G4+Bb4+D5:3 G4+C#5 Bb4 A4', 'D3 A3 D4 F3 A3 D4 E3 Bb3 D4 A2 A3 .'],
+  4: ['D4+F4+A4:3 A4 A4+F5 F4+D5 G4+Bb4+D5:3 G4+C#5 Bb4 A4', 'D3 A3 D4 F3 A3 D4 E3 Bb3 D4 A2 A3 .'],
+  5: ['D4 D4 A3 C#4+E4 E4 A3 D4+F4 F4 D4 C4+E4+G4 G4 C4', 'D2+D3 F3 . A1+A2 . . D2+D3 A3 . C2+C3 . .'],
+  6: ['C4+F4+A4 A4 F4 E4+G#4+B4 B4 E4 E4+A4+C5 C5 A4 G4+B4+D5 D5 G4', 'F2+F3 . . E2+E3 . . A2 E3 . G2 D3 .'],
+  7: ['G4+C5+Eb5:3 G4+C5+E5:3 F4+C5+F5:3 A4+F#5:3', 'C3 G3 C4 Bb2 G3 C4 A2 F3 C4 C3 A3 Eb4'],
+  8: ['G4+D5+G5:3 D5+F5+G#5:3 D5+F5+A5:3 E4+A4:2 .', 'B2 G3 D4 Bb2 F3 D4 A2 F3 D4 A2+A3:2 .'],
+  9: ['E4+G4+A4:3 G4+A4 Bb4 A4 D4+F4+A4:3 A4 A4+F5 F4+D5', 'C#3 A3 E4 A2 A3 E4 D3 A3 D4 A2 F3 D4'],
+  10: ['G4+C#5:3 G4+C#5 D5 E5 A4+E5:3 F4+D5:2 .', 'E3 A3 Bb3 A2 G3 A3 F3 A3 D4 A2 F3 A3'],
+  11: ['Bb4+Eb5:3 Bb4+Eb5 G5 Bb4+Eb5 Bb4+Eb5:3 Bb4+D5:2 .', 'G2 Eb3 Bb3 G2 Eb3 Bb3 Ab2 F3 Bb3 Ab2 F3 Bb3'],
+  12: ['A4+D5:3 A4+D5 F5 G4+E5 G4+E5:3 D5 Bb4 Ab4', 'A2 F3 D4 A2 F3 A3 Bb2 G3 D4 Bb2 F3 D4'],
+  13: ['Ab4+D5:3 G4+D5 G5 F5 C5+F5:3 G4+E5 C5 Bb4', 'B2 F3 D4 B2 G3 D4 C3 G3 C4 C3 G3 C4'],
+  14: ['G4+Bb4+E5:3 Bb4+E5 A5 G5 E5+G5:3 D5+F5:3', 'C#3 G3 Bb3 C#3 G3 E4 D3 A3 D4 D3 A3 D4'],
+  15: ['F4+Ab4+B4:3 F4+Ab4+C5:3 F4+Ab4+D5:3 F4+Ab4+D5:3', 'D3+D4:3 C3+C4:3 B2+B3:3 B2+B3:3'],
+  16: ['F4+Ab4+D5:3 F4+Ab4+C5:3 F4+Ab4+B4:3 F4+Ab4+B4:3', 'B2+B3:3 C3+C4:3 C#3+C#4:3 C#3+C#4:3'],
+  17: ['F4+G4+B4:3 E4+G4+C5:3 E4+G4+D5:3 F4+C5:2 F5', 'D3+D4:3 C3+C4:3 Bb2+Bb3:3 A2+A3:3'],
+  18: ['F4+Bb4+D5+F5:3 F4+F5 D5 B4 F4+C5:3 E4+C5 Bb4 G4', 'Bb2 F3 Bb3 D3 F3 Ab3 C3 F3 A3 C3 G3 Bb3'],
+  19: ['F4:3 C4+Eb4+F4:3 Bb3+D4+F4:3 F4+A4 C5 F5', 'F2 C3 A3 A2 F3 . Bb2 F3 . C3 F3 Eb4'],
+  20: ['F4+Bb4+D5+F5:3 F4+F5 D5 B4 F4+C5:3 E4+C5 Bb4 G4', 'Bb2 F3 Bb3 D3 F3 Ab3 C3 F3 A3 C3 G3 Bb3'],
+  21: ['F4:2 . D4+A4:3 D4+G4:3 C#4+E4:2 A4', 'F2 C3 A3 F2 D3 A3 E2 D3 Bb3 A1 E3 A3'],
+  22: ['D4+F4+A4:3 A4 A4+F5 F4+D5 G4+Bb4+D5:3 G4+C#5 Bb4 A4', 'D2 D3 A3 F2 D3 A3 E2 D3 Bb3 A2 E3 A3'],
+  23: ['D4+F4+A4:3 A4 A4+F5 F4+D5 G4+Bb4+D5:3 G4+C#5 Bb4 A4', 'D3 A3 D4 F3 A3 D4 E3 Bb3 D4 A2 E3 A3'],
+  24: ['D4+F4:3 D4+F#4+C5:3 D4+G4+D5:3 D4+F#4+C5:3', 'D2 D3 A3 F#2 D3 A3 G2 D3 Bb3 D2 D3 A3'],
+  25: ['Eb4+G4+Bb4:3 Eb4+A4:3 E4+G4:3 D4+F4:3', 'G2 Eb3 G3 C3 Eb3 G3 C#3 G3 Bb3 D3 F3 A3'],
+  26: ['D4+E4:3 B3+D4:3 A3+C#4:3 A3+D4:3', 'G2 D3 G3 G#2 D3 F3 A2 E3 G3 A2 D3 F3'],
+  27: ['C#4+E4:3 D4+F4:3 D4+E4:3 A3+C#4:3', 'A2 E3 A3 A2 F3 A3 A2 E3 A3 A2 E3 G3'],
+  28: ['A3+D4:3 C4+F#4:3 F#4+A4:3 A4+C5:3', 'D3:3 D3+A3:3 D3+C4:3 D3+F#3:3'],
+  29: ['D4+G4+Bb4:6 G4+Bb4+D5:6', 'G2:3 D3:3 Bb2:3 G2:3'],
+  30: ['F#4+A4+D5:12', 'D2+A2+D3:12'],
+};
+export function lacrimosa() {
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, R = [], L = [];
+  const pitch = (s) => { const [, l, a, o] = s.match(/^([A-G])([#b]?)(-?\d)$/); return PC[l] + (a === '#' ? 1 : a === 'b' ? -1 : 0) + (+o + 1) * 12; };
+  const loud = { 7: 78, 8: 92, 9: 64, 10: 66, 11: 90, 12: 88, 13: 88, 14: 86, 15: 58, 16: 56, 17: 54, 18: 72, 19: 64, 20: 74, 21: 84, 22: 92, 23: 90, 29: 92, 30: 96 };
+  for (const [m, hands] of Object.entries(LACRIMOSA)) hands.forEach((line, h) => {
+    let t = 0;
+    for (const k of line.split(' ')) {
+      const [ns, d = 1] = k.split(':'), v = (loud[m] || 66) - (h ? 14 : 0) - (h && t % 3 ? 6 : 0);
+      if (ns !== '.') for (const x of ns.split('+')) (h ? L : R).push({ beat: (+m - 1) * 6 + t / 2, dur: (+d / 2) * 0.97, midi: pitch(x), vel: v, ch: 0 });
+      t += +d;
+    }
+    if (t !== 12) throw new Error(`Lacrimosa mesure ${m} main ${h} : ${t} croches`);
+  });
+  return { minor: true, tracks: [{ name: 'up', notes: R }, { name: 'down', notes: L }], tempos: [{ beat: 0, spq: 1 }], timesigs: [{ beat: 0, num: 12, den: 8 }], keysigs: [{ beat: 0, fifths: -1 }], pedals: [] };
+}

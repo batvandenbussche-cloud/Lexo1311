@@ -1,0 +1,255 @@
+// Moteur : écoute, mode « attends-moi » (learn) et mode « en rythme » (play).
+import { buildSteps } from './song.js';
+
+const WINDOW = { midi: 0.24, mic: 0.34, touch: 0.3 };
+const LATENCY = { midi: 0.01, mic: 0.08, touch: 0.02 };
+const AHEAD = 0.12;
+
+export class Engine {
+  constructor(piano, on = {}) {
+    this.piano = piano;
+    this.on = on;               // rappels : state, judge, step, wrong, end
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, accomp: true, metro: false, input: 'touch' };
+    this.playing = false;
+    this.pos = 0;
+    this.state = new Map();     // id de note -> 'hit' | 'miss'
+    this.pressed = new Map();   // touche -> {kind, until}
+  }
+
+  load(song) { this.pause(); this.song = song; this.opt.loop = null; this.refresh(); this.seek(0); }
+
+  set(o) {
+    const was = this.playing, structural = ['mode', 'hands', 'loop', 'accomp'].some((k) => k in o && o[k] !== this.opt[k]);
+    if (structural && was) this.pause();
+    if (!structural && was && this.opt.mode !== 'learn' && 'rate' in o) { this.piano.stopAll(); Object.assign(this.opt, o); this.anchor(this.pos); return; }
+    Object.assign(this.opt, o);
+    if (structural) { this.refresh(); this.seek(o.loop ? this.startT : this.pos); }
+  }
+
+  refresh() {
+    const s = this.song, l = this.opt.loop;
+    if (!s) return;
+    this.startT = l ? s.measures[l[0]].t : 0;
+    const last = l && s.measures[l[1]];
+    this.endT = l ? s.toSec(last.beat + last.len) : s.duration;
+    const mine = (n) => this.opt.hands === 'both' || n.hand === this.opt.hands;
+    const inside = (n) => n.t >= this.startT - 0.02 && n.t < this.endT - 0.02;
+    this.mine = s.notes.filter((n) => mine(n) && inside(n));
+    this.others = s.notes.filter((n) => !mine(n) && inside(n));
+    this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp ? this.others : [];
+    this.steps = buildSteps(this.mine);
+  }
+
+  seek(t) {
+    this.pos = Math.max(this.startT, Math.min(t, this.endT - 0.01));
+    this.state.clear();
+    this.reset();
+    if (this.playing) this.begin();
+  }
+
+  reset() {
+    this.stepIdx = this.steps.findIndex((s) => s.t >= this.pos - 0.02);
+    if (this.stepIdx < 0) this.stepIdx = this.steps.length;
+    this.openStep();
+    this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map() };
+  }
+
+  openStep() {
+    const s = this.steps[this.stepIdx];
+    this.need = new Set(s ? s.notes.map((n) => n.midi) : []);
+    this.stepWrong = 0;
+  }
+
+  play() {
+    if (this.playing || !this.song) return;
+    if (this.pos >= this.endT - 0.05 || (this.opt.mode === 'learn' && !this.steps[this.stepIdx])) this.seek(this.startT);
+    this.playing = true;
+    this.begin();
+    this.on.state?.();
+  }
+
+  begin() {
+    this.piano.stopAll();
+    this.last = this.piano.time;
+    let from = this.pos;
+    this.from = this.pos;
+    if (this.opt.mode === 'play') {
+      // une mesure de décompte
+      const m = this.song.measures[this.song.measureAt(this.song.toBeat(this.pos))];
+      const cl = this.song.clicks.filter((c) => c.t >= m.t - 0.01 && c.t < m.t + this.mlen(m) - 0.01);
+      const len = this.mlen(m), now = this.piano.time + 0.1;
+      cl.forEach((c, i) => this.piano.click(now + (c.t - m.t) / this.opt.rate, i === 0));
+      from = this.pos - len;
+      this.count = cl.length;
+      this.anchor(from, now);
+    } else this.anchor(from);
+  }
+
+  mlen(m) { return this.song.toSec(m.beat + m.len) - m.t; }
+
+  anchor(pos, at = this.piano.time) {
+    this.a0 = pos; this.t0 = at; this.pos = pos;
+    const p = Math.max(pos, this.from);
+    this.sIdx = this.sound.findIndex((n) => n.t >= p - 0.005);
+    if (this.sIdx < 0) this.sIdx = this.sound.length;
+    this.cIdx = this.song.clicks.findIndex((c) => c.t >= p - 0.005);
+    if (this.cIdx < 0) this.cIdx = this.song.clicks.length;
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.playing = false;
+    this.pos = Math.max(this.pos, this.from ?? 0);
+    this.piano.stopAll();
+    this.on.state?.();
+  }
+
+  get counting() { return this.playing && this.opt.mode === 'play' && this.pos < this.from - 0.001; }
+
+  expected() {
+    if (!this.playing) return [];
+    if (this.opt.mode === 'learn') return [...this.need];
+    if (this.opt.mode !== 'play') return [];
+    const r = this.opt.rate, w = WINDOW.mic, p = this.pos - LATENCY.mic * r, out = new Set();
+    for (const n of this.mine) {
+      if (n.t > p + w * r) break;
+      if (n.t >= this.from - 0.02 && n.t > p - w * r && !this.state.has(n.id)) out.add(n.midi);
+    }
+    return [...out];
+  }
+
+  frame() {
+    const now = this.piano.time;
+    for (const [m, p] of this.pressed) if (p.until && p.until < now) this.pressed.delete(m);
+    if (!this.playing) return;
+    const r = this.opt.rate, dt = Math.min(0.1, Math.max(0, now - this.last));
+    this.last = now;
+    if (this.opt.mode === 'learn') return this.frameLearn(dt, now);
+
+    this.pos = this.a0 + (now - this.t0) * r;
+    const at = (t) => this.t0 + (t - this.a0) / r, lim = this.pos + AHEAD * r;
+    for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t < lim; this.sIdx++) {
+      const n = this.sound[this.sIdx];
+      this.piano.note(n.midi, n.vel, at(n.t), (n.ring - n.t) / r);
+    }
+    const cl = this.song.clicks;
+    for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro) this.piano.click(at(cl[this.cIdx].t), cl[this.cIdx].accent);
+
+    let tail = 0;
+    if (this.opt.mode === 'play') {
+      const late = (WINDOW[this.opt.input] + LATENCY[this.opt.input]) * r;
+      tail = late;
+      for (const n of this.mine) {
+        if (n.t > this.pos - late) break;
+        if (n.t >= this.from - 0.02 && !this.state.has(n.id)) this.mark(n, 'miss');
+      }
+    }
+    if (this.pos >= this.endT + (this.opt.loop && this.opt.mode === 'listen' ? 0 : tail)) this.lap();
+  }
+
+  frameLearn(dt, now) {
+    const s = this.steps[this.stepIdx], prev = this.steps[this.stepIdx - 1], r = this.opt.rate;
+    // au micro, un gros accord est validé même si une de ses notes est restée inaudible
+    if (s && this.opt.input === 'mic' && this.need.size === 1 && s.notes.length >= 3 && now - this.heardAt > 0.3) {
+      for (const n of s.notes) this.state.set(n.id, 'hit');
+      this.nextStep(s);
+      return;
+    }
+    const target = s ? s.t : this.endT, was = this.pos;
+    const behind = prev && this.pos < prev.t;
+    const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
+    const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming ? r : Math.max(r, (target - this.pos) * 9);
+    this.pos = Math.min(target, was + v * dt);
+    for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t <= this.pos + 0.001; this.sIdx++) {
+      const n = this.sound[this.sIdx];
+      if (n.t > was - 0.3) this.piano.note(n.midi, n.vel * 0.85, now, (n.ring - n.t) / r);
+    }
+    if (!s && this.pos >= this.endT - 0.02) this.lap();
+  }
+
+  mark(n, kind, delta) {
+    this.state.set(n.id, kind);
+    this.judged[kind]++;
+    if (delta !== undefined) this.judged.deltas.push(delta);
+    this.tally(n.m, kind === 'hit');
+  }
+  tally(m, ok) {
+    const p = this.judged.per.get(m) || [0, 0];
+    p[ok ? 0 : 1]++;
+    this.judged.per.set(m, p);
+    this.on.judge?.(m, ok);
+  }
+
+  // une note arrive (source : 'midi' | 'mic' | 'touch')
+  noteOn(midi, source) {
+    let kind = 'free';
+    if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source);
+    else if (this.playing && this.opt.mode === 'play' && !this.counting) kind = this.playNote(midi, source);
+    this.pressed.set(midi, { kind, until: source === 'mic' ? this.piano.time + 0.25 : 0 });
+    return kind;
+  }
+  noteOff(midi) { const p = this.pressed.get(midi); if (p) p.until = this.piano.time + (p.kind === 'free' ? 0 : 0.12); }
+
+  learnNote(midi) {
+    const s = this.steps[this.stepIdx];
+    if (!s) return 'free';
+    if (this.need.delete(midi)) {
+      this.heardAt = this.piano.time;
+      for (const n of s.notes) if (n.midi === midi) this.state.set(n.id, 'hit');
+      if (!this.need.size) this.nextStep(s);
+      return 'hit';
+    }
+    if (s.notes.some((n) => n.midi === midi)) return 'hit';
+    this.stepWrong++;
+    this.judged.wrong++;
+    this.on.wrong?.(midi, s);
+    return 'wrong';
+  }
+
+  nextStep(s) {
+    const clean = !this.stepWrong;
+    this.judged.steps++;
+    if (clean) this.judged.clean++;
+    this.tally(s.m, clean);
+    this.stepIdx++;
+    this.openStep();
+    this.on.step?.(clean);
+  }
+
+  playNote(midi, source) {
+    const r = this.opt.rate, p = this.pos - LATENCY[source] * r, w = WINDOW[source] * r;
+    let best = null;
+    for (const n of this.mine) {
+      if (n.t > p + w) break;
+      if (n.midi !== midi || n.t < p - w || n.t < this.from - 0.02 || this.state.has(n.id)) continue;
+      if (!best || Math.abs(n.t - p) < Math.abs(best.t - p)) best = n;
+    }
+    if (best) { this.mark(best, 'hit', (p - best.t) / r); return 'hit'; }
+    this.judged.wrong++;
+    this.on.wrong?.(midi, null);
+    return 'wrong';
+  }
+
+  lap() {
+    const res = this.result();
+    if (this.opt.loop) {
+      this.on.end?.(res, true);
+      if (!this.playing) return;
+      this.state.clear();
+      this.pos = this.startT;
+      this.reset();
+      if (this.opt.mode === 'listen') { this.from = this.startT; this.anchor(this.startT); } else this.begin();
+    } else {
+      this.playing = false;
+      this.on.state?.();
+      this.on.end?.(res, false);
+    }
+  }
+
+  result() {
+    const j = this.judged, learn = this.opt.mode === 'learn';
+    const total = learn ? j.steps : j.hit + j.miss;
+    const d = [...j.deltas].sort((a, b) => a - b);
+    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? j.clean : j.hit) / total) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per };
+  }
+}

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Lexo Piano</title>
+<meta name="claude:search" content="Application pour travailler le piano avec ses propres partitions MIDI ou MusicXML. On importe un morceau, la portée et les touches défilent, et l'application écoute le piano au micro ou en MIDI : elle attend les bonnes notes ou note le jeu en rythme. Grand clavier, portée blanche, fond bleu pétrole. Du même genre qu'Artie, Synthesia ou Simply Piano.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f2f36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lexo Piano">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<main id="home">
+  <header class="hero">
+    <div class="hero-text">
+      <h1>Lexo Piano</h1>
+      <p id="week">Importe une partition, pose la tablette sur le piano et joue.</p>
+      <button class="big" id="import">Importer une partition</button>
+      <input type="file" id="file" multiple hidden>
+    </div>
+    <canvas id="deco" aria-hidden="true"></canvas>
+  </header>
+  <section class="list">
+    <h2>Mes morceaux</h2>
+    <ul id="songs"></ul>
+    <p class="note">Formats acceptés : MIDI (.mid) et MusicXML (.musicxml, .mxl). Tes partitions et tes progrès restent sur cet appareil.</p>
+  </section>
+  <footer>Sons : Salamander Grand Piano, Alexander Holm, licence CC BY 3.0. Notation : Bravura, licence OFL.</footer>
+</main>
+
+<main id="practice" hidden>
+  <div class="bar top">
+    <button class="ico" id="back" aria-label="Retour à mes morceaux"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="who"><strong id="title"></strong><span id="where"></span></div>
+    <div class="seg" id="mode" role="group" aria-label="Mode">
+      <button data-v="listen">Écouter</button><button data-v="learn">Attends-moi</button><button data-v="play">En rythme</button>
+    </div>
+    <button class="chip" id="mic" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><span>Micro</span><i id="level"></i></button>
+    <button class="chip" id="midi" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8"/></svg><span>MIDI</span></button>
+    <button class="ico" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  </div>
+  <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p></div>
+  <canvas id="strip" aria-label="Mesures du morceau : toucher pour s'y placer, glisser pour boucler"></canvas>
+  <div class="bar bottom">
+    <button class="ico" id="restart" aria-label="Revenir au début"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+    <button class="ico go" id="play" aria-label="Démarrer"><svg viewBox="0 0 24 24"><path id="pico" d="M7 4l13 8-13 8z"/></svg></button>
+    <div class="step"><button id="slower" aria-label="Ralentir">−</button><output id="rate">100 %</output><button id="faster" aria-label="Accélérer">+</button></div>
+    <div class="seg" id="hands" role="group" aria-label="Main à travailler">
+      <button data-v="L" class="l">Gauche</button><button data-v="both">Les deux</button><button data-v="R" class="r">Droite</button>
+    </div>
+    <button class="chip" id="loop" aria-pressed="false">Boucle</button>
+    <div class="step" id="loopbox" hidden><button id="l0m" aria-label="Début de boucle : reculer">−</button><output id="l0"></output><button id="l0p" aria-label="Début de boucle : avancer">+</button><button id="l1m" aria-label="Fin de boucle : reculer">−</button><output id="l1"></output><button id="l1p" aria-label="Fin de boucle : avancer">+</button></div>
+    <button class="chip" id="metro" aria-pressed="false">Métronome</button>
+  </div>
+</main>
+
+<dialog id="settings"><form method="dialog">
+  <h2>Réglages</h2>
+  <fieldset><legend>Difficulté</legend><div class="seg" id="level-seg"><button type="button" data-v="easy">Facile</button><button type="button" data-v="medium">Moyen</button><button type="button" data-v="full">Original</button></div></fieldset>
+  <fieldset><legend>Affichage</legend><div class="seg" id="view-seg"><button type="button" data-v="both">Les deux</button><button type="button" data-v="sheet">Portée</button><button type="button" data-v="keys">Touches</button></div></fieldset>
+  <label class="sw"><input type="checkbox" id="names"> Afficher le nom des notes</label>
+  <label class="sw"><input type="checkbox" id="accomp"> L’application joue l’autre main</label>
+  <label class="sw"><input type="checkbox" id="ramp"> En boucle, accélérer de 5 % après chaque passage réussi</label>
+  <label class="rng">Volume <input type="range" id="vol" min="0" max="1.4" step="0.05"></label>
+  <fieldset id="tracks"><legend>Mains</legend><div id="trackrows"></div></fieldset>
+  <button class="big" value="ok">Fermer</button>
+</form></dialog>
+
+<dialog id="result"><form method="dialog">
+  <h2 id="r-title"></h2>
+  <p class="score"><b id="r-score"></b><span id="r-line"></span></p>
+  <div id="r-bars" aria-hidden="true"></div>
+  <p id="r-tip"></p>
+  <div class="row"><button class="big" id="r-fix" value="fix"></button><button class="plain" value="again">Recommencer</button><button class="plain" value="ok">Fermer</button></div>
+</form></dialog>
+
+<dialog id="ask"><form method="dialog">
+  <h2 id="a-title"></h2><p id="a-text"></p>
+  <input id="a-input" type="text" hidden>
+  <div class="row"><button class="big" id="a-ok" value="ok"></button><button class="plain" id="a-no" value="no">Annuler</button></div>
+</form></dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

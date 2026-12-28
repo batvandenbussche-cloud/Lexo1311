@@ -1,0 +1,7 @@
+# Les partitions achetées ne doivent pas être publiées dans ce dépôt
+*.mid
+*.midi
+*.mxl
+*.musicxml
+*.pdf
+node_modules/

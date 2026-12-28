@@ -5,59 +5,11 @@
 "d": "c. 1610",
 "id": 64029
 },
-"clair-lune": {
-"t": "Moonrise",
-"a": "George Inness",
-"d": "1891",
-"id": 64754
-},
-"frere-jacques": {
-"t": "The Song of the Lark",
-"a": "Jules Breton",
-"d": "1884",
-"id": 94841
-},
-"maman": {
-"t": "Two Sisters (On the Terrace)",
-"a": "Pierre-Auguste Renoir",
-"d": "1881",
-"id": 14655
-},
-"vive-le-vent": {
-"t": "Snow at Akabane Bridge in Shiba (Shiba Akabane no yuki), from the series \"Famous Places in the Eastern Capital (Toto meisho)\"",
-"a": "Utagawa Hiroshige",
-"d": "c. 1843/47",
-"id": 10932
-},
-"douce-nuit": {
-"t": "Sandvika, Norway",
-"a": "Claude Monet",
-"d": "1895",
-"id": 86998
-},
-"au-revoir": {
-"t": "The Departure of the Boats, Étretat",
-"a": "Claude Monet",
-"d": "1885",
-"id": 81540
-},
-"grace": {
-"t": "After a Summer Shower",
-"a": "George Inness",
-"d": "1894",
-"id": 64715
-},
 "greensleeves": {
 "t": "Madame Roulin Rocking the Cradle (La berceuse)",
 "a": "Vincent van Gogh",
 "d": "1889",
 "id": 27949
-},
-"saints": {
-"t": "The Place du Havre, Paris",
-"a": "Camille Pissarro",
-"d": "1893",
-"id": 81551
 },
 "menuet-sol": {
 "t": "Fête champêtre (Pastoral Gathering)",
@@ -65,89 +17,11 @@
 "d": "1718–21",
 "id": 107938
 },
-"menuet-solm": {
-"t": "The Dreamer (La Rêveuse)",
-"a": "Jean Antoine Watteau",
-"d": "1712–14",
-"id": 12007
-},
-"musette": {
-"t": "Are They Thinking about the Grape? (Pensent-ils au raisin?)",
-"a": "François Boucher",
-"d": "1747",
-"id": 44742
-},
-"ancienne-chanson": {
-"t": "Landscape",
-"a": "Jean Charles Cazin",
-"d": "c. 1895",
-"id": 874
-},
-"soldats-bois": {
-"t": "A Mounted Officer",
-"a": "Jean Baptiste Édouard Detaille",
-"d": "1877",
-"id": 885
-},
-"melodie": {
-"t": "Woman at the Piano",
-"a": "Pierre-Auguste Renoir",
-"d": "1875–76",
-"id": 25825
-},
-"laboureur": {
-"t": "Peasants Bringing Home a Calf Born in the Fields",
-"a": "Jean François Millet",
-"d": "1864",
-"id": 111648
-},
-"cavalier": {
-"t": "Man with Lance Riding through the Snow",
-"a": "Adolphe Schreyer",
-"d": "c. 1880",
-"id": 895
-},
-"candeur": {
-"t": "Lucie Berard (Child in White)",
-"a": "Pierre-Auguste Renoir",
-"d": "1883",
-"id": 16600
-},
 "arabesque-b": {
 "t": "Cranes on snow-covered pine",
 "a": "Katsushika Hokusai",
 "d": "c. 1834",
 "id": 21720
-},
-"pastorale": {
-"t": "Pasture in Normandy",
-"a": "Constant Troyon",
-"d": "1852",
-"id": 897
-},
-"adieu": {
-"t": "Approaching Storm",
-"a": "Eugène Louis Boudin",
-"d": "1864",
-"id": 27764
-},
-"ballade-b": {
-"t": "Landscape with the Ruins of the Castle of Egmond",
-"a": "Jacob van Ruisdael",
-"d": "1650–55",
-"id": 60755
-},
-"sonatine": {
-"t": "Italian Landscape with Travelers",
-"a": "Jan Both",
-"d": "c. 1650",
-"id": 69041
-},
-"prelude-chopin-7": {
-"t": "The Millinery Shop",
-"a": "Hilaire Germain Edgar Degas",
-"d": "1879-86",
-"id": 14572
 },
 "prelude-chopin-4": {
 "t": "Paris Street; Rainy Day",
@@ -167,18 +41,6 @@
 "d": "1906",
 "id": 16568
 },
-"gymnopedie-2": {
-"t": "Cliff Walk at Pourville",
-"a": "Claude Monet",
-"d": "1882",
-"id": 14620
-},
-"gymnopedie-3": {
-"t": "The Sacred Grove, Beloved of the Arts and the Muses",
-"a": "Pierre Puvis de Chavannes",
-"d": "1884–89",
-"id": 81566
-},
 "gnossienne-1": {
 "t": "Still Life with Flowers",
 "a": "Odilon Redon",
@@ -191,12 +53,6 @@
 "d": "c. 1867",
 "id": 94240
 },
-"pays-lointains": {
-"t": "Mahana no atua (Day of the God)",
-"a": "Paul Gauguin",
-"d": "1894",
-"id": 27943
-},
 "reverie": {
 "t": "New England Headlands",
 "a": "Childe Hassam",
@@ -208,12 +64,6 @@
 "a": "Claude Monet",
 "d": "1900",
 "id": 87088
-},
-"invention-1": {
-"t": "Improvisation No. 30 (Cannons)",
-"a": "Vasily Kandinsky",
-"d": "1913",
-"id": 8991
 },
 "invention-13": {
 "t": "Lozenge Composition with Yellow, Black, Blue, Red, and Gray",
@@ -239,41 +89,17 @@
 "d": "1837–38",
 "id": 4796
 },
-"sonate-20": {
-"t": "A Picnic Party",
-"a": "Katsukawa Shunchô",
-"d": "c. 1785/95",
-"id": 22882
-},
-"valse-brahms": {
-"t": "Lunch at the Restaurant Fournaise (The Rowers' Lunch)",
-"a": "Pierre-Auguste Renoir",
-"d": "1875",
-"id": 81555
-},
 "roi-montagne": {
 "t": "Valley of Aosta: Snowstorm, Avalanche, and Thunderstorm",
 "a": "Joseph Mallord William Turner",
 "d": "1836–37",
 "id": 109938
 },
-"mort-ase": {
-"t": "An Alpine Scene",
-"a": "Gustave Courbet",
-"d": "1874",
-"id": 39554
-},
 "sonate-facile": {
 "t": "Portico with a Lantern",
 "a": "Follower of Canaletto",
 "d": "c. 1745",
 "id": 5288
-},
-"theme-mozart": {
-"t": "Chrysanthemums",
-"a": "Pierre-Auguste Renoir",
-"d": "1881–82",
-"id": 16617
 },
 "marche-turque": {
 "t": "Woman on Rose Divan",
@@ -287,12 +113,6 @@
 "d": "1870–86",
 "id": 103391
 },
-"moment-musical": {
-"t": "Stacks of Wheat (End of Day, Autumn)",
-"a": "Claude Monet",
-"d": "1890–91",
-"id": 14624
-},
 "entertainer": {
 "t": "Moulin de la Galette",
 "a": "Henri de Toulouse-Lautrec",
@@ -304,12 +124,6 @@
 "a": "Tosa Mitsuoki",
 "d": "c. 1675",
 "id": 127644
-},
-"solace": {
-"t": "Peach Blossoms",
-"a": "Winslow Homer",
-"d": "1878",
-"id": 55494
 },
 "clair-de-lune": {
 "t": "Nocturne: Blue and Gold—Southampton Water",
@@ -413,12 +227,6 @@
 "d": "1771",
 "id": 57996
 },
-"sonate-20-1": {
-"t": "On the Road",
-"a": "Jules Dupré",
-"d": "1856",
-"id": 890
-},
 "cinquieme": {
 "t": "Arab Horseman Attacked by a Lion",
 "a": "Eugène Delacroix",
@@ -443,65 +251,11 @@
 "d": "1860–61",
 "id": 81505
 },
-"etude-harpe": {
-"t": "In the Sea",
-"a": "Arnold Böcklin",
-"d": "1883",
-"id": 110507
-},
 "ballade-1": {
 "t": "Landscape with Tournament and Hunters",
 "a": "Jan van Scorel",
 "d": "1519–20",
 "id": 110527
-},
-"prelude-chopin-1": {
-"t": "Arrival of the Normandy Train, Gare Saint-Lazare",
-"a": "Claude Monet",
-"d": "1877",
-"id": 16571
-},
-"prelude-chopin-6": {
-"t": "Portrait of a Musician",
-"a": "Alessandro Longhi",
-"d": "c. 1770",
-"id": 88374
-},
-"prelude-chopin-24": {
-"t": "Shipwreck",
-"a": "After Eugène Isabey",
-"d": "19th century",
-"id": 57854
-},
-"arabesque-2": {
-"t": "Acrobats at the Cirque Fernando (Francisca and Angelina Wartenberg)",
-"a": "Pierre-Auguste Renoir",
-"d": "1879",
-"id": 81558
-},
-"gnossienne-2": {
-"t": "Death: \"My irony surpasses all others!\", plate 3 of 6",
-"a": "Odilon Redon",
-"d": "1889",
-"id": 79470
-},
-"sonate-facile-2": {
-"t": "Venice, Palazzo Dario",
-"a": "Claude Monet",
-"d": "1908",
-"id": 14630
-},
-"sonate-facile-3": {
-"t": "The Fountains",
-"a": "Hubert Robert",
-"d": "1787–88",
-"id": 57051
-},
-"impromptu-2": {
-"t": "Woman Bathing Her Feet in a Brook",
-"a": "Camille Pissarro",
-"d": "1895",
-"id": 153799
 },
 "impromptu-3": {
 "t": "Sea View, Calm Weather (Vue de mer, temps calme)",
@@ -509,107 +263,11 @@
 "d": "1864",
 "id": 81535
 },
-"impromptu-4": {
-"t": "Yoro Waterfall in Mino Province (Mino no kuni Yoro no taki), from the series Tour of the Waterfalls in Various Provinces (Shokoku Takimeguri)",
-"a": "Katsushika Hokusai",
-"d": "c. 1833",
-"id": 13255
-},
-"melodie-hongroise": {
-"t": "Jane Avril",
-"a": "Henri de Toulouse-Lautrec",
-"d": "1893",
-"id": 67170
-},
-"marche-nains": {
-"t": "Alpine Scene",
-"a": "Gustave Doré",
-"d": "1865",
-"id": 28146
-},
-"troldhaugen": {
-"t": "View of Delphi with a Procession",
-"a": "Claude Lorrain",
-"d": "1673",
-"id": 43145
-},
 "prelude-rach-5": {
 "t": "Alexander at the Tomb of Cyrus the Great",
 "a": "Pierre Henri de Valenciennes",
 "d": "1796",
 "id": 100060
-},
-"prelude-rach-4": {
-"t": "The Home of the Heron",
-"a": "George Inness",
-"d": "1893",
-"id": 64724
-},
-"easy-winners": {
-"t": "The Races at Longchamp",
-"a": "Édouard Manet",
-"d": "1866",
-"id": 81533
-},
-"bethena": {
-"t": "A Woman at the Élysée Montmartre (Femme à l’Élysée Montmartre)",
-"a": "Louis Anquetin",
-"d": "1888",
-"id": 222002
-},
-"invention-4": {
-"t": "Movement",
-"a": "Marsden Hartley",
-"d": "1913",
-"id": 65916
-},
-"invention-8": {
-"t": "Farm near Duivendrecht",
-"a": "Piet Mondrian",
-"d": "c. 1916",
-"id": 144467
-},
-"chasse": {
-"t": "Saint Albans Steeplechase",
-"a": "Charles Hunt",
-"d": "1837",
-"id": 2056
-},
-"styrienne": {
-"t": "Spanish Peasants Dancing the Bolero",
-"a": "John Frederick Lewis",
-"d": "1836",
-"id": 117606
-},
-"inquietude": {
-"t": "The Girl at the Window",
-"a": "Edvard Munch",
-"d": "1894",
-"id": 93425
-},
-"fouettard": {
-"t": "Old Man with a Gold Chain",
-"a": "Rembrandt van Rijn",
-"d": "1631",
-"id": 95998
-},
-"premier-chagrin": {
-"t": "Little Girl Pouting",
-"a": "Follower of Jean Baptiste Greuze",
-"d": "1775–1800",
-"id": 16373
-},
-"priere": {
-"t": "Interior of the Oude Kerk, Delft",
-"a": "Emanuel de Witte",
-"d": "c. 1680",
-"id": 43211
-},
-"janvier": {
-"t": "A Mother Feeding her Child (The Happy Mother)",
-"a": "Willem van Mieris",
-"d": "1707",
-"id": 497
 },
 "nocturne-3": {
 "t": "Houses of Parliament, London",

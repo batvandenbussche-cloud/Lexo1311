@@ -51,8 +51,9 @@ export const STEPS = {
   both: { name: 'Les deux mains', go: 'Assembler les deux mains', why: 'Lentement, fragment par fragment.', tip: 'Les deux mains ensemble. Je t’attends à chaque note.' },
   tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars lentement et j’accélère quand c’est propre.', tip: 'Les deux mains en rythme. J’accélère quand c’est propre.' },
   link: { name: 'Enchaîner', timed: true, go: 'Enchaîner avec le passage d’avant', why: 'Pour ne pas t’arrêter entre les deux.', tip: 'On relie ce passage au précédent, en rythme.' },
+  section: { name: 'Jouer quatre passages d’un trait', timed: true, go: 'Jouer ces passages d’un trait', why: 'Un palier avant le morceau entier.' },
 };
-export const GOAL = { Rt: 0.7, Lt: 0.7, tempo: 0.8, link: 0.8, whole: 1 };
+export const GOAL = { Rt: 0.7, Lt: 0.7, tempo: 0.8, link: 0.8, section: 0.7, whole: 1 };
 const FROM = { Rt: 0.5, Lt: 0.5, tempo: 0.4, link: 0.7, whole: 0.7 };
 
 export function stepsOf(p) {
@@ -230,6 +231,8 @@ export class Drill {
     return { do: 'again' };
   }
 }
+const GAPS = [1, 3, 7, 14, 30, 60], MAX_REVIEWS = 3;
+const morning = (t, days) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
 const round5 = (v) => Math.round(v * 20) / 20;
 
 export class Coach {
@@ -254,23 +257,47 @@ export class Coach {
   toLearn() { return this.passages.filter((p) => p.same === null); }
   stepFor(p) { return this.steps(p).find((s) => !this.isDone(p, s)) || 'tempo'; }
 
+  // révisions espacées : le lendemain, puis de plus en plus tard tant que ça tient
+  due(p) { const g = this.get(p); return g.due ?? morning(g.u, 3); }
+  reviews(now = Date.now()) {
+    const seen = this.rec.stats.review, n = seen === new Date(now).toDateString() ? 1 : seen?.day === new Date(now).toDateString() ? seen.n : 0;
+    if (n >= MAX_REVIEWS) return [];
+    return this.toLearn().filter((p) => this.complete(p) && now >= this.due(p)).sort((a, b) => this.due(a) - this.due(b)).slice(0, MAX_REVIEWS - n);
+  }
+  // paliers entre deux passages reliés et le morceau entier : quatre passages d'un trait
+  sections() {
+    const n = this.passages.length, out = [];
+    if (n < 6) return out;
+    for (let a = 0; a < n; a += 4) out.push({ i: out.length, a, b: Math.min(n - 1, a + 3) });
+    const z = out[out.length - 1];
+    if (z.b - z.a < 1) { out.pop(); out[out.length - 1].b = n - 1; }
+    return out;
+  }
+  sectionReady(s) { return this.passages.slice(s.a, s.b + 1).every((p) => this.complete(p)); }
+  sectionDone(s) { return !!this.data.s?.includes(s.i); }
+  finishSection(s) { if (!this.sectionDone(s)) (this.data.s ??= []).push(s.i); }
+
   // la chose la plus utile à faire maintenant
   next(now = Date.now()) {
-    const day = 864e5, today = new Date(now).toDateString();
-    if (this.rec.stats.review !== today) {
-      const old = this.toLearn().filter((p) => this.complete(p) && now - this.get(p).u > 3 * day).sort((a, b) => this.get(a).u - this.get(b).u)[0];
-      if (old) return { p: old, step: 'tempo', review: true };
-    }
+    const old = this.reviews(now)[0];
+    if (old) return { p: old, step: 'tempo', review: true };
+    const s = this.sections().find((x) => !this.sectionDone(x) && this.sectionReady(x));
+    if (s) return { p: this.passages[s.b], step: 'section', section: s };
     const p = this.toLearn().find((x) => !this.complete(x));
     return p ? { p, step: this.stepFor(p) } : { whole: true };
   }
 
-  // enregistre une étape réussie
-  finish(p, step, now = Date.now()) {
-    const g = this.get(p);
-    if (step === 'tempo' && this.complete(p)) this.rec.stats.review = new Date(now).toDateString();
+  // enregistre une étape réussie ; easy : du premier ou du deuxième coup
+  finish(p, step, now = Date.now(), easy = true) {
+    const g = this.get(p), was = this.complete(p), due = was && now >= this.due(p);
     g.u = now; g.done[step] = 1;
     if (step === 'tempo') g.t = 2;
+    if (!was && this.complete(p)) { g.r = 0; g.due = morning(now, GAPS[0]); } else if (due && step === 'tempo') {
+      g.r = easy ? Math.min(GAPS.length - 1, (g.r ?? 1) + 1) : 0;
+      g.due = morning(now, GAPS[g.r]);
+      const day = new Date(now).toDateString(), seen = this.rec.stats.review;
+      this.rec.stats.review = { day, n: (seen?.day === day ? seen.n : 0) + 1 };
+    }
   }
   // après une étape réussie : ce que la façon de jouer permet de sauter ou d'avancer
   learnFrom(p, step, { score, tries, hes, log }, timed) {
@@ -315,6 +342,7 @@ export class Coach {
   }
   // minutes restantes, à la louche : chaque étape demande plusieurs reprises
   minutes(p, step) {
+    if (step === 'section') { const s = this.sections().find((x) => this.passages[x.b] === p); return s ? Math.max(1, Math.round(this.passages.slice(s.a, s.b + 1).reduce((t, x) => t + x.sec, 0) / GOAL.section * 3 / 60)) : 1; }
     const n = step === 'R' || step === 'Rt' ? p.nR : step === 'L' || step === 'Lt' ? p.nL : p.nR + p.nL;
     const s = step === 'listen' ? p.sec : STEPS[step].timed ? (p.sec / 0.6 + 4) * 5 : n * 1.1 * 5;
     return Math.max(1, Math.round(s / 60));
@@ -324,8 +352,9 @@ export class Coach {
     const n = this.next(now);
     if (n.whole) return [n];
     const out = [n];
-    if (n.review) { const p = this.toLearn().find((x) => !this.complete(x)); if (p) out.push({ p, step: this.stepFor(p) }); }
-    for (const last = out[out.length - 1], left = last.review ? [] : this.steps(last.p).filter((s) => !this.isDone(last.p, s) && s !== last.step); left.length && out.length < 3;) out.push({ p: last.p, step: left.shift() });
+    if (n.review) { const more = this.reviews(now)[1]; if (more) out.push({ p: more, step: 'tempo', review: true }); }
+    if (n.review || n.section) { const p = this.toLearn().find((x) => !this.complete(x)); if (p) out.push({ p, step: this.stepFor(p) }); }
+    for (const last = out[out.length - 1], left = last.review || last.section ? [] : this.steps(last.p).filter((s) => !this.isDone(last.p, s) && s !== last.step); left.length && out.length < 3;) out.push({ p: last.p, step: left.shift() });
     return out;
   }
 }

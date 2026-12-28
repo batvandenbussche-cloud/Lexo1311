@@ -2,14 +2,15 @@
 
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
-- **Choisir** parmi 111 morceaux libres de droits, du débutant à l'avancé, chacun avec sa pochette
+- **Choisir** parmi 54 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Le guide repère l'endroit précis qui accroche (fausses notes, hésitations, rythme) et la main fautive, le fait retravailler, repart d'un peu avant, puis décide de la suite
 - **Lire le nom et le doigt** dans chaque note à jouer. 26 morceaux reprennent les doigtés imprimés de leur édition ; les autres sont calculés
+- **Retenir** : chaque passage appris revient le lendemain, puis après 3, 7, 14, 30 et 60 jours (trois révisions par jour au plus). Tous les quatre passages, on les joue d'un trait avant le morceau entier
 - **Voir ses progrès** : une case se remplit par passage appris
 - **Jouer librement** : vitesse, mains séparées, boucle, trois versions (facile, moyenne, complète)
-- Écoute du piano **au micro** (iPad, piano acoustique) ou **en MIDI** (Chrome ou Edge)
+- Écoute du piano **au micro** (iPad, piano acoustique) ou **par câble MIDI** : Chrome ou Edge sur ordinateur et Android ; sur iPad et iPhone, Safari ne le permet pas, il faut ouvrir le site dans un navigateur MIDI comme [MIDIWeb Browser](https://apps.apple.com/app/midiweb-browser/id6757226617)
 
 Les partitions et les progrès restent sur l'appareil (ou dans l'espace privé de la personne quand la page est ouverte sur claude.ai).
 Ce dépôt est public : n'y ajoutez pas de partitions achetées.

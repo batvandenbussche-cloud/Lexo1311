@@ -1,13 +1,16 @@
 // Fonctionnement hors ligne : réseau d'abord pour le code, cache d'abord pour les sons et polices.
-const CACHE = 'lexo-9';
+const CACHE = 'lexo-10';
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'assets/fonts/figtree.woff2', 'assets/fonts/bravura-subset.woff2', 'assets/fonts/gabarito.woff2', 'assets/fonts/bodoni.woff2', 'assets/icon-180.png',
   ...['app', 'audio', 'coach', 'dsp', 'engine', 'fingers', 'finger-weights', 'catalog', 'catalog-format', 'cover', 'inputs', 'midi-file', 'musicxml', 'song', 'store', 'view'].map((f) => `js/${f}.js`),
   ...Array.from({ length: 30 }, (_, i) => `assets/samples/${21 + i * 3}.mp3`)];
-self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));
+self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lexo-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   const keep = (r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); } return r; };
   const fixed = /\/assets\//.test(e.request.url);
-  e.respondWith(fixed ? caches.match(e.request).then((r) => r || fetch(e.request).then(keep)) : fetch(e.request).then(keep).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  // réseau lent : au bout de trois secondes, la version gardée prend le relais
+  const old = () => caches.match(e.request, { ignoreSearch: true }), live = () => fetch(e.request).then(keep);
+  const soon = () => { const net = live(); return Promise.race([net, new Promise((ok) => setTimeout(ok, 3000)).then(old).then((r) => r || net)]).catch(old); };
+  e.respondWith(fixed ? caches.match(e.request).then((r) => r || fetch(e.request).then(keep)) : soon());
 });

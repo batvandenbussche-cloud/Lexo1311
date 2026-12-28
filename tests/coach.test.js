@@ -115,3 +115,40 @@ test('chaque note de chaque morceau a une main, un nom et un doigt, dans les tro
     for (const n of s.notes) assert.ok(n.f >= 1 && n.f <= 5 && (n.hand === 'R' || n.hand === 'L') && nameFr(n), `${id} ${level} mesure ${n.m + 1}`);
   }
 });
+
+test('un passage appris revient le lendemain, puis de plus en plus tard', () => {
+  const day = 864e5, t0 = new Date(2026, 0, 5, 20).getTime(), rec = { stats: {} }, c = new Coach(ode(), rec, 'full'), p = c.passages[0];
+  for (const s of c.steps(p)) c.finish(p, s, t0);
+  assert.ok(!c.next(t0).review, 'pas le jour même');
+  const gaps = []; let t = t0, last = t0;
+  for (let d = 1; d < 130 && gaps.length < 5; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { gaps.push(Math.round((t - last) / day)); last = t; c.finish(p, 'tempo', t); } }
+  assert.deepEqual(gaps, [1, 3, 7, 14, 30]);
+  // refait trop tôt : le calendrier ne bouge pas ; raté le jour venu : on revient le lendemain
+  const due = c.due(p); c.finish(p, 'tempo', t + day); assert.equal(c.due(p), due);
+  c.finish(p, 'tempo', due + day / 2, false); assert.equal(Math.round((c.due(p) - due) / day), 1);
+});
+test('trois révisions par jour au plus, puis on avance', () => {
+  const day = 864e5, t0 = new Date(2026, 0, 5, 20).getTime(), c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'), l = c.toLearn();
+  for (const p of l.slice(0, 5)) for (const s of c.steps(p)) c.finish(p, s, t0);
+  let n = 0; while (c.next(t0 + day).review) { c.finish(c.next(t0 + day).p, 'tempo', t0 + day); n++; }
+  assert.equal(n, 3); assert.ok(c.next(t0 + 2 * day).review);
+});
+test('quatre passages appris se jouent d’un trait avant le morceau entier, dans tous les morceaux', () => {
+  for (const { id } of CATALOG) {
+    const c = new Coach(buildSong(piece(id)), { stats: {} }, 'full'), S = c.sections(), t = Date.now();
+    if (c.passages.length < 6) { assert.equal(S.length, 0); continue; }
+    assert.equal(S[0].a, 0); assert.equal(S.at(-1).b, c.passages.length - 1); S.forEach((s, i) => { assert.ok(s.b > s.a); if (i) assert.equal(s.a, S[i - 1].b + 1); });
+    let k = 0, seen = 0; for (let n; !(n = c.next(t)).whole; k++) { assert.ok(k < 2000, id); if (n.section) { assert.ok(c.minutes(n.p, n.step) >= 1); seen++; c.finishSection(n.section); } else { assert.ok(!n.review); c.finish(n.p, n.step, t); } }
+    assert.equal(seen, S.length, id); assert.equal(c.total(), 1);
+  }
+});
+test('en rythme, taper à côté fait baisser la note', async () => {
+  const { Engine } = await import('../js/engine.js'), s = ode(), run = (extra) => {
+    let now = 0, res; const e = new Engine({ get time() { return now; }, stopAll() {}, click() {}, note() {} }, { end: (r) => { res = r; } });
+    e.load(s); e.set({ mode: 'play', hands: 'R', input: 'midi', once: true, range: [0, 16] }); e.play();
+    const todo = [...e.mine];
+    while (!res && now < 60) { now += 0.01; e.frame(); while (todo.length && todo[0].t <= e.pos) { const n = todo.shift(); e.noteOn(n.midi, 'midi'); for (let i = 0; i < extra; i++) e.noteOn(n.midi + 1, 'midi'); } }
+    return res.score;
+  };
+  assert.equal(run(0), 100); assert.ok(run(1) < 80, String(run(1)));
+});

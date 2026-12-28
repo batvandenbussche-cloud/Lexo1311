@@ -63,7 +63,7 @@ async function parse(kind, data) {
 
 // les morceaux fournis n'ont une fiche enregistrée qu'une fois ouverts
 const blank = new Map(), fresh = { get(id, e) { const r = store.get(id); if (r && !r.deleted) { r.title = e.title; return r; } if (!blank.has(id)) blank.set(id, { id, title: e.title, kind: 'ex', stats: {}, opt: {}, added: 0 }); return blank.get(id); } };
-async function piece(id) { const r = await fetch(`assets/pieces/${id}.json`); if (!r.ok) throw new Error('il n’est pas encore sur cet appareil. Reviens avec une connexion.'); return decode(await r.json()); }
+async function piece(id) { const r = await fetch(`assets/pieces/${id}.json`).catch(() => ({})); if (!r.ok) throw new Error('il n’est pas encore sur cet appareil. Reviens avec une connexion.'); return decode(await r.json()); }
 
 function records() {
   const ex = CATALOG.map((e) => fresh.get(e.id, e));
@@ -96,22 +96,20 @@ function map(node, m, sel) {
 const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)}\u00a0min\u00a0${String(Math.round(s % 60)).padStart(2, '0')}`);
 const save = (rec = S.rec) => { if (!rec) return null; if (S.model?.rec === rec) rec.pct = pct(S.model); return store.put(rec); };
 
-function stepText(m, n) {
-  if (n.whole) return 'jouer le morceau en entier';
-  return `passage ${n.p.i + 1}, ${n.review ? 'révision' : STEPS[n.step].name.toLowerCase()}`;
-}
+// le nom de la prochaine chose à faire, et comment la lancer
+const nextName = (n) => (n.whole ? 'Jouer le morceau en entier' : n.section ? `Passages ${n.section.a + 1} à ${n.section.b + 1} d’un trait` : n.review ? `Réviser le passage ${n.p.i + 1}` : `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`);
+function startNext(n) { if (n.whole) { startWhole(); return; } S.sel = n.p.i; if (n.section) startSection(n.section); else startStep(n.p, n.step); }
 const pct = (m) => Math.round(m.coach.total() * 100);
 
 // --- accueil --------------------------------------------------------------------
 const LEVELS = ['', 'Débutant', 'Facile', 'Intermédiaire', 'Avancé'];
 const THEMES = [
-  ['Les incontournables', ['clair-de-lune-b', 'elise', 'clair-de-lune', 'gymnopedie-1', 'nocturne-2', 'marche-turque', 'entertainer', 'roi-montagne', 'ex-prelude', 'fantaisie-impromptu', 'arabesque-1', 'reverie']],
-  ['Beethoven, les grandes sonates', ['clair-de-lune-b', 'sonate-clair-2', 'sonate-clair-3', 'pathetique-1', 'pathetique', 'pathetique-3', 'appassionata-3', 'sonate-20-1', 'sonate-20', 'cinquieme']],
-  ['Pour rêver', ['clair-de-lune', 'nocturne-2', 'gnossienne-1', 'consolation-3', 'nocturne-8', 'goutte-eau', 'impromptu-3', 'gymnopedie-2', 'intermezzo', 'nocturne-19', 'melodie-hongroise', 'pays-lointains', 'priere']],
-  ['Pour impressionner', ['sonate-clair-3', 'etude-revolution', 'fantaisie-impromptu', 'prelude-rach-5', 'appassionata-3', 'ballade-1', 'prelude-chopin-24', 'impromptu-2', 'marche-nains', 'maple-leaf', 'prelude-rach']],
-  ['Pour débuter', ['menuet-sol', 'melodie', 'ancienne-chanson', 'candeur', 'arabesque-b', 'laboureur', 'soldats-bois', 'premier-chagrin', 'prelude-chopin-7', 'ballade-b']],
+  ['Les incontournables', ['clair-de-lune-b', 'elise', 'clair-de-lune', 'gymnopedie-1', 'nocturne-2', 'marche-turque', 'ex-prelude', 'entertainer', 'roi-montagne', 'arabesque-1', 'reverie']],
+  ['Ceux qu’on entend partout', ['campanella', 'hiver', 'gnossienne-1', 'lacrimosa', 'carol', 'canon', 'fantaisie-impromptu', 'etude-noires', 'nocturne-3', 'scriabine', 'hiver-largo', 'gnossienne-3']],
+  ['Pour rêver', ['nocturne-8', 'consolation-3', 'goutte-eau', 'impromptu-3', 'intermezzo', 'nocturne-19', 'nocturne-1', 'pathetique', 'valse-si']],
+  ['Pour impressionner', ['sonate-clair-3', 'etude-revolution', 'prelude-rach-5', 'prelude-rach', 'appassionata-3', 'ballade-1', 'cinquieme', 'pathetique-1', 'pathetique-3', 'maple-leaf', 'valse-minute']],
+  ['Pour débuter', ['ex-ode', 'anniversaire', 'menuet-sol', 'greensleeves', 'prelude-chopin-4', 'prelude-chopin-20', 'arabesque-b', 'invention-13']],
 ];
-const FOLK = CATALOG.filter((p) => !p.typ).map((p) => p.id);
 const byline = (r) => info(r)?.by || 'Ma partition';
 const plain = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();
 
@@ -170,13 +168,13 @@ async function home() {
   $('how').hidden = started;
   $('day').hidden = !m;
   if (m) $('todo').replaceChildren(...m.coach.today().map((t) => {
-    const b = el('button', { type: 'button' }, badge(t.whole ? 'link' : t.step), el('span', {}, el('b', { textContent: t.whole ? 'Jouer le morceau en entier' : t.review ? `Réviser le passage ${t.p.i + 1}` : STEPS[t.step].name }), el('small', { textContent: t.whole ? 'En rythme, du début à la fin' : `Passage ${t.p.i + 1}, mesures ${t.p.a + 1} à ${t.p.b + 1}, environ ${m.coach.minutes(t.p, t.step)} min` })));
-    b.onclick = async () => { await openSong(top); if (t.whole) startWhole(); else { S.sel = t.p.i; startStep(t.p, t.step); } };
+    const b = el('button', { type: 'button' }, badge(t.whole || t.section ? 'link' : t.step), el('span', {}, el('b', { textContent: t.whole || t.section || t.review ? nextName(t) : STEPS[t.step].name }), el('small', { textContent: t.whole ? 'En rythme, du début à la fin' : t.section ? `En rythme, environ ${m.coach.minutes(t.p, t.step)} min` : `Passage ${t.p.i + 1}, mesures ${t.p.a + 1} à ${t.p.b + 1}, environ ${m.coach.minutes(t.p, t.step)} min` })));
+    b.onclick = async () => { await openSong(top); startNext(t); };
     return el('li', {}, b);
   }));
   const pick = (ids) => ids.map((id) => at.get(id)).filter(Boolean), going = mine.filter((r) => r !== top || r.kind !== 'ex');
   const scroll = [...$('shelves').querySelectorAll('.tiles')].map((u) => u.scrollLeft), kids = $('shelves').childElementCount;
-  $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))), shelf('Les airs que tout le monde connaît', pick(FOLK)));
+  $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
   const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter une partition' }), el('small', { textContent: 'Fichier MIDI ou MusicXML' }));
   add.onclick = () => $('file').click();
@@ -293,7 +291,7 @@ const VERSIONS = { easy: 'La mélodie et une basse simple. Idéal pour commencer
 function songPage() {
   const { model: m, rec } = S, c = m.coach, p = c.passages[S.sel], n = c.next(), learned = c.toLearn().filter((x) => c.complete(x)).length, all = c.toLearn().length;
   $('song-title').textContent = rec.title;
-  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${all} appris, ${pct(m)} % du morceau` : `${all} petits passages à apprendre, un par un`;
+  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${all} appris, ${pct(m)} % du morceau` : all > 1 ? `${all} petits passages à apprendre, un par un` : 'Un seul petit passage à apprendre';
   $('song-gauge').style.setProperty('--p', `${pct(m)}%`);
   $('song-by').textContent = info(rec) ? `${info(rec).by}, ${LEVELS[info(rec).lv].toLowerCase()}, ${clock(m.song.duration)}` : clock(m.song.duration);
   setBg($('song-bg'), rec);
@@ -315,8 +313,10 @@ function songPage() {
   }));
   const mine = !n.whole && c.root(p).i === n.p.i, set = (t, on, why) => { $('go').textContent = t; $('go').onclick = on; $('go-why').textContent = why; };
   if (n.whole) set('Jouer le morceau en entier', startWhole, 'En rythme, du début à la fin.');
+  else if (full && n.section && S.sel >= n.section.a && S.sel <= n.section.b) set(nextName(n), () => startNext(n), 'Tu connais chacun de ces passages. Les jouer à la suite prépare le morceau entier.');
+  else if (full && n.review && !mine) set(nextName(n), () => startNext(n), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, 'Ce passage est appris. Touche une étape pour la refaire.');
-  else if (mine && n.review) set('Réviser ce passage en rythme', () => startStep(p, 'tempo'), 'Tu ne l’as pas joué depuis quelques jours : une révision le fixe pour de bon.');
+  else if (mine && n.review) set('Réviser ce passage en rythme', () => startStep(p, 'tempo'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
   const weak = c.weak();
   $('weak').hidden = !weak.length;
@@ -398,7 +398,7 @@ function enter(run) {
   view.setScene(null);
   picture(m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
   eng.pause();
-  const timed = run.drill?.timed;
+  const timed = run.drill?.timed || run.section || run.whole;
   eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: null, range: run.range || null, once: !run.free, accomp: (run.free || (timed && settings.source !== 'mic')) && settings.accomp, soft: !!timed, metro: timed ? settings.tick : settings.metro });
   eng.refresh(); eng.seek(eng.startT);
   focusAt = -1;
@@ -426,6 +426,11 @@ function startSpot(p, spot) {
 function startWhole() {
   const r = Math.min(1, S.rec.stats.whole || 0.7);
   enter({ whole: true, step: 'whole', mode: 'play', hands: 'both', rate: r, title: S.rec.title, tip: `Le morceau en entier, à ${Math.round(r * 100)} % de la vitesse. Une mesure de décompte, puis c’est à toi.` });
+}
+// quatre passages d'un trait, un peu plus lentement que chacun d'eux
+function startSection(s) {
+  const c = S.model.coach, a = c.passages[s.a], z = S.model.song.measures[c.passages[s.b].b];
+  enter({ section: s, step: 'section', mode: 'play', hands: 'both', rate: GOAL.section, range: [S.model.song.measures[a.a].beat, z.beat + z.len], title: innerWidth < 600 ? `Passages ${s.a + 1} à ${s.b + 1}` : nextName({ section: s }), tip: 'Tu connais chaque passage. Joue-les à la suite, sans t’arrêter si une note t’échappe. Une mesure de décompte, puis c’est à toi.' });
 }
 // où on en est dans l'étape : les fragments, ou les paliers de tempo
 function showDrill() {
@@ -604,9 +609,10 @@ function judged(score, res) {
     if (mic.on) stopMic();
     let next = null;
     if (run.whole && score >= 80) { S.rec.stats.whole = Math.min(1, Math.max(S.rec.stats.whole || 0, Math.round(run.rate * 10 + 1) / 10)); save(); if (run.rate < 1) next = { label: `Encore, à ${Math.round(S.rec.stats.whole * 100)} %`, on: startWhole }; }
-    const seen = run.whole ? weakSpot(eng.song, res.log) : null, spot = seen && (score < 90 || seen.v >= 2) ? seen : null, hole = spot && c.passages.find((p) => spot.m >= p.a && spot.m <= p.b);
+    if (run.section && score >= 80 && run.rate >= GOAL.section - 0.001) { c.finishSection(run.section); save(); const n = c.next(); next = { label: nextName(n), on: () => startNext(n) }; }
+    const seen = run.whole || run.section ? weakSpot(eng.song, res.log) : null, spot = seen && (score < 90 || seen.v >= 2) ? seen : null, hole = spot && c.passages.find((p) => spot.m >= p.a && spot.m <= p.b);
     if (hole) { c.remember(hole, spot, [spot.a, spot.b]); save(); }
-    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}${hole ? ` ${where(spot, true)}` : ''}`, score, acts: [...(next ? [next] : []), ...(hole ? [{ label: `Retravailler la mesure ${spot.m + 1}`, soft: !!next, on: () => { S.sel = hole.i; startSpot(hole, spot); } }] : []), { label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }, again] });
+    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}${run.section && next ? ' Ces passages tiennent ensemble.' : ''}${hole ? ` ${where(spot, true)}` : ''}`, score, acts: [...(next ? [next] : []), ...(hole ? [{ label: `Retravailler la mesure ${spot.m + 1}`, soft: !!next, on: () => { S.sel = hole.i; startSpot(hole, spot); } }] : []), ...(run.section && !next ? [{ label: 'Passer à la suite', soft: true, on: () => { c.finishSection(run.section); save(); startNext(c.next()); } }] : []), { label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }, again] });
     return;
   }
   const { p, step } = run, spot = res?.log ? weakSpot(eng.song, res.log) : null, two = d.hand === 'both' && p.R && p.L;
@@ -638,19 +644,19 @@ function judged(score, res) {
 const PRAISE = ['Bien joué', 'Bravo', 'Superbe', 'Très beau'];
 function stepDone(p, step, score, res, d) {
   const c = S.model.coach, was = c.complete(p), stop = { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice };
-  c.finish(p, step);
+  c.finish(p, step, Date.now(), d.tries <= 2);
   const got = c.learnFrom(p, step, { score, tries: d.tries, hes: res?.hes, log: res?.log }, d.timed);
   save(); eng.seek(eng.startT);
   const n = c.next();
   if (c.complete(p) && !was) {
     if (mic.on) stopMic();
-    result({ title: 'Passage appris !', line: n.whole ? 'C’était le dernier. Tu connais tout le morceau.' : `Tu connais maintenant ${pct(S.model)} % du morceau.`, acts: [n.whole ? { label: 'Jouer le morceau en entier', on: startWhole } : { label: `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`, on: () => { S.sel = n.p.i; startStep(n.p, n.step); } }, stop] });
+    result({ title: 'Passage appris !', line: n.whole ? 'C’était le dernier. Tu connais tout le morceau.' : `Tu connais maintenant ${pct(S.model)} % du morceau. On le révisera demain, pour qu’il reste.`, acts: [{ label: nextName(n), on: () => startNext(n) }, stop] });
     return;
   }
   const s = c.complete(p) ? null : c.stepFor(p), auto = s && s !== 'listen' && settings.source !== 'self';
   if (!auto && mic.on) stopMic();
   // le guide décide de la suite et dit pourquoi ; sans réponse, il enchaîne pour ne pas quitter le piano des mains
-  result({ title: PRAISE[Math.floor(Math.random() * PRAISE.length)], line: `${STEPS[step].name} : c’est fait${biasText(res)} ${s ? whyNext(step, s, got) : ''}`, auto: auto ? 6 : 0, acts: [s ? { label: `Suite : ${STEPS[s].name.toLowerCase()}`, on: () => { startStep(p, s); if (auto) S.auto = setTimeout(toggle, 1800); } } : { label: 'Continuer', on: leavePractice }, { label: 'Refaire', soft: true, on: () => startStep(p, step) }, ...(s ? [stop] : [])] });
+  result({ title: PRAISE[Math.floor(Math.random() * PRAISE.length)], line: `${STEPS[step].name} : c’est fait${biasText(res)} ${s ? whyNext(step, s, got) : ''}`, auto: auto ? 6 : 0, acts: [s ? { label: `Suite : ${STEPS[s].name.toLowerCase()}`, on: () => { startStep(p, s); if (auto) S.auto = setTimeout(toggle, 1800); } } : { label: nextName(n), on: () => startNext(n) }, { label: 'Refaire', soft: true, on: () => startStep(p, step) }, stop] });
 }
 function whyNext(step, s, got) {
   if (got.skipped) return `Tu l’as jouée sans une hésitation : pas besoin de la reprendre au métronome. ${s === 'L' ? 'On passe à la main gauche.' : s === 'both' ? 'On met les deux mains.' : 'On continue.'}`;
@@ -675,12 +681,24 @@ $('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout
 const touch = new Map();
 let lastGood = -9, heardT = 0, checking = false;
 const mic = new MicInput(piano, () => eng.expected(), (m) => { lastGood = piano.time; clearTimeout(heardT); eng.noteOn(m, 'mic'); }, (m) => {
-  if (checking) { $('heard-note').textContent = nameFr(spell(m)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; return; }
+  if (checking) { heardIt(m); return; }
   if (!eng.playing || eng.opt.mode !== 'learn' || piano.time - lastGood < 0.5) return;
   clearTimeout(heardT);
   heardT = setTimeout(() => { if (!eng.playing) return; eng.doubt(m); say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
 });
-const midi = new MidiInput((n) => { eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), () => showSource());
+let plugged = 0;
+const midi = new MidiInput((n) => { if (checking) { heardIt(n); return; } eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), (names) => {
+  if (settings.source === 'midi' && plugged && !names.length && eng.playing && !S.run?.concert) { eng.pause(); say('Ton piano s’est débranché. Rebranche le câble, puis touche le bouton rond.', 0); }
+  if (!plugged && names.length && settings.source === 'midi' && !$('practice').hidden && !eng.playing) say('Ton piano est branché. Touche le bouton rond.', 2600);
+  plugged = names.length; showSource();
+});
+function heardIt(n) { $('heard-note').textContent = nameFr(spell(n)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; $('heard').style.setProperty('--v', '100%'); }
+async function checkNote(cable) {
+  checking = true; $('heard-note').textContent = '…'; $('heard').style.setProperty('--v', '0%');
+  $('check-line').textContent = cable ? `${midi.names[0]} est branché. J’attends une note…` : 'J’écoute…';
+  $('check-how').textContent = cable ? 'N’importe quelle touche : son nom doit s’afficher aussitôt.' : 'Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.';
+  await sheet($('check')); checking = false;
+}
 function stopMic() { mic.stop(); showSource(); }
 mic.onStop = () => showSource();
 
@@ -698,21 +716,23 @@ function showSource() {
 }
 async function chooseSource() {
   let picked = null;
-  $('choices').replaceChildren(...Object.entries(SOURCES).filter(([k]) => k !== 'midi' || midiSupported()).map(([k, [t, d, color]]) => {
+  $('choices').replaceChildren(...['midi', 'mic', 'touch', 'self'].map((k) => [k, SOURCES[k]]).map(([k, [t, d, color]]) => {
     const i = el('i', {}, svg(ICON[k])); i.style.background = color;
     const b = el('button', { type: 'button' }, i, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
     b.dataset.k = k;
     // le micro et le câble doivent être demandés dans le toucher lui-même
-    b.onclick = () => { picked = k; settings.source = k; saveSettings(); $('input').close('ok'); };
+    b.onclick = () => { if (k === 'midi' && !midiSupported()) { $('input').close('no'); noCable(); return; } picked = k; settings.source = k; saveSettings(); $('input').close('ok'); };
     return b;
   }));
   await sheet($('input'));
   if (!picked) return false;
   showSource();
   if (!(await openSource())) return false;
-  if (picked === 'mic') { checking = true; $('heard-note').textContent = '…'; $('check-line').textContent = 'J’écoute…'; await sheet($('check')); checking = false; }
+  if (settings.source === 'mic' || settings.source === 'midi') await checkNote(settings.source === 'midi');
   return true;
 }
+// Safari refuse les pianos branchés : dire quoi faire plutôt que de cacher le choix
+const noCable = () => ask({ title: 'Le câble, sur iPad et iPhone', text: 'Safari ne laisse aucun site parler à un piano branché. Installe l’application gratuite MIDIWeb Browser depuis l’App Store, ouvre Lexo Piano dedans, et ton piano sera reconnu. Sur ordinateur ou Android, ouvre simplement Lexo Piano dans Chrome.', no: null });
 async function openSource() {
   const s = settings.source;
   eng.opt.input = s === 'self' ? 'touch' : s;
@@ -728,13 +748,18 @@ async function openSource() {
   }
   if (s === 'midi') {
     try {
-      if (!(await midi.start()).length) { await ask({ title: 'Je ne vois pas ton piano', text: 'Allume-le, branche le câble USB, puis relance.', no: null }); return false; }
+      if (!(await midi.start()).length) { await ask({ title: 'Je ne vois pas ton piano', text: 'Allume-le, branche le câble dans la prise « USB to Host » du piano, puis relance.', no: null }); return false; }
     } catch { await ask({ title: 'Le câble est bloqué ici', text: 'Ce navigateur ou cette page n’autorise pas les pianos branchés. Utilise le micro à la place.', no: null }); settings.source = null; return false; }
   }
   showSource();
   return true;
 }
-const ensureSource = () => (settings.source ? openSource() : chooseSource());
+// un piano déjà branché est pris d'office, la première fois
+async function ensureSource() {
+  if (settings.source) return openSource();
+  if (midiSupported()) { try { if ((await midi.start()).length) { settings.source = 'midi'; saveSettings(); if (!(await openSource())) return false; await checkNote(true); return true; } } catch { /* refusé : on propose les autres façons */ } }
+  return chooseSource();
+}
 $('source').onclick = async () => { eng.pause(); if (mic.on) stopMic(); const run = S.run; await chooseSource(); if (run && S.run === run && !run.model) eng.set({ mode: run.mode }); };
 
 // --- clavier à l'écran et défilement au doigt --------------------------------------------------
@@ -788,16 +813,17 @@ strip.onpointercancel = () => { stripDrag = null; };
 $('file').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (!$('home').hidden && e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]); });
+const inTime = () => !!(S.run?.drill?.timed || S.run?.section || S.run?.whole);
 $('gear').onclick = () => {
   eng.pause(); clearTimeout(S.auto);
   seg('view-seg', settings.view, (v) => { settings.view = view.mode = v; view.layout(); saveSettings(); });
-  $('names').checked = settings.names; $('fingers').checked = settings.fingers; $('accomp').checked = settings.accomp; $('metro').checked = S.run?.drill?.timed ? settings.tick : settings.metro; $('vol').value = settings.vol;
+  $('names').checked = settings.names; $('fingers').checked = settings.fingers; $('accomp').checked = settings.accomp; $('metro').checked = inTime() ? settings.tick : settings.metro; $('vol').value = settings.vol;
   $('accomp-row').hidden = !(S.run?.free || S.run?.drill?.timed);
   sheet($('settings'));
 };
 $('names').onchange = (e) => { settings.names = view.names = e.target.checked; view.layout(); saveSettings(); };
 $('fingers').onchange = (e) => { settings.fingers = view.fingers = e.target.checked; view.layout(); saveSettings(); };
-function setMetro(v) { settings[S.run?.drill?.timed ? 'tick' : 'metro'] = v; eng.set({ metro: v }); saveSettings(); }
+function setMetro(v) { settings[inTime() ? 'tick' : 'metro'] = v; eng.set({ metro: v }); saveSettings(); }
 $('metro').onchange = (e) => setMetro(e.target.checked);
 $('accomp').onchange = (e) => { settings.accomp = e.target.checked; if (S.run?.free || S.run?.drill?.timed) eng.set({ accomp: settings.accomp }); saveSettings(); };
 $('vol').oninput = (e) => { settings.vol = +e.target.value; piano.setVolume(settings.vol); saveSettings(); };
@@ -829,7 +855,7 @@ addEventListener('resize', () => { if (innerWidth !== lastW || !$('practice').hi
 // sur petit écran, le clavier montre les notes du moment, pas tout le morceau
 let focusAt = -1;
 function followKeys() {
-  if (!(S.run?.free || S.run?.concert) || innerWidth > 1000) return;
+  if (!(S.run?.free || S.run?.concert || S.run?.whole || S.run?.section) || innerWidth > 1000) return;
   const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos)) + 0.01), ps = S.model.coach.passages, i = ps.findIndex((p) => m <= p.b);
   if (i === focusAt || i < 0) return;
   const first = focusAt < 0, end = Math.min(s.measures.length - 1, ps[i].b + 1); // une mesure d'avance : ses notes sont déjà à l'écran
@@ -869,5 +895,12 @@ store.connect(async () => {
   if (!$('home').hidden) home();
   else if (S.rec && !$('song').hidden) { const r = records().find((x) => x.id === S.rec.id); if (r) openSong(r, true); }
 }).catch(() => {});
-if ('serviceWorker' in navigator && isSecureContext && window === top) navigator.serviceWorker.register('sw.js').catch(() => {});
+// installée, l'application garde toute la bibliothèque sur l'appareil, sans gêner le démarrage
+async function keepAll() {
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+  const todo = CATALOG.flatMap(({ id }) => [`assets/pieces/${id}.json`, `assets/covers/${id}.jpg`, `assets/scenes/${id}.jpg`]);
+  for (const u of todo) { if (!(await caches.match(u))) await fetch(u).then((r) => r.blob()).catch(() => {}); }
+}
+if ('serviceWorker' in navigator && isSecureContext && window === top) navigator.serviceWorker.register('sw.js').then(() => setTimeout(() => keepAll().catch(() => {}), 4000)).catch(() => {});
 window.lexo = { eng, view, mic, piano, S, settings, store };

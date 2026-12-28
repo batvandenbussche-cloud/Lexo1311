@@ -282,6 +282,6 @@ export class Engine {
     const j = this.judged, learn = this.opt.mode === 'learn';
     const total = learn ? j.steps : j.hit + j.miss;
     const d = [...j.deltas].sort((a, b) => a - b);
-    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? j.clean - j.halt * 0.5 : j.hit) / total) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per, log: j.log, hes: j.hes };
+    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? (j.clean - j.halt * 0.5) / total : j.hit / (total + Math.max(0, j.wrong - 1) * 0.5))) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per, log: j.log, hes: j.hes };
   }
 }

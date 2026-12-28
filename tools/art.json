@@ -1,0 +1,386 @@
+{
+"anniversaire": {
+"t": "Bouquet of Flowers in an Earthenware Vase",
+"a": "Jan Brueghel, the elder",
+"d": "c. 1610",
+"id": 64029
+},
+"clair-lune": {
+"t": "Moonrise",
+"a": "George Inness",
+"d": "1891",
+"id": 64754
+},
+"frere-jacques": {
+"t": "The Song of the Lark",
+"a": "Jules Breton",
+"d": "1884",
+"id": 94841
+},
+"maman": {
+"t": "Two Sisters (On the Terrace)",
+"a": "Pierre-Auguste Renoir",
+"d": "1881",
+"id": 14655
+},
+"vive-le-vent": {
+"t": "Snow at Akabane Bridge in Shiba (Shiba Akabane no yuki), from the series \"Famous Places in the Eastern Capital (Toto meisho)\"",
+"a": "Utagawa Hiroshige",
+"d": "c. 1843/47",
+"id": 10932
+},
+"douce-nuit": {
+"t": "Sandvika, Norway",
+"a": "Claude Monet",
+"d": "1895",
+"id": 86998
+},
+"au-revoir": {
+"t": "The Departure of the Boats, Étretat",
+"a": "Claude Monet",
+"d": "1885",
+"id": 81540
+},
+"grace": {
+"t": "After a Summer Shower",
+"a": "George Inness",
+"d": "1894",
+"id": 64715
+},
+"greensleeves": {
+"t": "Madame Roulin Rocking the Cradle (La berceuse)",
+"a": "Vincent van Gogh",
+"d": "1889",
+"id": 27949
+},
+"saints": {
+"t": "The Place du Havre, Paris",
+"a": "Camille Pissarro",
+"d": "1893",
+"id": 81551
+},
+"menuet-sol": {
+"t": "Fête champêtre (Pastoral Gathering)",
+"a": "Jean Antoine Watteau",
+"d": "1718–21",
+"id": 107938
+},
+"menuet-solm": {
+"t": "The Dreamer (La Rêveuse)",
+"a": "Jean Antoine Watteau",
+"d": "1712–14",
+"id": 12007
+},
+"musette": {
+"t": "Are They Thinking about the Grape? (Pensent-ils au raisin?)",
+"a": "François Boucher",
+"d": "1747",
+"id": 44742
+},
+"ancienne-chanson": {
+"t": "Landscape",
+"a": "Jean Charles Cazin",
+"d": "c. 1895",
+"id": 874
+},
+"soldats-bois": {
+"t": "A Mounted Officer",
+"a": "Jean Baptiste Édouard Detaille",
+"d": "1877",
+"id": 885
+},
+"melodie": {
+"t": "Woman at the Piano",
+"a": "Pierre-Auguste Renoir",
+"d": "1875–76",
+"id": 25825
+},
+"laboureur": {
+"t": "Peasants Bringing Home a Calf Born in the Fields",
+"a": "Jean François Millet",
+"d": "1864",
+"id": 111648
+},
+"cavalier": {
+"t": "Man with Lance Riding through the Snow",
+"a": "Adolphe Schreyer",
+"d": "c. 1880",
+"id": 895
+},
+"candeur": {
+"t": "Lucie Berard (Child in White)",
+"a": "Pierre-Auguste Renoir",
+"d": "1883",
+"id": 16600
+},
+"arabesque-b": {
+"t": "Cranes on snow-covered pine",
+"a": "Katsushika Hokusai",
+"d": "c. 1834",
+"id": 21720
+},
+"pastorale": {
+"t": "Pasture in Normandy",
+"a": "Constant Troyon",
+"d": "1852",
+"id": 897
+},
+"adieu": {
+"t": "Approaching Storm",
+"a": "Eugène Louis Boudin",
+"d": "1864",
+"id": 27764
+},
+"ballade-b": {
+"t": "Landscape with the Ruins of the Castle of Egmond",
+"a": "Jacob van Ruisdael",
+"d": "1650–55",
+"id": 60755
+},
+"sonatine": {
+"t": "Italian Landscape with Travelers",
+"a": "Jan Both",
+"d": "c. 1650",
+"id": 69041
+},
+"prelude-chopin-7": {
+"t": "The Millinery Shop",
+"a": "Hilaire Germain Edgar Degas",
+"d": "1879-86",
+"id": 14572
+},
+"prelude-chopin-4": {
+"t": "Paris Street; Rainy Day",
+"a": "Gustave Caillebotte",
+"d": "1877",
+"id": 20684
+},
+"prelude-chopin-20": {
+"t": "Barks Fleeing Before the Storm",
+"a": "Jules Dupré",
+"d": "1870–75",
+"id": 889
+},
+"gymnopedie-1": {
+"t": "Water Lilies",
+"a": "Claude Monet",
+"d": "1906",
+"id": 16568
+},
+"gymnopedie-2": {
+"t": "Cliff Walk at Pourville",
+"a": "Claude Monet",
+"d": "1882",
+"id": 14620
+},
+"gymnopedie-3": {
+"t": "The Sacred Grove, Beloved of the Arts and the Muses",
+"a": "Pierre Puvis de Chavannes",
+"d": "1884–89",
+"id": 81566
+},
+"gnossienne-1": {
+"t": "Still Life with Flowers",
+"a": "Odilon Redon",
+"d": "1905",
+"id": 110982
+},
+"gnossienne-3": {
+"t": "Flowers: Poppies and Daisies",
+"a": "Odilon Redon",
+"d": "c. 1867",
+"id": 94240
+},
+"pays-lointains": {
+"t": "Mahana no atua (Day of the God)",
+"a": "Paul Gauguin",
+"d": "1894",
+"id": 27943
+},
+"reverie": {
+"t": "New England Headlands",
+"a": "Childe Hassam",
+"d": "1899",
+"id": 5349
+},
+"prelude-do": {
+"t": "Water Lily Pond",
+"a": "Claude Monet",
+"d": "1900",
+"id": 87088
+},
+"invention-1": {
+"t": "Improvisation No. 30 (Cannons)",
+"a": "Vasily Kandinsky",
+"d": "1913",
+"id": 8991
+},
+"invention-13": {
+"t": "Lozenge Composition with Yellow, Black, Blue, Red, and Gray",
+"a": "Piet Mondrian",
+"d": "1921",
+"id": 109819
+},
+"elise": {
+"t": "Woman Reading",
+"a": "Édouard Manet",
+"d": "1880–82",
+"id": 14591
+},
+"clair-de-lune-b": {
+"t": "The Girl by the Window",
+"a": "Edvard Munch",
+"d": "1893",
+"id": 154235
+},
+"pathetique": {
+"t": "Fishing Boats with Hucksters Bargaining for Fish",
+"a": "Joseph Mallord William Turner",
+"d": "1837–38",
+"id": 4796
+},
+"sonate-20": {
+"t": "A Picnic Party",
+"a": "Katsukawa Shunchô",
+"d": "c. 1785/95",
+"id": 22882
+},
+"valse-brahms": {
+"t": "Lunch at the Restaurant Fournaise (The Rowers' Lunch)",
+"a": "Pierre-Auguste Renoir",
+"d": "1875",
+"id": 81555
+},
+"roi-montagne": {
+"t": "Valley of Aosta: Snowstorm, Avalanche, and Thunderstorm",
+"a": "Joseph Mallord William Turner",
+"d": "1836–37",
+"id": 109938
+},
+"mort-ase": {
+"t": "An Alpine Scene",
+"a": "Gustave Courbet",
+"d": "1874",
+"id": 39554
+},
+"sonate-facile": {
+"t": "Portico with a Lantern",
+"a": "Follower of Canaletto",
+"d": "c. 1745",
+"id": 5288
+},
+"theme-mozart": {
+"t": "Chrysanthemums",
+"a": "Pierre-Auguste Renoir",
+"d": "1881–82",
+"id": 16617
+},
+"marche-turque": {
+"t": "Woman on Rose Divan",
+"a": "Henri Matisse",
+"d": "1921",
+"id": 27980
+},
+"fantaisie-mozart": {
+"t": "Mephisto from the Opera Faust",
+"a": "Adolphe Joseph Thomas Monticelli",
+"d": "1870–86",
+"id": 103391
+},
+"moment-musical": {
+"t": "Stacks of Wheat (End of Day, Autumn)",
+"a": "Claude Monet",
+"d": "1890–91",
+"id": 14624
+},
+"entertainer": {
+"t": "Moulin de la Galette",
+"a": "Henri de Toulouse-Lautrec",
+"d": "1889",
+"id": 14664
+},
+"maple-leaf": {
+"t": "Autumn Maples with Poem Slips",
+"a": "Tosa Mitsuoki",
+"d": "c. 1675",
+"id": 127644
+},
+"solace": {
+"t": "Peach Blossoms",
+"a": "Winslow Homer",
+"d": "1878",
+"id": 55494
+},
+"clair-de-lune": {
+"t": "Nocturne: Blue and Gold—Southampton Water",
+"a": "James McNeill Whistler",
+"d": "1872",
+"id": 56905
+},
+"arabesque-1": {
+"t": "Irises",
+"a": "Claude Monet",
+"d": "1914–17",
+"id": 4887
+},
+"nocturne-2": {
+"t": "Souvenir of the Environs of Lake Nemi",
+"a": "Jean Baptiste Camille Corot",
+"d": "1865",
+"id": 59002
+},
+"nocturne-19": {
+"t": "Tight-Rope Walker",
+"a": "Jean Louis Forain",
+"d": "c. 1885",
+"id": 110867
+},
+"valse-minute": {
+"t": "Equestrienne (At the Cirque Fernando)",
+"a": "Henri de Toulouse-Lautrec",
+"d": "1887–88",
+"id": 16146
+},
+"valse-si": {
+"t": "Yellow Dancers (In the Wings)",
+"a": "Hilaire Germain Edgar Degas",
+"d": "1874–76",
+"id": 18951
+},
+"goutte-eau": {
+"t": "Hamamatsu, from the series \"Fifty-three Stations of the Tokaido (Tokaido gojusan tsugi),\" also known as the Tokaido with Poem (Kyoka iri Tokaido)",
+"a": "Utagawa Hiroshige",
+"d": "c. 1837/42",
+"id": 4371
+},
+"fantaisie-impromptu": {
+"t": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series \"Thirty-Six Views of Mount Fuji (Fugaku sanjūrokkei)\"",
+"a": "Katsushika Hokusai",
+"d": "1830/33",
+"id": 24645
+},
+"consolation-3": {
+"t": "Early Morning, Tarpon Springs",
+"a": "George Inness",
+"d": "1892",
+"id": 64729
+},
+"intermezzo": {
+"t": "Near the Lake",
+"a": "Pierre-Auguste Renoir",
+"d": "1879–80",
+"id": 95654
+},
+"prelude-rach": {
+"t": "A Marine",
+"a": "George Inness",
+"d": "c. 1874–75",
+"id": 68792
+},
+"ode": {
+"t": "Landscape with Two Poplars",
+"a": "Vasily Kandinsky",
+"d": "1912",
+"id": 8980
+}
+}

@@ -4,7 +4,7 @@ import { parseMidi } from '../js/midi-file.js';
 import { buildSong, buildSteps, spell, nameFr, defaultHands } from '../js/song.js';
 import { Engine } from '../js/engine.js';
 import { Detector, BUFFER } from '../js/dsp.js';
-import { EXAMPLES } from '../js/examples.js';
+import { piece } from './piece.js';
 
 const u32 = (n) => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
 const track = (b) => [0x4d, 0x54, 0x72, 0x6b, ...u32(b.length), ...b];
@@ -24,14 +24,14 @@ test('orthographe des notes selon l’armure', () => {
   assert.equal(nameFr(spell(61, -5)), 'Ré♭'); assert.equal(nameFr(spell(61, 4)), 'Do♯'); assert.equal(nameFr(spell(66, 0)), 'Fa♯'); assert.equal(nameFr(spell(70, 0)), 'Si♭');
 });
 test('sépare les mains d’une piste unique', () => {
-  const raw = EXAMPLES[0].raw(), one = { ...raw, tracks: [{ name: '', notes: raw.tracks.flatMap((t) => t.notes) }] };
+  const raw = piece('ex-ode'), one = { ...raw, tracks: [{ name: '', notes: raw.tracks.flatMap((t) => t.notes) }] };
   assert.deepEqual(defaultHands(one), ['auto']);
   const s = buildSong(one);
   assert.ok(s.notes.filter((n) => n.hand === 'L').every((n) => n.midi <= 55));
   assert.ok(s.notes.filter((n) => n.midi >= 60).every((n) => n.hand === 'R'));
 });
 test('les niveaux allègent le morceau', () => {
-  const n = (level) => buildSong(EXAMPLES[1].raw(), { level }).notes.length;
+  const n = (level) => buildSong(piece('ex-prelude'), { level }).notes.length;
   assert.ok(n('easy') < n('medium') && n('medium') < n('full'));
 });
 
@@ -39,7 +39,7 @@ const setup = (mode, extra = {}) => {
   const piano = { time: 0, note() { this.count = (this.count || 0) + 1; }, click() {}, stopAll() {} };
   let end = null;
   const e = new Engine(piano, { end: (r) => { end = r; } });
-  e.load(buildSong(EXAMPLES[0].raw()));
+  e.load(buildSong(piece('ex-ode')));
   e.set({ mode, ...extra });
   const run = (s, each) => { for (let i = 0; i < s * 50; i++) { piano.time += 0.02; e.frame(); each?.(); } };
   return { e, piano, run, end: () => end };

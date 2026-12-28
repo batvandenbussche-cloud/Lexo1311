@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { CATALOG } from '../js/catalog.js';
+import { buildSong, crossHands } from '../js/song.js';
+import { Coach } from '../js/coach.js';
+import { piece } from './piece.js';
+
+const n = (hand, midi, beat, dur) => ({ hand, midi, beat, dur });
+
+test('la main gauche qui passe par-dessus la droite est reconnue', () => {
+  // motif de la main droite, basse tenue à la pédale, puis accord aigu écrit sur la portée du haut
+  const run = [60, 61, 63, 68, 63, 61, 60, 61, 63, 68].map((m, i) => n('R', m, i * 0.25, 0.24));
+  const notes = [n('L', 29, 0, 1.42), n('L', 41, 0, 1.42), ...run, n('R', 75, 1.5, 1.42), n('R', 82, 1.5, 1.42), n('R', 87, 1.5, 1.42)].sort((a, b) => a.beat - b.beat || a.midi - b.midi);
+  crossHands(notes);
+  assert.deepEqual(notes.filter((x) => x.staff).map((x) => [x.midi, x.hand, x.staff]), [[75, 'L', 'R'], [82, 'L', 'R'], [87, 'L', 'R']]);
+});
+
+test('un accord que la main atteint ne change pas de main', () => {
+  const notes = [n('L', 40, 0, 1), n('R', 60, 0, 1), n('R', 64, 0, 1), n('R', 76, 0, 1)];
+  crossHands(notes);
+  assert.ok(notes.every((x) => !x.staff));
+});
+
+test('chaque morceau fourni est complet et jouable à deux mains', () => {
+  assert.ok(CATALOG.length > 60);
+  assert.equal(new Set(CATALOG.map((p) => p.id)).size, CATALOG.length);
+  for (const p of CATALOG) {
+    assert.ok(fs.existsSync(new URL(`../assets/covers/${p.id}.jpg`, import.meta.url)), `pochette ${p.id}`);
+    const s = buildSong(piece(p.id)), wide = [], both = [];
+    for (const hand of ['R', 'L']) {
+      const N = s.notes.filter((x) => x.hand === hand);
+      assert.ok(N.length > 5, `${p.id} : main ${hand}`);
+      for (let i = 0; i < N.length;) {
+        let j = i; while (j < N.length && N[j].beat - N[i].beat < 0.03) j++;
+        const m = N.slice(i, j).map((x) => x.midi);
+        if (Math.max(...m) - Math.min(...m) > 16) wide.push(N[i].m + 1);
+        if (new Set(m).size > 7) both.push(N[i].m + 1);
+        i = j;
+      }
+    }
+    // seul le Prélude de Rachmaninov est écrit avec des accords à arpéger
+    assert.ok(wide.length <= (p.id === 'prelude-rach' ? 8 : 0), `${p.id} : trop large aux mesures ${wide}`);
+    assert.equal(both.length, 0, `${p.id} : trop de notes aux mesures ${both}`);
+    assert.ok(s.notes.every((x) => x.midi >= 21 && x.midi <= 108 && x.end > x.t), p.id);
+    assert.equal(new Coach(s, { stats: {} }, 'full').toLearn().length, p.n, p.id);
+  }
+});

@@ -1,7 +1,7 @@
 // Fonctionnement hors ligne : réseau d'abord pour le code, cache d'abord pour les sons et polices.
-const CACHE = 'lexo-3';
+const CACHE = 'lexo-4';
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'assets/fonts/figtree.woff2', 'assets/fonts/bravura-subset.woff2', 'assets/fonts/gabarito.woff2', 'assets/icon-180.png',
-  ...['app', 'audio', 'coach', 'dsp', 'engine', 'examples', 'inputs', 'landscape', 'midi-file', 'musicxml', 'song', 'store', 'view'].map((f) => `js/${f}.js`),
+  ...['app', 'audio', 'coach', 'dsp', 'engine', 'catalog', 'catalog-format', 'cover', 'inputs', 'midi-file', 'musicxml', 'song', 'store', 'view'].map((f) => `js/${f}.js`),
   ...Array.from({ length: 30 }, (_, i) => `assets/samples/${21 + i * 3}.mp3`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lexo-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

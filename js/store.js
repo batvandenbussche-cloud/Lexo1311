@@ -40,6 +40,7 @@ function push(s) {
       const { data, ...rest } = mem.get(s.id);
       const doc = JSON.parse(JSON.stringify(rest));
       if (data) doc.b64 = toB64(data);
+      if ((doc.b64?.length || 0) + (doc.cover?.length || 0) > 230000) delete doc.cover;
       if (doc.b64?.length > 230000) return; // trop gros : reste sur l'appareil
       await col.doc(s.id).set(doc);
     }).catch(() => {});

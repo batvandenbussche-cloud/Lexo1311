@@ -1,6 +1,6 @@
 // Dessin sur canvas : portée défilante, notes qui tombent, clavier.
 import { beatUnit, nameFr, spell } from './song.js';
-import { nightScene } from './landscape.js';
+import { backdrop } from './cover.js';
 
 export const C = {
   paper: '#ffffff', ink: '#2a1238', rule: '#b7a9bd', lane: '#eee6f0', night: '#150b24', soft: '#7a6684',
@@ -17,7 +17,7 @@ const FLATS = { t: [34, 37, 33, 36, 32, 35, 31], b: [20, 23, 19, 22, 18, 21, 17]
 export class View {
   constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
-  setScene(land, pal) { if (land !== this.land || pal !== this.pal) { this.land = land; this.pal = pal; this.night = null; } this.sparks = []; }
+  setScene(img) { if (img !== this.img) { this.img = img; this.night = null; } this.sparks = []; }
 
   resize() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -99,19 +99,20 @@ export class View {
 
   // --- gravure ---------------------------------------------------------
   engrave() {
-    const s = this.song, L = s.notes.filter((n) => n.hand === 'L').map((n) => n.midi).sort((a, b) => a - b);
+    const s = this.song, L = s.notes.filter((n) => (n.staff || n.hand) === 'L').map((n) => n.midi).sort((a, b) => a - b);
     this.lowClef = L.length && L[L.length >> 1] > 62 ? 't' : 'b';
     this.chords = [];
     this.ext = { tTop: 0, tBot: 0, bTop: 0, bBot: 0 };
     const gaps = [];
-    for (const hand of ['R', 'L']) {
-      const ref = hand === 'R' || this.lowClef === 't' ? 30 : 18, list = [];
+    // une voix par main et par portée : une main qui croise garde ses propres hampes
+    for (const [staff, hand] of ['RR', 'RL', 'LL', 'LR']) {
+      const ref = staff === 'R' || this.lowClef === 't' ? 30 : 18, list = [];
       for (const n of s.notes) {
-        if (n.hand !== hand) continue;
+        if (n.hand !== hand || (n.staff || n.hand) !== staff) continue;
         const c = list[list.length - 1];
-        if (c && n.beat - c.beat < 0.04) c.notes.push(n); else list.push({ beat: n.beat, m: n.m, hand, notes: [n] });
+        if (c && n.beat - c.beat < 0.04) c.notes.push(n); else list.push({ beat: n.beat, m: n.m, hand, staff, notes: [n] });
         const up = (n.d - ref) / 2 - 4, down = (ref - n.d) / 2;
-        const [a, b] = hand === 'R' ? ['tTop', 'tBot'] : ['bTop', 'bBot'];
+        const [a, b] = staff === 'R' ? ['tTop', 'tBot'] : ['bTop', 'bBot'];
         this.ext[a] = Math.max(this.ext[a], up + 1); this.ext[b] = Math.max(this.ext[b], down + 1);
       }
       let state = new Map(), cur = -1;
@@ -152,6 +153,9 @@ export class View {
         }
         i = j;
       }
+      if (staff !== hand) for (const c of list) { c.up = c.notes[0].d >= ref + 4 ? true : c.up; }
+      // l'indication n'est écrite qu'au début d'un croisement
+      if (staff !== hand) list.forEach((c, i) => { c.first = !i || c.m - list[i - 1].m > 2; });
       this.chords.push(...list);
     }
     this.chords.sort((a, b) => a.beat - b.beat);
@@ -216,7 +220,7 @@ export class View {
       const x = X(c.beat, c.m);
       if (x > w + 60) break;
       if (x < -this.ppb * 4 - 60) continue;
-      const y0 = c.hand === 'R' ? this.yT : this.yB, Y = (d) => y0 - (d - c.ref) * sp / 2;
+      const y0 = c.staff === 'R' ? this.yT : this.yB, Y = (d) => y0 - (d - c.ref) * sp / 2;
       const on = this.active(eng, c.notes[0]);
       g.globalAlpha = on ? 1 : 0.28;
       // durée tenue
@@ -248,6 +252,7 @@ export class View {
           }
         }
       }
+      if (c.first) { g.save(); g.textAlign = 'left'; g.fillStyle = c.hand === 'L' ? C.Ls : C.Rs; g.font = 'italic 700 14px Figtree, sans-serif'; g.fillText(c.hand === 'L' ? 'm.g.' : 'm.d.', x + sp * 1.7, this.yN); g.restore(); }
       for (const n of c.notes) {
         const nx = x + (n.shift ? (c.up ? 1.12 : -1.12) * sp : 0);
         g.fillStyle = n.col;
@@ -308,7 +313,7 @@ export class View {
     g.save();
     g.beginPath(); g.rect(0, y0, w, H); g.clip();
     const size = `${w}x${H}`;
-    if ((!this.night || this.nightSize !== size) && this.land) { this.night = nightScene(w, H, this.dpr, this.land, this.pal); this.nightSize = size; }
+    if ((!this.night || this.nightSize !== size) && this.img) { this.night = backdrop(w, H, this.dpr, this.img); this.nightSize = size; }
     if (this.night) g.drawImage(this.night, 0, y0, w, H); else { g.fillStyle = C.night; g.fillRect(0, y0, w, H); }
     g.fillStyle = '#ffffff12';
     for (const [m, k] of this.keys) if (!k.black && [0, 5].includes(m % 12)) g.fillRect(k.x, y0, 1, H);

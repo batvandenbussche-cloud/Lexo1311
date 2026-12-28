@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSong } from '../js/song.js';
-import { EXAMPLES } from '../js/examples.js';
+import { piece } from './piece.js';
 import { Coach, makePassages } from '../js/coach.js';
 
-const ode = () => buildSong(EXAMPLES[0].raw());
+const ode = () => buildSong(piece('ex-ode'));
 test('les passages couvrent tout le morceau et les répétitions sont repérées', () => {
   const s = ode(), ps = makePassages(s);
   assert.equal(ps[0].a, 0); assert.equal(ps.at(-1).b, s.measures.length - 1);

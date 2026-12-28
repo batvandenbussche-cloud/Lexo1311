@@ -43,6 +43,39 @@ function splitHands(notes) {
   }
 }
 
+// Un fichier MIDI range les notes par portée, pas par main. Quand une main devrait frapper
+// plus d'une dixième, c'est que l'autre l'aide ou passe par-dessus (« L.H » sur la partition).
+const REACH = 16;
+export function crossHands(notes) {
+  const span = (a) => { let lo = 999, hi = 0; for (const n of a) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } return a.length ? hi - lo : 0; };
+  const mean = (a) => a.reduce((t, n) => t + n.midi, 0) / a.length;
+  const groups = [];
+  for (const n of notes) { const g = groups[groups.length - 1]; if (g && n.beat - g.beat < 0.03) g.all.push(n); else groups.push({ beat: n.beat, all: [n] }); }
+  const part = (g, h) => g.all.filter((n) => n.hand === h);
+  groups.forEach((g, i) => {
+    for (const hand of ['R', 'L']) {
+      const s = part(g, hand).sort((a, b) => a.midi - b.midi);
+      if (span(s) <= REACH) continue;
+      const to = hand === 'R' ? 'L' : 'R', struck = part(g, to);
+      // notes que l'autre main vient de prendre et tient encore (une note plus ancienne reste à la pédale)
+      const busy = groups.slice(Math.max(0, i - 8), i).flatMap((x) => (g.beat - x.beat < 0.9 ? part(x, to) : [])).filter((n) => n.beat + n.dur > g.beat + 0.06);
+      // où passe la ligne de cette main, juste avant et juste après
+      const near = [];
+      for (const d of [-1, 1]) for (let k = i + d; groups[k] && Math.abs(groups[k].beat - g.beat) < 4; k += d) { const p = part(groups[k], hand); if (p.length) { near.push([p, 1 / Math.max(0.1, Math.abs(groups[k].beat - g.beat))]); break; } }
+      const away = (a) => { let t = 0, w = 0; for (const [p, q] of near) { t += q * Math.min(...a.flatMap((x) => p.map((y) => Math.abs(x.midi - y.midi)))); w += q; } return w ? t / w : 0; };
+      let best = null;
+      for (let k = 1; k < s.length; k++) for (const [stay, move] of [[s.slice(0, k), s.slice(k)], [s.slice(k), s.slice(0, k)]]) {
+        if (span(stay) > REACH || span([...move, ...struck, ...busy]) > REACH) continue;
+        const crossing = (hand === 'R') === (mean(move) > mean(stay));
+        const cost = away(stay) + (crossing ? 5 : 0) - (s[k].midi - s[k - 1].midi) * 0.5 + (struck.length && crossing ? 20 : 0);
+        if (!best || cost < best.cost) best = { cost, move };
+      }
+      if (best) for (const n of best.move) { n.staff = n.staff || hand; n.hand = to; }
+    }
+  });
+  return notes;
+}
+
 // Attribution par défaut : les deux pistes les plus fournies, la plus aiguë à droite.
 export function defaultHands(raw) {
   const info = raw.tracks.map((t, i) => ({ i, n: t.notes.length, avg: t.notes.reduce((a, n) => a + n.midi, 0) / t.notes.length }));
@@ -104,6 +137,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
   });
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
   notes = notes.filter((n, i) => !notes.slice(Math.max(0, i - 12), i).some((o) => o.midi === n.midi && o.hand === n.hand && n.beat - o.beat < 0.03));
+  crossHands(notes);
   const lastBeat = notes.reduce((a, n) => Math.max(a, n.beat + n.dur), 0);
 
   // mesures
@@ -115,6 +149,9 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     let len = s.num * 4 / s.den;
     const next = sigs.find((x) => x.beat > b + 0.05 && x.beat < b + len - 0.05);
     if (next) len = next.beat - b;
+    // mesures imposées par la partition (levée, cadence libre)
+    const bar = raw.bars && raw.bars.find((x) => x > b + 0.05);
+    if (bar) len = bar - b;
     measures.push({ i: measures.length, beat: b, len, t: toSec(b), num: s.num, den: s.den, fifths: at(keys, b, { fifths: 0 }).fifths });
     b += len;
   }

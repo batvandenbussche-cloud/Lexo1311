@@ -6,8 +6,9 @@ import { MidiInput, MicInput, midiSupported } from './inputs.js';
 import { Engine } from './engine.js';
 import { View } from './view.js';
 import { Coach, STEPS } from './coach.js';
-import { PALETTES, NAMES, paletteFor, paint, relief } from './landscape.js';
-import { EXAMPLES } from './examples.js';
+import { CATALOG } from './catalog.js';
+import { decode } from './catalog-format.js';
+import { info, coverOf, picture, fromPhoto } from './cover.js';
 import * as store from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,26 +60,32 @@ async function parse(kind, data) {
   return kind === 'mid' ? parseMidi(data) : parseMusicXml(data);
 }
 
+// les morceaux fournis n'ont une fiche enregistrée qu'une fois ouverts
+const blank = new Map(), fresh = { get(id, e) { const r = store.get(id); if (r && !r.deleted) { r.title = e.title; return r; } if (!blank.has(id)) blank.set(id, { id, title: e.title, kind: 'ex', stats: {}, opt: {}, added: 0 }); return blank.get(id); } };
+async function piece(id) { const r = await fetch(`assets/pieces/${id}.json`); if (!r.ok) throw new Error('il n’est pas encore sur cet appareil. Reviens avec une connexion.'); return decode(await r.json()); }
+
 function records() {
-  const ex = EXAMPLES.map((e) => store.get(e.id) || { id: e.id, title: e.title, kind: 'ex', stats: {}, opt: {}, added: 0 });
+  const ex = CATALOG.map((e) => fresh.get(e.id, e));
   const mine = store.all().filter((r) => r.kind !== 'ex');
   return [...mine, ...ex].map((r) => { r.stats ??= {}; r.opt ??= {}; return r; }).sort((a, b) => (b.used || b.added || 0) - (a.used || a.added || 0));
 }
 async function modelOf(rec) {
   const key = JSON.stringify([rec.opt.level, rec.opt.tracks, rec.u && rec.kind]), had = models.get(rec.id);
   if (had && had.key === key && had.rec === rec) return had;
-  const raw = had?.raw || (rec.kind === 'ex' ? EXAMPLES.find((e) => e.id === rec.id).raw() : await parse(rec.kind, rec.data));
+  const raw = had?.raw || (rec.kind === 'ex' ? await piece(rec.id) : await parse(rec.kind, rec.data));
   const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
   const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
-  const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level), land: relief(song) };
+  const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level) };
   models.set(rec.id, m);
   return m;
 }
-const spans = (m) => m.coach.passages.map((p) => { const s = m.song, z = s.measures[p.b]; return { x0: s.measures[p.a].t / s.duration, x1: s.toSec(z.beat + z.len) / s.duration, p: m.coach.progress(p), done: m.coach.complete(p) }; });
-const palOf = (rec) => rec.opt.pal || EXAMPLES.find((e) => e.id === rec.id)?.pal || paletteFor(rec.title);
-const draw = (cv, m, o = {}) => { const P = paint(cv, { land: m.land, pal: palOf(m.rec), passages: spans(m), ...o }); cv.parentElement.style.setProperty('--on', (P || PALETTES[palOf(m.rec)]).ink); };
-const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')}`);
-const save = (rec = S.rec) => (rec ? store.put(rec) : null);
+const pic = (rec, cls = '') => { const i = el('img', { className: `cover ${cls}`, src: coverOf(rec), alt: '', decoding: 'async' }); return i; };
+// une case par passage : pleine quand il est appris
+function segs(node, m, sel = null) {
+  node.replaceChildren(...m.coach.passages.map((p, i) => { const s = el('i', { className: i === sel ? 'sel' : '' }); s.style.flexGrow = p.b - p.a + 1; s.style.setProperty('--p', `${Math.round(m.coach.progress(p) * 100)}%`); return s; }));
+}
+const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)}\u00a0min\u00a0${String(Math.round(s % 60)).padStart(2, '0')}`);
+const save = (rec = S.rec) => { if (!rec) return null; if (S.model?.rec === rec) rec.pct = pct(S.model); return store.put(rec); };
 
 function stepText(m, n) {
   if (n.whole) return 'Jouer le morceau en entier';
@@ -87,39 +94,65 @@ function stepText(m, n) {
 const pct = (m) => Math.round(m.coach.total() * 100);
 
 // --- accueil --------------------------------------------------------------------
+const LEVELS = ['', 'Débutant', 'Facile', 'Intermédiaire', 'Avancé'];
+const STARS = ['elise', 'clair-de-lune', 'gymnopedie-1', 'nocturne-2', 'clair-de-lune-b', 'entertainer', 'marche-turque', 'roi-montagne', 'ex-prelude', 'fantaisie-impromptu', 'arabesque-1', 'reverie'];
+const FOLK = CATALOG.filter((p) => !p.typ).map((p) => p.id);
+const byline = (r) => info(r)?.by || 'Ma partition';
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();
+
+function tile(rec, queue) {
+  const p = info(rec), line = rec.pct ? `${rec.pct} % appris` : p ? p.by : 'Ma partition';
+  const im = pic(rec);
+  im.loading = 'lazy';
+  const b = el('button', { className: 'open' }, im, el('b', { textContent: rec.title }), el('small', { textContent: line }));
+  b.onclick = () => openSong(rec);
+  const h = el('button', { className: 'hearit' }, svg('M8 5l11 7-11 7z'));
+  h.firstChild.classList.add('full');
+  h.setAttribute('aria-label', `Écouter ${rec.title}`);
+  h.onclick = () => { S.queue = queue; listenTo(rec, 'home'); };
+  const li = el('li', {}, b, h);
+  if (rec.pct) { li.classList.add('has'); li.style.setProperty('--p', `${rec.pct}%`); }
+  return li;
+}
+function shelf(title, recs, first = []) {
+  const ids = recs.map((r) => r.id), ul = el('ul', { className: 'tiles' }, ...first, ...recs.map((r) => tile(r, ids)));
+  return el('section', { className: 'shelf' }, el('h2', { textContent: title }), ul);
+}
 let homeJob = 0;
 async function home() {
-  const job = ++homeJob, recs = records(), items = [];
-  for (const r of recs) { try { items.push(await modelOf(r)); } catch { items.push({ rec: r, broken: true }); } }
+  const job = ++homeJob, recs = records(), at = new Map(recs.map((r) => [r.id, r]));
+  const mine = recs.filter((r) => r.kind !== 'ex' || r.used), started = recs.some((r) => r.used);
+  // progrès des fiches plus anciennes, qui ne le notaient pas encore
+  for (const r of mine) if (r.pct === undefined && r.stats.coach) { try { r.pct = pct(await modelOf(r)); } catch { /* affiché sans progrès */ } }
+  const top = started ? recs[0] : at.get('elise');
+  let m = null;
+  if (started) { try { m = await modelOf(top); } catch { /* la page du morceau dira pourquoi */ } }
   if (job !== homeJob) return;
-  const top = items.find((m) => !m.broken), started = recs.some((r) => r.used);
-  $('hero-title').textContent = started ? top.rec.title : 'Apprends ton morceau, passage par passage';
-  $('hero-line').textContent = started ? (pct(top) ? `${pct(top)} % du paysage est en couleurs.` : 'Le paysage attend ses couleurs.') : 'Chaque passage appris colore le paysage de ta musique.';
-  $('hero-go').textContent = started ? `Continuer · ${stepText(top, top.coach.next())}` : `Commencer avec ${top.rec.title}`;
-  $('hero-go').onclick = () => openSong(top.rec);
-  $('hero-hear').onclick = () => listenTo(top.rec, 'home');
-  const cards = items.map((m) => {
-    const cv = el('canvas', { className: 'land' });
-    const line = m.broken ? 'Fichier illisible' : pct(m) ? `${pct(m)} % appris` : `${m.coach.toLearn().length} passages, ${clock(m.song.duration)}`;
-    const b = el('button', {}, cv, el('span', { className: 'txt' }, el('b', { textContent: m.rec.title }), el('small', { textContent: line })));
-    b.onclick = () => (m.broken ? removeSong(m.rec) : openSong(m.rec));
-    const li = el('li', {}, b);
-    if (!m.broken) {
-      const h = el('button', { className: 'hearit' }, svg('M8 5l11 7-11 7z'));
-      h.firstChild.classList.add('full');
-      h.setAttribute('aria-label', `Écouter ${m.rec.title}`);
-      h.onclick = () => listenTo(m.rec, 'home');
-      li.append(h);
-    }
-    return { li, cv, m };
-  });
-  const add = el('button', { className: 'add', id: 'import' }, svg(ICON.plus), 'Ajouter un morceau');
+  $('hero-title').textContent = started ? top.title : 'Choisis un morceau et apprends-le pas à pas';
+  $('hero-line').textContent = started ? [byline(top), top.pct ? `${top.pct} % appris` : ''].filter(Boolean).join(', ') : `${CATALOG.length} morceaux gratuits, et tes propres partitions.`;
+  $('hero-go').textContent = started ? (m ? `Continuer · ${stepText(m, m.coach.next())}` : 'Ouvrir') : `Commencer avec ${top.title}`;
+  $('hero-go').onclick = () => openSong(top);
+  $('hero-hear').onclick = () => { S.queue = null; listenTo(top, 'home'); };
+  $('hero-art').replaceChildren(...(started ? [top] : [at.get('gymnopedie-1'), at.get('invention-1'), top]).map((r) => pic(r)));
+  $('hero-bg').src = coverOf(top);
+  const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter' }), el('small', { textContent: 'MIDI ou MusicXML' }));
   add.onclick = () => $('file').click();
-  $('songs').replaceChildren(...cards.map((c) => c.li), el('li', {}, add));
-  home.draw = () => { draw($('hero-land'), top, { top: innerWidth < 620 ? 0.56 : 0.36, text: true }); for (const c of cards) if (!c.m.broken) draw(c.cv, c.m, { top: 0.16, detail: false }); };
-  home.draw();
+  const pick = (ids) => ids.map((id) => at.get(id)), lv = (n) => CATALOG.filter((p) => p.lv === n && p.typ).map((p) => at.get(p.id));
+  const scroll = [...$('shelves').querySelectorAll('.tiles')].map((u) => u.scrollLeft);
+  $('shelves').replaceChildren(shelf('Mes morceaux', mine, [el('li', {}, add)]), shelf('Les incontournables', pick(STARS)), shelf('Les airs que tout le monde connaît', pick(FOLK)), shelf('Débutant', lv(1)), shelf('Facile', lv(2)), shelf('Intermédiaire', lv(3)), shelf('Avancé', lv(4)));
+  [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
+  find();
   drawWeek();
 }
+function find() {
+  const q = plain($('find').value.trim()), on = !!q;
+  $('shelves').hidden = on; $('found').hidden = !on;
+  if (!on) return;
+  const l = records().filter((r) => q.split(/\s+/).every((w) => plain(`${r.title} ${byline(r)}`).includes(w))), ids = l.map((r) => r.id);
+  $('found').replaceChildren(l.length ? el('ul', { className: 'tiles grid' }, ...l.map((r) => tile(r, ids))) : el('p', { textContent: 'Rien à ce nom. Si tu as la partition en MIDI, touche Ajouter.' }));
+}
+$('find').oninput = find;
+$('credits').append(...CATALOG.filter((p) => p.typ).map((p) => el('li', { textContent: `${p.title}, ${p.by} : gravure ${p.typ}, ${p.lic}. Pochette : ${p.art}.` })), ...CATALOG.filter((p) => !p.typ).map((p) => el('li', { textContent: `${p.title} : arrangement Lexo Piano. Pochette : ${p.art}.` })));
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 function drawWeek() {
   const days = prefs.get('days', {}), now = new Date(), list = [];
@@ -176,7 +209,10 @@ function songPage() {
   const { model: m, rec } = S, c = m.coach, p = c.passages[S.sel], n = c.next(), learned = c.toLearn().filter((x) => c.complete(x)).length;
   $('song-title').textContent = rec.title;
   $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${c.toLearn().length} appris` : `${c.toLearn().length} passages à apprendre`;
-  draw($('song-land'), m, { sel: S.sel, top: 0.42, text: true });
+  $('song-by').textContent = info(rec) ? `${info(rec).by}, ${LEVELS[info(rec).lv].toLowerCase()}, ${clock(m.song.duration)}` : clock(m.song.duration);
+  if ($('song-cover').getAttribute('src') !== coverOf(rec)) $('song-cover').src = $('song-bg').src = coverOf(rec);
+  $('add-cover').hidden = !!rec.cover || rec.kind === 'ex';
+  segs($('song-segs'), m, S.sel);
   $('p-title').textContent = `Passage ${S.sel + 1}`;
   const twin = p.same !== null;
   $('p-line').textContent = `Mesures ${p.a + 1} à ${p.b + 1}` + (twin ? `, identique au passage ${p.same + 1}` : '');
@@ -197,10 +233,21 @@ function songPage() {
 }
 $('p-prev').onclick = () => { S.sel--; songPage(); };
 $('p-next').onclick = () => { S.sel++; songPage(); };
-$('song-land').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, i = spans(S.model).findIndex((s) => x < s.x1); S.sel = i < 0 ? S.model.coach.passages.length - 1 : i; songPage(); };
+$('song-segs').onclick = (e) => { const i = [...e.currentTarget.children].findIndex((s) => e.clientX < s.getBoundingClientRect().right + 1); S.sel = i < 0 ? S.model.coach.passages.length - 1 : i; songPage(); };
+$('add-cover').onclick = () => $('photo').click();
+$('photo').onchange = async (e) => {
+  const f = e.target.files[0], rec = S.rec;
+  e.target.value = '';
+  if (!f || !rec) return;
+  try { rec.cover = await fromPhoto(f); } catch { ask({ title: 'Je n’arrive pas à lire cette image', text: 'Essaie avec une photo ou une capture d’écran de la pochette.', no: null }); return; }
+  save(rec); songPage(); coverRow();
+};
+function coverRow() { $('cover-now').src = coverOf(S.rec); $('cover-reset').hidden = !S.rec.cover; }
+$('cover-pick').onclick = () => $('photo').click();
+$('cover-reset').onclick = () => { delete S.rec.cover; save(); songPage(); coverRow(); };
 async function leaveSong() { S.rec = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
-$('hear').onclick = () => listenTo(S.rec, 'song');
+$('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
 $('free').onclick = () => startFree('learn');
 
 $('song-gear').onclick = async () => {
@@ -209,7 +256,7 @@ $('song-gear').onclick = async () => {
   const relevel = async (o) => { Object.assign(rec.opt, o); save(); S.model = await modelOf(rec); S.sel = Math.min(S.sel, S.model.coach.passages.length - 1); $('level-line').textContent = lines[S.model.level]; const n = S.model.coach.next(); S.sel = n.whole ? 0 : n.p.i; songPage(); };
   $('level-line').textContent = lines[m.level];
   seg('level-seg', m.level, (v) => relevel({ level: v }));
-  $('decors').replaceChildren(...NAMES.map((k) => { const b = el('button', { type: 'button' }), P = PALETTES[k]; b.setAttribute('aria-label', `Décor ${k}`); b.setAttribute('aria-pressed', k === palOf(rec)); b.style.background = `linear-gradient(${P.sky[0]} 0 38%, ${P.far} 38% 56%, ${P.mid} 56% 76%, ${P.near} 76%)`; b.onclick = () => { rec.opt.pal = k; for (const x of $('decors').children) x.setAttribute('aria-pressed', x === b); save(); songPage(); }; return b; }));
+  coverRow();
   $('trackrows').replaceChildren(...m.raw.tracks.map((t, i) => {
     const s = el('select', { id: `trk-${i}` });
     for (const [v, n] of [['R', 'Main droite'], ['L', 'Main gauche'], ['auto', 'Séparer les mains'], ['none', 'Ne pas jouer']]) s.add(new Option(n, v, false, m.tracks[i] === v));
@@ -219,7 +266,7 @@ $('song-gear').onclick = async () => {
   $('song-admin').hidden = rec.kind === 'ex';
   await sheet($('songset'));
 };
-$('rename').onclick = async () => { $('songset').close(); const v = await ask({ title: 'Renommer le morceau', input: S.rec.title, ok: 'Renommer' }); if (v) { S.rec.opt.pal = palOf(S.rec); S.rec.title = v; save(); songPage(); } };
+$('rename').onclick = async () => { $('songset').close(); const v = await ask({ title: 'Renommer le morceau', input: S.rec.title, ok: 'Renommer' }); if (v) { S.rec.title = v; save(); songPage(); } };
 async function removeSong(rec) { if (await ask({ title: `Supprimer « ${rec.title} » ?`, text: 'Le morceau et tes progrès seront effacés.', ok: 'Supprimer' })) { models.delete(rec.id); await store.del(rec.id); leaveSong(); } }
 $('remove').onclick = () => { $('songset').close(); removeSong(S.rec); };
 
@@ -242,7 +289,8 @@ function enter(run) {
   show('practice');
   view.mode = settings.view; view.names = settings.names;
   if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
-  view.setScene(m.land, palOf(m.rec));
+  view.setScene(null);
+  picture(m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
   eng.pause();
   eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: run.loop, once: !run.free, accomp: !!run.free && settings.accomp, metro: settings.metro });
   eng.refresh(); eng.seek(eng.startT);
@@ -277,7 +325,7 @@ async function listenTo(rec, from) {
 }
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const showPace = () => { $('pace').textContent = `×${String(S.run.rate).replace('.', ',')}`; $('pace').setAttribute('aria-label', `Vitesse : ${Math.round(S.run.rate * 100)} %`); };
-function neighbour(d) { const l = records().filter((r) => models.has(r.id)), i = l.findIndex((r) => r.id === S.rec.id); return l[(i + d + l.length) % l.length]; }
+function neighbour(d) { const all = records(), q = S.queue?.length > 1 && S.queue.includes(S.rec.id) ? S.queue.map((id) => all.find((r) => r.id === id)).filter(Boolean) : all, l = q, i = l.findIndex((r) => r.id === S.rec.id); return l[(i + d + l.length) % l.length]; }
 $('lplay').onclick = () => toggle();
 $('prev').onclick = () => { if (eng.pos > 3) eng.seek(0); else listenTo(neighbour(-1), S.run.from); };
 $('next').onclick = () => listenTo(neighbour(1), S.run.from);
@@ -400,7 +448,7 @@ function settle(score, res) {
   }
   const n = c.next();
   if (done && !was) {
-    result({ title: 'La maison s’allume !', line: `Passage ${p.i + 1} appris${n.whole ? '. C’était le dernier.' : `. ${pct(S.model)} % du paysage est en couleurs.`}`, acts: [n.whole ? { label: 'Jouer le morceau en entier', on: startWhole } : { label: `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`, on: () => { S.sel = n.p.i; startStep(n.p, n.step); } }, { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice }] });
+    result({ title: 'Passage appris !', line: n.whole ? 'C’était le dernier. Tu connais tout le morceau.' : `Tu connais maintenant ${pct(S.model)} % du morceau.`, acts: [n.whole ? { label: 'Jouer le morceau en entier', on: startWhole } : { label: `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`, on: () => { S.sel = n.p.i; startStep(n.p, n.step); } }, { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice }] });
     return;
   }
   const s = done ? null : c.stepFor(p), same = s === step;
@@ -420,8 +468,8 @@ function result({ title, line, acts = [], self, res }) {
   $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { close(); a.on(); }; return b; }));
   for (const b of $('r-self').children) b.onclick = () => { close(); settle(+b.dataset.s, null); };
   void res;
+  $('r-cover').src = coverOf(S.rec); segs($('r-segs'), S.model, S.run?.p ? S.run.p.i : null);
   d.showModal();
-  draw($('r-land'), S.model, { sel: S.run?.p ? S.run.p.i : null, top: 0.36 });
 }
 $('result').addEventListener('cancel', (e) => { e.preventDefault(); $('result').close(); leavePractice(); });
 
@@ -568,7 +616,7 @@ addEventListener('keyup', (e) => { if (e.code === 'Space' && !$('practice').hidd
 document.addEventListener('visibilitychange', () => { if (document.hidden) { eng.pause(); if (mic.on) stopMic(); } });
 
 let rz = 0;
-const redraw = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!$('home').hidden) home.draw?.(); else if (!$('song').hidden) songPage(); else { view.resize(); sizeStrip(); } }); };
+const redraw = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!$('practice').hidden) { view.resize(); sizeStrip(); } }); };
 const ro = new ResizeObserver(() => { if (!$('practice').hidden) redraw(); });
 ro.observe($('stage'));
 let lastW = innerWidth;
@@ -606,7 +654,7 @@ view.mode = settings.view;
 document.fonts.load('40px Bravura', '\uE050').catch(() => {});
 await store.open();
 await home();
-Promise.all([document.fonts.load('700 17px Gabarito'), document.fonts.load('700 16px Figtree')]).then(redraw, () => {});
+document.fonts.load('700 17px Gabarito').then(() => { if (!$('home').hidden) home(); }, () => {});
 let again = null;
 try { again = sessionStorage.getItem('lexo.open'); } catch { /* sans importance */ }
 if (again) { const r = records().find((x) => x.id === again); if (r) openSong(r); }

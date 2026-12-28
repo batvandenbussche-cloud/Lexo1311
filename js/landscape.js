@@ -136,3 +136,21 @@ export function paint(cv, o) {
   }
   return P;
 }
+
+// Le même paysage, de nuit : décor discret derrière les notes qui défilent.
+export function nightScene(w, h, dpr, land, pal) {
+  const P = PALETTES[pal] || PALETTES.nuit, cv = document.createElement('canvas'), g = cv.getContext('2d'), D = '#0d0719';
+  cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
+  g.scale(dpr, dpr);
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, D); sky.addColorStop(1, mix(P.near, D, 0.45));
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w / 11; i++) { g.globalAlpha = 0.12 + rand(i) * 0.4; g.fillStyle = '#fff'; g.beginPath(); g.arc(rand(i + 99) * w, rand(i + 7) * h * 0.75, 0.5 + rand(i + 50) * 0.9, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+  [['far', 0.62, 0.36, P.mid, 0.72], ['mid', 0.78, 0.24, P.near, 0.66], ['near', 0.93, 0.18, P.ground, 0.6]].forEach(([k, y, a, c, t]) => {
+    g.fillStyle = mix(c, D, t); g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= w + 4; x += 4) g.lineTo(x, h * (y - a * at(land[k], x / w)));
+    g.lineTo(w, h); g.fill();
+  });
+  return cv;
+}

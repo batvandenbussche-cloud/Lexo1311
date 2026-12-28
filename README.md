@@ -3,6 +3,7 @@
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
+- **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en passages (écouter, main droite, main gauche, deux mains, en rythme, enchaîner), les répétitions sont repérées
 - **Voir ses progrès** : la mélodie dessine un paysage qui se colore, une maison s'allume par passage appris
 - **Jouer librement** : vitesse, mains séparées, boucle, trois versions (facile, moyenne, complète)

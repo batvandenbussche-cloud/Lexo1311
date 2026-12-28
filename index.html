@@ -21,7 +21,7 @@
     <div class="over">
       <h1 id="hero-title">Lexo Piano</h1>
       <p id="hero-line"></p>
-      <button class="big" id="hero-go"></button>
+      <div class="acts"><button class="big" id="hero-go"></button><button class="big glass" id="hero-hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button></div>
     </div>
   </section>
   <section class="wrap">
@@ -39,14 +39,14 @@
   <section class="scene tall">
     <canvas class="land" id="song-land" role="img" aria-label="Paysage du morceau : une maison par passage"></canvas>
     <div class="scenebar"><button class="round" id="song-back" aria-label="Retour à mes morceaux"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="round" id="song-gear" aria-label="Réglages du morceau"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
-    <div class="over"><h1 id="song-title"></h1><p id="song-line"></p></div>
+    <div class="over"><h1 id="song-title"></h1><p id="song-line"></p><button class="big" id="hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter le morceau</button></div>
   </section>
   <section class="wrap plan">
     <div class="passnav"><button class="round" id="p-prev" aria-label="Passage précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 id="p-title"></h2><p id="p-line"></p></div><button class="round" id="p-next" aria-label="Passage suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <ol class="steps" id="steps"></ol>
     <button class="big wide" id="go"></button>
     <p class="why" id="go-why"></p>
-    <div class="pair"><button class="soft" id="hear"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>Écouter tout le morceau</button><button class="soft" id="free"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.3 5v8M14.7 5v8"/></svg>Jouer librement</button></div>
+    <button class="soft" id="free"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.3 5v8M14.7 5v8"/></svg>Jouer librement</button>
   </section>
 </main>
 
@@ -60,10 +60,16 @@
   <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p></div>
   <canvas id="strip" aria-label="Mesures : toucher pour s'y placer, glisser pour répéter un extrait"></canvas>
   <div class="bar freebar" id="freebar">
-    <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="listen">Écouter</button><button data-v="learn">Attends-moi</button><button data-v="play">En rythme</button></div>
+    <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="learn">Attends-moi</button><button data-v="play">En rythme</button></div>
     <div class="seg" id="hands" role="group" aria-label="Main à travailler"><button data-v="L" class="l">Gauche</button><button data-v="both">Les deux</button><button data-v="R" class="r">Droite</button></div>
   </div>
-  <div class="bar bottom">
+  <div class="seekrow" id="seekrow"><output id="t-now">0:00</output><input type="range" id="seek" min="0" step="0.01" aria-label="Position dans le morceau"><output id="t-end">0:00</output></div>
+  <div class="bar bottom" id="player">
+    <button class="side" id="pace" aria-label="Vitesse">×1</button>
+    <div class="trans"><button class="ico" id="prev" aria-label="Morceau précédent"><svg class="full" viewBox="0 0 24 24"><path d="M19 5v14L9 12zM5 5h2.500v14H5z"/></svg></button><button class="go" id="lplay" aria-label="Lecture"><svg viewBox="0 0 24 24"><path id="lico" d="M7 4l13 8-13 8z"/></svg></button><button class="ico" id="next" aria-label="Morceau suivant"><svg class="full" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16.500 5H19v14h-2.500z"/></svg></button></div>
+    <button class="side sun" id="learn">Apprendre</button>
+  </div>
+  <div class="bar bottom" id="controls">
     <button class="side" id="model"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg><span>Écouter</span></button>
     <button class="go" id="play" aria-label="Démarrer"><svg viewBox="0 0 24 24"><path id="pico" d="M7 4l13 8-13 8z"/></svg></button>
     <div class="speed"><button id="slower" aria-label="Ralentir">−</button><output id="rate">100 %</output><button id="faster" aria-label="Accélérer">+</button></div>

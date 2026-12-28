@@ -97,12 +97,21 @@ async function home() {
   $('hero-line').textContent = started ? (pct(top) ? `${pct(top)} % du paysage est en couleurs.` : 'Le paysage attend ses couleurs.') : 'Chaque passage appris colore le paysage de ta musique.';
   $('hero-go').textContent = started ? `Continuer · ${stepText(top, top.coach.next())}` : `Commencer avec ${top.rec.title}`;
   $('hero-go').onclick = () => openSong(top.rec);
+  $('hero-hear').onclick = () => listenTo(top.rec, 'home');
   const cards = items.map((m) => {
     const cv = el('canvas', { className: 'land' });
     const line = m.broken ? 'Fichier illisible' : pct(m) ? `${pct(m)} % appris` : `${m.coach.toLearn().length} passages, ${clock(m.song.duration)}`;
     const b = el('button', {}, cv, el('span', { className: 'txt' }, el('b', { textContent: m.rec.title }), el('small', { textContent: line })));
     b.onclick = () => (m.broken ? removeSong(m.rec) : openSong(m.rec));
-    return { li: el('li', {}, b), cv, m };
+    const li = el('li', {}, b);
+    if (!m.broken) {
+      const h = el('button', { className: 'hearit' }, svg('M8 5l11 7-11 7z'));
+      h.firstChild.classList.add('full');
+      h.setAttribute('aria-label', `Écouter ${m.rec.title}`);
+      h.onclick = () => listenTo(m.rec, 'home');
+      li.append(h);
+    }
+    return { li, cv, m };
   });
   const add = el('button', { className: 'add', id: 'import' }, svg(ICON.plus), 'Ajouter un morceau');
   add.onclick = () => $('file').click();
@@ -166,7 +175,7 @@ async function openSong(rec, keep = false) {
 function songPage() {
   const { model: m, rec } = S, c = m.coach, p = c.passages[S.sel], n = c.next(), learned = c.toLearn().filter((x) => c.complete(x)).length;
   $('song-title').textContent = rec.title;
-  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : `${learned} passage${learned > 1 ? 's' : ''} sur ${c.toLearn().length} appris`;
+  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${c.toLearn().length} appris` : `${c.toLearn().length} passages à apprendre`;
   draw($('song-land'), m, { sel: S.sel, top: 0.42, text: true });
   $('p-title').textContent = `Passage ${S.sel + 1}`;
   const twin = p.same !== null;
@@ -191,7 +200,7 @@ $('p-next').onclick = () => { S.sel++; songPage(); };
 $('song-land').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, i = spans(S.model).findIndex((s) => x < s.x1); S.sel = i < 0 ? S.model.coach.passages.length - 1 : i; songPage(); };
 async function leaveSong() { S.rec = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
-$('hear').onclick = () => startFree('listen', true);
+$('hear').onclick = () => listenTo(S.rec, 'song');
 $('free').onclick = () => startFree('learn');
 
 $('song-gear').onclick = async () => {
@@ -227,10 +236,13 @@ function enter(run) {
   const m = S.model;
   $('title').textContent = run.title;
   $('freebar').hidden = $('strip').hidden = !run.free;
-  $('model').style.visibility = run.free || run.mode === 'listen' ? 'hidden' : '';
+  $('player').hidden = $('seekrow').hidden = !run.concert;
+  $('controls').hidden = $('source').hidden = !!run.concert;
+  $('model').style.visibility = run.mode === 'listen' ? 'hidden' : '';
   show('practice');
   view.mode = settings.view; view.names = settings.names;
   if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
+  view.setScene(m.land, palOf(m.rec));
   eng.pause();
   eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: run.loop, once: !run.free, accomp: !!run.free && settings.accomp, metro: settings.metro });
   eng.refresh(); eng.seek(eng.startT);
@@ -248,10 +260,39 @@ function startStep(p, step, extra = {}) {
   enter({ p: q, step, mode, hands: step === 'R' || step === 'L' ? step : 'both', loop, rate: c.rate(q, step), title: STEPS[step].name, tip: STEPS[step].tip, zoom: !!extra.loop });
 }
 function startWhole() { enter({ whole: true, step: 'whole', mode: 'play', hands: 'both', loop: null, rate: 0.8, title: S.rec.title, tip: 'Le morceau en entier, en rythme. Une mesure de décompte, puis c’est à toi.' }); }
-function startFree(mode, go = false) { enter({ free: true, mode, hands: 'both', loop: null, rate: 1, title: S.rec.title }); if (go) toggle(); }
+function startFree(mode) { enter({ free: true, mode, hands: 'both', loop: null, rate: 1, title: S.rec.title }); }
+
+// écouter un morceau entier, comme une vidéo
+async function listenTo(rec, from) {
+  const wait = ready(); // dans le toucher lui-même, sinon le téléphone refuse le son
+  let m;
+  try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  S.rec = rec; S.model = m;
+  const run = { concert: true, from, mode: 'listen', hands: 'both', loop: null, rate: S.pace || 1, title: rec.title };
+  enter(run);
+  $('seek').max = m.song.duration; $('t-end').textContent = mmss(m.song.duration); showPace();
+  if (!piano.buf.size) say('Je prépare le piano…', 0);
+  await wait;
+  if (S.run === run) { hush(); eng.play(); }
+}
+const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const showPace = () => { $('pace').textContent = `×${String(S.run.rate).replace('.', ',')}`; $('pace').setAttribute('aria-label', `Vitesse : ${Math.round(S.run.rate * 100)} %`); };
+function neighbour(d) { const l = records().filter((r) => models.has(r.id)), i = l.findIndex((r) => r.id === S.rec.id); return l[(i + d + l.length) % l.length]; }
+$('lplay').onclick = () => toggle();
+$('prev').onclick = () => { if (eng.pos > 3) eng.seek(0); else listenTo(neighbour(-1), S.run.from); };
+$('next').onclick = () => listenTo(neighbour(1), S.run.from);
+$('pace').onclick = () => { const l = [1, 0.75, 0.5]; S.pace = S.run.rate = l[(l.indexOf(S.run.rate) + 1) % l.length]; eng.set({ rate: S.pace }); showPace(); };
+$('learn').onclick = () => { eng.pause(); hush(); S.run = null; openSong(S.rec); };
+let scrub = null;
+$('seek').oninput = (e) => { scrub ??= eng.playing; if (eng.playing) eng.pause(); eng.seek(+e.target.value); };
+$('seek').onchange = () => { if (scrub) eng.play(); scrub = null; };
 function leavePractice() {
   eng.pause(); if (mic.on) stopMic(); hush();
-  S.run = null; save(); show('song'); songPage();
+  const run = S.run;
+  S.run = null;
+  if (run?.concert && run.from === 'home') { leaveSong(); return; }
+  if (!run?.concert) save();
+  show('song'); songPage();
 }
 $('back').onclick = leavePractice;
 
@@ -259,8 +300,9 @@ let began = 0, wakeLock = null;
 function refreshPlay() {
   $('pico').setAttribute('d', eng.playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z');
   $('play').setAttribute('aria-label', eng.playing ? 'Pause' : 'Démarrer');
+  $('lico').setAttribute('d', $('pico').getAttribute('d')); $('lplay').setAttribute('aria-label', eng.playing ? 'Pause' : 'Lecture');
   $('model').querySelector('span').textContent = S.run?.model ? 'Arrêter' : 'Écouter';
-  if (eng.playing) { began ||= Date.now(); navigator.wakeLock?.request('screen').then((l) => { wakeLock = l; }).catch(() => {}); } else {
+  if (eng.playing) { if (!S.run?.concert) began ||= Date.now(); navigator.wakeLock?.request('screen').then((l) => { wakeLock = l; }).catch(() => {}); } else {
     if (began) { const d = prefs.get('days', {}), k = dayKey(new Date()); d[k] = (d[k] || 0) + Math.min(3600, (Date.now() - began) / 1000); prefs.set('days', d); began = 0; }
     wakeLock?.release().catch(() => {}); wakeLock = null;
   }
@@ -288,14 +330,14 @@ async function playModel() {
   if (run.model) { eng.pause(); endModel(); return; }
   eng.pause();
   if (mic.on) stopMic();
-  run.model = true; hush();
+  run.model = true; run.back = eng.pos; hush();
   const wait = ready();
   eng.set({ mode: 'listen', rate: run.mode === 'learn' ? 0.8 : run.rate });
-  eng.seek(eng.startT);
+  eng.seek(run.free ? run.back : eng.startT);
   await wait;
   if (S.run === run && run.model) { eng.play(); refreshPlay(); }
 }
-function endModel() { const run = S.run; if (!run?.model) return; run.model = false; eng.set({ mode: run.mode, rate: run.rate }); eng.seek(eng.startT); refreshPlay(); }
+function endModel() { const run = S.run; if (!run?.model) return; run.model = false; eng.set({ mode: run.mode, rate: run.rate }); eng.seek(run.free ? run.back : eng.startT); refreshPlay(); }
 $('play').onclick = toggle;
 $('model').onclick = playModel;
 
@@ -311,6 +353,12 @@ function finished(res) {
   const run = S.run;
   if (!run) return;
   if (run.model) { endModel(); say('À toi. Touche le bouton rond quand tu es prêt.', 0); return; }
+  if (run.concert) {
+    eng.seek(0);
+    const nx = neighbour(1);
+    result({ title: 'Envie de le jouer ?', line: `${S.rec.title}, ${S.model.coach.toLearn().length} passages à apprendre.`, acts: [{ label: 'Apprendre ce morceau', on: () => $('learn').onclick() }, { label: 'Réécouter', soft: true, on: toggle }, ...(nx.id !== S.rec.id ? [{ label: `Écouter ${nx.title}`, soft: true, on: () => listenTo(nx, run.from) }] : [])] });
+    return;
+  }
   if (run.free && (res.mode === 'listen' || !res.total)) { eng.seek(eng.startT); return; }
   if (mic.on) stopMic();
   if (run.mode === 'listen') { settle(100, res); return; }
@@ -480,9 +528,9 @@ function sizeStrip() { const d = window.devicePixelRatio || 1; strip.width = str
 function drawStrip() {
   const s = eng.song, g = strip.getContext('2d'), n = s.measures.length, w = strip.width / n, h = strip.height, l = eng.opt.loop;
   g.clearRect(0, 0, strip.width, h);
-  for (let i = 0; i < n; i++) { g.fillStyle = l && i >= l[0] && i <= l[1] ? '#ffd84d' : '#dccfdf'; g.fillRect(i * w, h * 0.3, Math.max(1, w - (w > 5 ? 2 : 0.5)), h * 0.4); }
+  for (let i = 0; i < n; i++) { g.fillStyle = l && i >= l[0] && i <= l[1] ? '#ffd84d' : '#ffffff4d'; g.fillRect(i * w, h * 0.3, Math.max(1, w - (w > 5 ? 2 : 0.5)), h * 0.4); }
   const b = s.toBeat(Math.max(0, eng.pos)), m = s.measures[s.measureAt(b)];
-  g.fillStyle = '#2a1238'; g.beginPath(); g.roundRect((m.i + Math.min(1, (b - m.beat) / m.len)) * w - h * 0.12, h * 0.08, h * 0.24, h * 0.84, h * 0.12); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect((m.i + Math.min(1, (b - m.beat) / m.len)) * w - h * 0.12, h * 0.08, h * 0.24, h * 0.84, h * 0.12); g.fill();
 }
 const stripAt = (e) => { const r = strip.getBoundingClientRect(), n = eng.song.measures.length; return Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n))); };
 strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); stripDrag = { a: stripAt(e), x: e.clientX }; };
@@ -526,14 +574,16 @@ ro.observe($('stage'));
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW || !$('practice').hidden) { lastW = innerWidth; redraw(); } });
 
-// jeu libre sur petit écran : le clavier montre le passage en cours, pas tout le morceau
+// sur petit écran, le clavier montre les notes du moment, pas tout le morceau
 let focusAt = -1;
 function followKeys() {
-  if (!S.run?.free || (innerWidth > 1000 && focusAt < 0)) return;
+  if (!(S.run?.free || S.run?.concert) || innerWidth > 1000) return;
   const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos)) + 0.01), ps = S.model.coach.passages, i = ps.findIndex((p) => m <= p.b);
   if (i === focusAt || i < 0) return;
+  const first = focusAt < 0, end = Math.min(s.measures.length - 1, ps[i].b + 1); // une mesure d'avance : ses notes sont déjà à l'écran
   focusAt = i;
-  view.setFocus(s.notes.filter((n) => n.m >= ps[i].a && n.m <= ps[i].b));
+  const near = s.notes.filter((n) => n.m >= ps[i].a && n.m <= end);
+  if (first) view.setFocus(near); else view.glide(near);
 }
 
 let lastWhere = '';
@@ -544,6 +594,7 @@ function loop() {
   eng.frame();
   followKeys();
   view.draw(eng);
+  if (S.run?.concert) { if (scrub === null) $('seek').value = eng.pos; $('seek').style.setProperty('--p', `${100 * eng.pos / eng.song.duration}%`); const t = mmss(eng.pos); if ($('t-now').textContent !== t) $('t-now').textContent = t; }
   if (S.run?.free && (stripDirty || stripPos !== eng.pos)) { drawStrip(); stripPos = eng.pos; stripDirty = false; }
   const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.run?.p ? `Passage ${S.run.p.i + 1}, mesure` : 'Mesure'} ${m + 1}${S.run?.p ? '' : ` sur ${s.measures.length}`}`;
   if (w !== lastWhere) $('where').textContent = lastWhere = w;

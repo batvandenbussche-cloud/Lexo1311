@@ -1,18 +1,23 @@
 // Dessin sur canvas : portée défilante, notes qui tombent, clavier.
 import { beatUnit, nameFr, spell } from './song.js';
+import { nightScene } from './landscape.js';
 
 export const C = {
-  paper: '#ffffff', ink: '#2a1238', rule: '#b7a9bd', lane: '#f5eef4', lane2: '#fbf7fa', grid: '#dccfdc', soft: '#7a6684',
-  R: '#f0506e', Rb: '#c9284c', Rs: '#d42a50', L: '#4a8df8', Lb: '#1f5fd0', Ls: '#1f5fd0', hit: '#35b877', hitS: '#1b8f57', miss: '#a79bad', wrong: '#ff8a00',
+  paper: '#ffffff', ink: '#2a1238', rule: '#b7a9bd', lane: '#eee6f0', night: '#150b24', soft: '#7a6684',
+  R: '#ff6f8b', Rb: '#ee4468', Rs: '#d42a50', L: '#5cb3ff', Lb: '#3a90f5', Ls: '#1f5fd0', hit: '#4be3a0', hitS: '#1b8f57', miss: '#a79bad', wrong: '#ffa02e',
 };
 const BLACK = [1, 3, 6, 8, 10], isBlack = (m) => BLACK.includes(m % 12);
+// rang d'une touche parmi les blanches (une noire prend le rang de la blanche à sa gauche)
+const white = (m) => Math.floor(m / 12) * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][m % 12];
 const G = { g: '\uE050', f: '\uE062', flat: '\uE260', nat: '\uE261', sharp: '\uE262', dsharp: '\uE263', dflat: '\uE264', whole: '\uE0A2', half: '\uE0A3', black: '\uE0A4', dot: '\uE1E7', up8: '\uE240', dn8: '\uE241', up16: '\uE242', dn16: '\uE243' };
 const VALUES = [[4, 'whole'], [3, 'half', 1], [2, 'half'], [1.5, 'black', 1], [1, 'black'], [0.75, 'black', 1, 1], [0.5, 'black', 0, 1], [0.375, 'black', 1, 2], [0.25, 'black', 0, 2], [0.125, 'black', 0, 3]];
 const SHARPS = { t: [38, 35, 39, 36, 33, 37, 34], b: [24, 21, 25, 22, 19, 23, 20] };
 const FLATS = { t: [34, 37, 33, 36, 32, 35, 31], b: [20, 23, 19, 22, 18, 21, 17] };
 
 export class View {
-  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; }
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  setScene(land, pal) { if (land !== this.land || pal !== this.pal) { this.land = land; this.pal = pal; this.night = null; } this.sparks = []; }
 
   resize() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -30,40 +35,55 @@ export class View {
 
   // ne montre que les touches utiles au passage travaillé : elles sont plus grandes
   setFocus(notes) { this.focus = notes?.length ? notes : null; this.layout(); }
+  // pareil, mais le clavier glisse et zoome en douceur
+  glide(notes) { if (notes.length && this.w) { this.focus = notes; this.aim(); } }
 
-  layout() {
-    if (!this.song || !this.w) return;
-    const { w, h } = this;
-    // étendue du clavier : celle du morceau, arrondie à des octaves pratiques
-    const zone = this.focus || this.song.notes;
+  // étendue visée, en touches blanches, arrondie à des repères pratiques
+  aim() {
     let lo = Infinity, hi = 0;
-    for (const n of zone) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
+    for (const n of this.focus || this.song.notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
     lo -= 1; hi += 1;
     while (hi - lo < 16) { if (lo > 24) lo--; hi++; }
     while (isBlack(lo) || ![0, 5].includes(lo % 12)) lo--;
     while (isBlack(hi) || ![4, 11].includes(hi % 12)) hi++;
-    this.lo = Math.max(21, lo); this.hi = Math.min(108, hi);
-    const whites = [];
-    for (let m = this.lo; m <= this.hi; m++) if (!isBlack(m)) whites.push(m);
-    const kw = this.kw = w / whites.length;
+    this.goal = [white(Math.max(21, lo)), white(Math.min(108, hi)) + 1];
+  }
+
+  placeKeys() {
+    const [a, b] = this.cam, kw = this.kw = this.w / (b - a);
     this.keys = new Map();
-    whites.forEach((m, i) => this.keys.set(m, { x: i * kw, w: kw }));
-    for (let m = this.lo; m <= this.hi; m++) if (isBlack(m)) { const x = this.keys.get(m - 1).x + kw, o = { 1: -0.1, 3: 0.1, 6: -0.12, 8: 0, 10: 0.12 }[m % 12]; this.keys.set(m, { x: x + (o - 0.31) * kw, w: kw * 0.62, black: true }); }
-    this.kh = this.mode === 'sheet' && h < 380 ? 0 : Math.max(64, Math.min(h * 0.26, kw * 5.4, 190));
+    for (let m = 21; m <= 108; m++) {
+      const x = (white(m) - a) * kw;
+      if (x > this.w || x + 2 * kw < 0) continue;
+      if (isBlack(m)) this.keys.set(m, { x: x + kw + ({ 1: -0.1, 3: 0.1, 6: -0.12, 8: 0, 10: 0.12 }[m % 12] - 0.31) * kw, w: kw * 0.62, black: true });
+      else this.keys.set(m, { x, w: kw });
+    }
+  }
+
+  layout() {
+    if (!this.song || !this.w) return;
+    const { w, h } = this;
+    this.aim();
+    this.cam = [...this.goal];
+    this.placeKeys();
+    // hauteur stable, même quand le clavier zoome
+    const per = w / Math.min(24, this.goal[1] - this.goal[0]);
+    this.kh = this.mode === 'sheet' && h < 380 ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 190));
     this.ky = h - this.kh;
-    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.62 : 0.54));
+    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.52 : 0.42));
 
     // portée : l'espace vertical dépend de la tessiture réelle
     const e = this.ext, top = Math.max(3, e.tTop), gap = Math.max(5.5, e.tBot + e.bTop + 1.5), bot = Math.max(2.5, e.bBot);
     const total = top + 4 + gap + 4 + bot;
     this.sp = Math.max(4, Math.min(13, this.sh / total));
     const extra = (this.sh - total * this.sp) / 2;
+    this.yN = Math.max(15, extra + this.sp * 0.9);          // numéros de mesure
     this.yT = Math.max(0, extra) + (top + 4) * this.sp;       // ligne du bas de la portée du haut
     this.yB = this.yT + (gap + 4) * this.sp;
     this.ppb = Math.max(this.sp * 5, Math.min(this.sp * 2.1 / this.dense, this.sp * 15));
-    this.cursor = Math.max(this.sp * 11, w * 0.24);
+    this.cursor = Math.max(8 + this.sp * 12, w * 0.24);
     const fast = this.dense * 60 / this.song.bpm;
-    this.pps = Math.max(90, Math.min(260, Math.max((this.ky - this.sh) / 2.2, Math.min(26 / fast, (this.ky - this.sh) / 1.1))));
+    this.pps = Math.max(90, Math.min(320, Math.max((this.ky - this.sh) / 2.8, Math.min(26 / fast, (this.ky - this.sh) / 1.3))));
     // abscisse de chaque mesure, avec un peu d'air après la barre
     let x = 0;
     this.mx = this.song.measures.map((m) => { const v = x; x += m.len * this.ppb + this.sp * 1.7; return v; });
@@ -144,7 +164,8 @@ export class View {
     if (!this.song || !this.w) return;
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    if (this.mode !== 'sheet') this.drawFall(eng); 
+    g.fillStyle = C.night; g.fillRect(0, 0, this.w, this.h);
+    if (this.mode !== 'sheet') this.drawFall(eng);
     if (this.mode !== 'keys') this.drawSheet(eng);
     if (this.kh) this.drawKeys(eng);
     if (eng.counting) {
@@ -152,8 +173,8 @@ export class View {
       const n = Math.min(eng.count, Math.max(1, Math.floor((eng.pos - (eng.from - len)) / u) + 1));
       g.font = '700 92px Gabarito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const y = this.mode === 'sheet' ? this.sh / 2 : (this.sh + this.ky) / 2;
-      g.fillStyle = C.ink; g.beginPath(); g.arc(this.w / 2, y, 70, 0, 7); g.fill();
-      g.fillStyle = '#fff'; g.fillText(n, this.w / 2, y + 6);
+      g.fillStyle = '#ffd84d'; g.beginPath(); g.arc(this.w / 2, y, 70, 0, 7); g.fill();
+      g.fillStyle = C.ink; g.fillText(n, this.w / 2, y + 6);
     }
   }
 
@@ -164,7 +185,7 @@ export class View {
     const line = (y0, y1, x) => { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); };
     const text = (t, x, y, k = 4) => { g.font = `${sp * k}px Bravura`; g.fillText(t, x, y); };
     g.save();
-    g.beginPath(); g.rect(0, 0, w, this.sh); g.clip();
+    g.beginPath(); g.roundRect(8, 0, w - 16, this.sh, 18); g.clip();
     g.fillStyle = eng.opt.loop ? C.lane : C.paper; g.fillRect(0, 0, w, this.sh);
     if (eng.opt.loop) { const a = X(s.measures[eng.opt.loop[0]].beat), z = s.measures[eng.opt.loop[1]], b = off + this.mx[z.i + 1]; g.fillStyle = C.paper; g.fillRect(a - sp * 1.3, 0, b - a, this.sh); }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
@@ -173,14 +194,14 @@ export class View {
 
     const m0 = Math.max(0, this.mx.findIndex((v) => v + off > 0) - 1), sigW = (f) => (3.6 + Math.abs(f) * 0.95) * sp;
     const cur = s.measures[s.measureAt(beat)];
-    const headW = sigW(cur.fifths) + sp * 1.6;
+    const pad = 8 + sp * 0.3, headW = pad + sigW(cur.fifths) + sp * 1.6;
     for (let i = m0; i < s.measures.length; i++) {
       const m = s.measures[i], x = X(m.beat, i) - sp * 1.3;
       if (x > w) break;
       g.strokeStyle = C.ink; g.lineWidth = 1;
       line(this.yT - 4 * sp, this.yB, x);
       g.fillStyle = C.soft; g.font = `600 ${Math.max(12, sp * 1.3)}px Figtree, sans-serif`;
-      g.fillText(i + 1, x + 4, Math.max(13, this.yT - 4 * sp - sp * 1.2));
+      g.fillText(i + 1, x + 4, this.yN);
       const p = s.measures[i - 1];
       if (!p || p.num !== m.num || p.den !== m.den) {
         g.fillStyle = C.ink; g.textAlign = 'right';
@@ -246,79 +267,152 @@ export class View {
     g.fillStyle = fade; g.fillRect(headW, 0, sp * 2.5, this.sh);
     g.fillStyle = C.ink;
     [['t', this.yT], [this.lowClef, this.yB]].forEach(([k, y]) => {
-      text(k === 't' ? G.g : G.f, sp * 0.6, y - (k === 't' ? 1 : 3) * sp);
+      text(k === 't' ? G.g : G.f, pad + sp * 0.6, y - (k === 't' ? 1 : 3) * sp);
       const f = cur.fifths, tab = (f > 0 ? SHARPS : FLATS)[k], ref = k === 't' ? 30 : 18;
-      for (let i = 0; i < Math.abs(f); i++) text(f > 0 ? G.sharp : G.flat, sp * (3.7 + i * 0.95), y - (tab[i] - ref) * sp / 2);
+      for (let i = 0; i < Math.abs(f); i++) text(f > 0 ? G.sharp : G.flat, pad + sp * (3.7 + i * 0.95), y - (tab[i] - ref) * sp / 2);
     });
     // curseur
     g.fillStyle = C.ink; g.globalAlpha = 0.8; g.fillRect(this.cursor + sp * 0.6 - 1, 0, 2, this.sh); g.globalAlpha = 1;
     g.restore();
   }
 
+  // touches qui sonnent en ce moment : touche -> couleur
+  lights(eng) {
+    const lit = new Map();
+    if (eng.playing && eng.opt.mode !== 'learn') for (const n of eng.sound) { if (n.t > eng.pos) break; if (Math.max(n.end, n.t + 0.12) > eng.pos) lit.set(n.midi, { id: n.id, c: C[n.hand] }); }
+    for (const [m, p] of eng.pressed) if (p.kind === 'hit' || p.kind === 'wrong') lit.set(m, { id: p, c: p.kind === 'hit' ? C.hit : C.wrong, wrong: p.kind === 'wrong' });
+    return lit;
+  }
+
+  // halo rond, préparé une fois par couleur : bien plus léger qu'un flou
+  halo(c) {
+    if (!this.halos.has(c)) {
+      const cv = document.createElement('canvas'), g = cv.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      cv.width = cv.height = 128;
+      r.addColorStop(0, '#ffffff'); r.addColorStop(0.16, c); r.addColorStop(0.45, c + '55'); r.addColorStop(1, c + '00');
+      g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+      this.halos.set(c, cv);
+    }
+    return this.halos.get(c);
+  }
+
   drawFall(eng) {
-    const { g, w } = this, s = this.song, y0 = this.sh, y1 = this.ky, H = y1 - y0;
+    const { g, w } = this, s = this.song, y0 = Math.max(0, this.sh - 24), y1 = this.ky, H = y1 - y0;
+    const now = performance.now(), dt = Math.min(0.05, (now - (this.tick || now)) / 1000);
+    this.tick = now;
+    if (Math.abs(this.cam[0] - this.goal[0]) + Math.abs(this.cam[1] - this.goal[1]) > 0.01) {
+      const e = this.calm ? 1 : 1 - Math.exp(-dt * 3.2);
+      this.cam = this.cam.map((v, i) => v + (this.goal[i] - v) * e);
+      this.placeKeys();
+    }
     g.save();
     g.beginPath(); g.rect(0, y0, w, H); g.clip();
-    g.fillStyle = C.lane; g.fillRect(0, y0, w, H);
-    g.fillStyle = C.lane2;
-    for (const [m, k] of this.keys) if (!k.black && [0, 5].includes(m % 12)) { const e = m % 12 ? 4 : 3; g.fillRect(k.x, y0, 1, H); if (m % 12 === 0) g.fillRect(k.x, y0, k.w * e, H); }
+    const size = `${w}x${H}`;
+    if ((!this.night || this.nightSize !== size) && this.land) { this.night = nightScene(w, H, this.dpr, this.land, this.pal); this.nightSize = size; }
+    if (this.night) g.drawImage(this.night, 0, y0, w, H); else { g.fillStyle = C.night; g.fillRect(0, y0, w, H); }
+    g.fillStyle = '#ffffff12';
+    for (const [m, k] of this.keys) if (!k.black && [0, 5].includes(m % 12)) g.fillRect(k.x, y0, 1, H);
     const Y = (t) => y1 - (t - eng.pos) * this.pps, tMax = eng.pos + H / this.pps;
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    for (const m of s.measures) { if (m.t < eng.pos - 0.1) continue; if (m.t > tMax) break; g.fillStyle = C.grid; g.fillRect(0, Y(m.t), w, 1); g.fillStyle = C.soft; g.font = '600 12px Figtree, sans-serif'; g.fillText(m.i + 1, 6, Y(m.t) - 5); }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '600 12px Figtree, sans-serif';
+    for (const m of s.measures) { if (m.t < eng.pos - 0.1) continue; if (m.t > tMax) break; g.fillStyle = '#ffffff26'; g.fillRect(0, Y(m.t), w, 1); g.fillStyle = '#cdbfe0'; g.fillText(m.i + 1, 6, Y(m.t) - 5); }
+
+    // colonnes de lumière au-dessus des touches qui sonnent
+    const lit = this.lights(eng);
+    for (const [m, l] of lit) {
+      const k = this.keys.get(m);
+      if (!k) continue;
+      const b = g.createLinearGradient(0, y1, 0, y1 - H * 0.62);
+      b.addColorStop(0, l.c + '66'); b.addColorStop(1, l.c + '00');
+      g.fillStyle = b; g.fillRect(k.x, y1 - H * 0.62, k.w, H * 0.62);
+    }
+
     g.textAlign = 'center';
     for (const pass of [false, true]) for (const n of s.notes) {
       if (n.t > tMax) break;
       const k = this.keys.get(n.midi);
       if (n.end < eng.pos - 0.05 || !k || !!k.black !== pass) continue;
-      const st = eng.state.get(n.id), on = this.active(eng, n);
-      g.globalAlpha = on ? 1 : 0.3;
-      g.fillStyle = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
-      const b = Y(n.t), t = Math.min(Y(n.end), b - 10), x = k.x + (k.black ? 0 : k.w * 0.08), bw = k.black ? k.w : k.w * 0.84;
-      g.beginPath(); g.roundRect(x, t + 1, bw, b - t - 2, Math.min(9, bw / 3)); g.fill();
-      if (this.names && bw > 15 && b - t > 15) { g.fillStyle = '#fff'; g.font = `700 ${Math.min(16, bw * 0.5)}px Figtree, sans-serif`; g.fillText(nameFr(n), x + bw / 2, b - 6); }
+      const st = eng.state.get(n.id), on = this.active(eng, n), now2 = eng.playing && n.t <= eng.pos && st !== 'miss' && eng.opt.mode !== 'learn';
+      const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
+      const b = Y(n.t), t = Math.min(Y(n.end) + 3, b - 12), x = k.x + (k.black ? 0 : k.w * 0.07), bw = k.black ? k.w : k.w * 0.86, r = Math.min(10, bw / 2.4);
+      if (on && st !== 'miss') for (const [e, a] of [[7, 0.1], [3, 0.2]]) { g.globalAlpha = now2 ? a * 2 : a; g.fillStyle = c; g.beginPath(); g.roundRect(x - e, t - e, bw + 2 * e, b - t + 2 * e, r + e); g.fill(); }
+      g.globalAlpha = on ? 1 : 0.28;
+      g.fillStyle = c; g.beginPath(); g.roundRect(x, t, bw, b - t, r); g.fill();
+      if (on) {
+        // reflet : la note paraît éclairée de l'intérieur
+        const v = g.createLinearGradient(x, 0, x + bw, 0);
+        v.addColorStop(0, '#ffffff66'); v.addColorStop(0.35, '#ffffff1a'); v.addColorStop(1, '#00000022');
+        g.fillStyle = v; g.fill();
+        if (now2) { g.globalAlpha = 0.35; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }
+      }
+      if (this.names && bw > 15 && b - t > 17) { g.fillStyle = C.night; g.font = `800 ${Math.min(17, bw * 0.52)}px Figtree, sans-serif`; g.fillText(nameFr(n), x + bw / 2, b - 7); }
     }
     g.globalAlpha = 1;
+    this.drawSparks(lit, dt, y1);
     g.restore();
+    this.lit = lit;
+  }
+
+  drawSparks(lit, dt, y1) {
+    const { g } = this;
+    g.globalCompositeOperation = 'lighter';
+    for (const [m, l] of lit) {
+      const k = this.keys.get(m);
+      if (!k) continue;
+      const cx = k.x + k.w / 2, fresh = this.lit?.get(m)?.id !== l.id, z = Math.max(34, Math.min(120, k.w * 3));
+      g.globalAlpha = 0.85; g.drawImage(this.halo(l.c), cx - z / 2, y1 - z / 2, z, z);
+      if (this.calm || l.wrong) continue;
+      const add = fresh ? 9 : Math.random() < dt * 22 ? 1 : 0;
+      for (let i = 0; i < add && this.sparks.length < 170; i++) this.sparks.push({ x: cx + (Math.random() - 0.5) * k.w * 0.8, y: y1 - 3, vx: (Math.random() - 0.5) * 70, vy: -50 - Math.random() * 150, a: 1, k: 0.9 + Math.random() * 0.9, r: 1.4 + Math.random() * 2.2, c: l.c });
+    }
+    this.sparks = this.sparks.filter((p) => {
+      p.a -= dt * p.k; p.vy += 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.a <= 0) return false;
+      const z = p.r * 5;
+      g.globalAlpha = p.a; g.drawImage(this.halo(p.c), p.x - z / 2, p.y - z / 2, z, z);
+      return true;
+    });
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
   drawKeys(eng) {
     const { g, w, kh, ky } = this, wait = new Map();
-    g.fillStyle = C.ink; g.fillRect(0, ky - 4, w, 4);
     if (eng.opt.mode === 'learn') { const s = eng.steps?.[eng.stepIdx]; if (s) for (const n of s.notes) if (!eng.playing || eng.need.has(n.midi)) wait.set(n.midi, n); }
-    const sounding = new Map();
-    if (eng.playing && eng.opt.mode !== 'learn') for (const n of eng.sound) { if (n.t > eng.pos) break; if (n.end > eng.pos) sounding.set(n.midi, n); }
+    const lit = this.mode === 'sheet' ? this.lights(eng) : this.lit || new Map();
     const col = (m, black) => {
-      const p = eng.pressed.get(m);
-      if (p) return p.kind === 'wrong' ? C.wrong : p.kind === 'hit' ? C.hit : '#cdbfd3';
-      const n = wait.get(m) || sounding.get(m);
+      const l = lit.get(m), n = wait.get(m);
+      if (l) return l.c;
+      if (eng.pressed.has(m)) return '#cdbfd3';
       return n ? (black ? C[n.hand + 'b'] : C[n.hand]) : null;
     };
-    const fs = Math.max(9, Math.min(17, this.kw * 0.42));
+    const fs = Math.max(9, Math.min(17, this.kw * 0.42)), ivory = g.createLinearGradient(0, ky, 0, ky + kh);
+    ivory.addColorStop(0, '#d9d0e2'); ivory.addColorStop(0.14, '#f7f3fa'); ivory.addColorStop(1, '#ffffff');
+    g.fillStyle = C.night; g.fillRect(0, ky, w, kh);
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const [m, k] of this.keys) {
       if (k.black) continue;
-      const c = col(m, false);
-      g.fillStyle = c || '#ffffff'; g.fillRect(k.x, ky, k.w, kh);
-      g.fillStyle = c ? '#0003' : '#e6dde8'; g.fillRect(k.x, ky + kh - 5, k.w, 5);
-      g.fillStyle = '#cbbfd0'; g.fillRect(k.x + k.w - 0.5, ky, 1, kh);
-      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? '#fff' : '#8a7893'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(spell(m)), k.x + k.w / 2, ky + kh - 11); }
+      const c = col(m, false), d = c ? 0 : 5;
+      g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1, [0, 0, 5, 5]); g.fillStyle = '#b3a5c2'; g.fill();
+      g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1 - d, [0, 0, 5, 5]); g.fillStyle = c || ivory; g.fill();
+      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? C.night : '#75657f'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(spell(m)), k.x + k.w / 2, ky + kh - 13); }
     }
     for (const [m, k] of this.keys) {
       if (!k.black) continue;
       const c = col(m, true), bh = kh * 0.62;
-      g.fillStyle = '#1c0b27'; g.beginPath(); g.roundRect(k.x, ky, k.w, bh, [0, 0, 3, 3]); g.fill();
-      g.fillStyle = c || '#3a2149'; g.beginPath(); g.roundRect(k.x + 1.5, ky, k.w - 3, bh - (c ? 2 : 6), [0, 0, 3, 3]); g.fill();
+      g.fillStyle = '#0a0512'; g.beginPath(); g.roundRect(k.x, ky, k.w, bh, [0, 0, 4, 4]); g.fill();
+      g.fillStyle = c || '#33214a'; g.beginPath(); g.roundRect(k.x + 1.5, ky, k.w - 3, bh - (c ? 2 : 7), [0, 0, 4, 4]); g.fill();
     }
+    // liseré lumineux entre les notes et le clavier
+    g.fillStyle = '#ffd84d'; g.fillRect(0, ky - 2, w, 2);
     // nom des touches à jouer, dans une étiquette lisible
     if (this.names) for (const [m, n] of wait) {
       const k = this.keys.get(m);
       if (!k || (!k.black && this.kw >= 20)) continue;
-      if (k.w >= 30) { g.fillStyle = '#fff'; g.font = '800 16px Figtree, sans-serif'; g.fillText(nameFr(n), k.x + k.w / 2, ky + kh * 0.62 - 14); continue; }
+      if (k.w >= 30) { g.fillStyle = C.night; g.font = '800 16px Figtree, sans-serif'; g.fillText(nameFr(n), k.x + k.w / 2, ky + kh * 0.62 - 14); continue; }
       const t = nameFr(n), y = ky - (k.black ? 30 : 54);
       g.font = '800 14px Figtree, sans-serif';
       const tw = g.measureText(t).width + 12, x = Math.max(2, Math.min(w - tw - 2, k.x + k.w / 2 - tw / 2));
-      g.fillStyle = C[n.hand]; g.beginPath(); g.roundRect(x, y, tw, 21, 6); g.fill();
-      g.fillStyle = '#fff'; g.fillText(t, x + tw / 2, y + 15.5);
+      g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x, y, tw, 21, 6); g.fill();
+      g.fillStyle = C.night; g.fillText(t, x + tw / 2, y + 15.5);
     }
   }
 

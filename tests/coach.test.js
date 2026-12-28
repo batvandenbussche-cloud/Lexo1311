@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSong } from '../js/song.js';
+import { buildSong, nameFr } from '../js/song.js';
+import { CATALOG } from '../js/catalog.js';
 import { piece } from './piece.js';
 import { Coach, Drill, fragments, makePassages, weakSpot } from '../js/coach.js';
 import { addFingers } from '../js/fingers.js';
@@ -107,4 +108,10 @@ test('une main jouée sans hésiter dispense de l’étape en rythme, les endroi
 test('les doigtés imprimés sont repris et restent cohérents', () => {
   const s = buildSong(piece('sonate-clair-3')), n = s.notes.filter((x) => x.f0); assert.ok(n.length > 600);
   addFingers(s); assert.ok(n.filter((x) => x.f === x.f0).length / n.length > 0.97);
+});
+test('chaque note de chaque morceau a une main, un nom et un doigt, dans les trois versions', () => {
+  for (const { id } of CATALOG) for (const level of ['full', 'medium', 'easy']) {
+    const s = addFingers(buildSong(piece(id), { level }));
+    for (const n of s.notes) assert.ok(n.f >= 1 && n.f <= 5 && (n.hand === 'R' || n.hand === 'L') && nameFr(n), `${id} ${level} mesure ${n.m + 1}`);
+  }
 });

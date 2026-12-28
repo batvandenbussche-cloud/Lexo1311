@@ -116,7 +116,11 @@ export function addFingers(song) {
   for (const [h, side] of [['R', 1], ['L', -1]]) {
     const groups = groupsOf(song.notes.filter((n) => n.hand === h), side);
     // le doigté de l'édition l'emporte, sauf s'il est injouable avec ce qui l'entoure
-    solve(groups, LEARNED, (n, f) => (n.f0 && n.f0 !== f ? 14 : 0)).forEach((f, i) => groups[i].play.forEach((n, k) => { n.f = f[k]; }));
+    solve(groups, LEARNED, (n, f) => (n.f0 && n.f0 !== f ? 14 : 0)).forEach((f, i) => {
+      groups[i].play.forEach((n, k) => { n.f = f[k]; });
+      // une touche répétée très vite garde le même doigt ; une note de trop dans un accord prend celui de la plus proche
+      for (const n of groups[i].notes) n.f ??= [...groups[i].play].sort((a, b) => Math.abs(a.midi - n.midi) - Math.abs(b.midi - n.midi))[0].f;
+    });
   }
   song.fingered = true;
   return song;

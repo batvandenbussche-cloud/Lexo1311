@@ -3,7 +3,7 @@ import { beatUnit, nameFr, spell } from './song.js';
 import { backdrop } from './cover.js';
 
 export const C = {
-  paper: '#ffffff', ink: '#2a1238', rule: '#b7a9bd', lane: '#eee6f0', night: '#150b24', soft: '#7a6684',
+  paper: '#ffffff', ink: '#17131a', rule: '#b3adb5', lane: '#e4dfe3', night: '#121014', soft: '#716a75',
   R: '#ff6f8b', Rb: '#ee4468', Rs: '#d42a50', L: '#5cb3ff', Lb: '#3a90f5', Ls: '#1f5fd0', hit: '#4be3a0', hitS: '#1b8f57', miss: '#a79bad', wrong: '#ffa02e',
 };
 const BLACK = [1, 3, 6, 8, 10], isBlack = (m) => BLACK.includes(m % 12);
@@ -15,7 +15,7 @@ const SHARPS = { t: [38, 35, 39, 36, 33, 37, 34], b: [24, 21, 25, 22, 19, 23, 20
 const FLATS = { t: [34, 37, 33, 36, 32, 35, 31], b: [20, 23, 19, 22, 18, 21, 17] };
 
 export class View {
-  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.fingers = false; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   setScene(img) { if (img !== this.img) { this.img = img; this.night = null; } this.sparks = []; }
 
@@ -68,7 +68,7 @@ export class View {
     this.placeKeys();
     // hauteur stable, même quand le clavier zoome
     const per = w / Math.min(24, this.goal[1] - this.goal[0]);
-    this.kh = this.mode === 'sheet' && h < 380 ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 190));
+    this.kh = this.bare || (this.mode === 'sheet' && h < 380) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
     this.ky = h - this.kh;
     this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.52 : 0.42));
 
@@ -82,6 +82,11 @@ export class View {
     this.yB = this.yT + (gap + 4) * this.sp;
     this.ppb = Math.max(this.sp * 5, Math.min(this.sp * 2.1 / this.dense, this.sp * 15));
     this.cursor = Math.max(8 + this.sp * 12, w * 0.24);
+    if (this.bare) { // aperçu fixe : tout le passage dans la largeur, si possible
+      const n = this.song.measures.filter((m) => m.beat >= this.bare[0] - 0.01 && m.beat < this.bare[1] - 0.01).length, f = Math.abs(this.song.measures[this.song.measureAt(this.bare[0] + 0.01)].fifths);
+      this.cursor = this.sp * (8.2 + f * 0.95) + 8;
+      this.ppb = Math.max(this.sp * 1.9, Math.min(this.sp * 9, (w - this.cursor - n * this.sp * 1.7 - this.sp) / (this.bare[1] - this.bare[0])));
+    }
     const fast = this.dense * 60 / this.song.bpm;
     this.pps = Math.max(90, Math.min(320, Math.max((this.ky - this.sh) / 2.8, Math.min(26 / fast, (this.ky - this.sh) / 1.3))));
     // abscisse de chaque mesure, avec un peu d'air après la barre
@@ -177,7 +182,7 @@ export class View {
       const n = Math.min(eng.count, Math.max(1, Math.floor((eng.pos - (eng.from - len)) / u) + 1));
       g.font = '700 92px Gabarito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const y = this.mode === 'sheet' ? this.sh / 2 : (this.sh + this.ky) / 2;
-      g.fillStyle = '#ffd84d'; g.beginPath(); g.arc(this.w / 2, y, 70, 0, 7); g.fill();
+      g.fillStyle = '#fbf7ef'; g.beginPath(); g.arc(this.w / 2, y, 70, 0, 7); g.fill();
       g.fillStyle = C.ink; g.fillText(n, this.w / 2, y + 6);
     }
   }
@@ -189,9 +194,11 @@ export class View {
     const line = (y0, y1, x) => { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); };
     const text = (t, x, y, k = 4) => { g.font = `${sp * k}px Bravura`; g.fillText(t, x, y); };
     g.save();
-    g.beginPath(); g.roundRect(8, 0, w - 16, this.sh, 18); g.clip();
-    g.fillStyle = eng.opt.loop ? C.lane : C.paper; g.fillRect(0, 0, w, this.sh);
-    if (eng.opt.loop) { const a = X(s.measures[eng.opt.loop[0]].beat), z = s.measures[eng.opt.loop[1]], b = off + this.mx[z.i + 1]; g.fillStyle = C.paper; g.fillRect(a - sp * 1.3, 0, b - a, this.sh); }
+    g.beginPath(); if (this.bare) g.rect(0, 0, w, this.h); else g.roundRect(8, 0, w - 16, this.sh, 18); g.clip();
+    // hors de l'extrait travaillé, le papier est gris
+    const lp = eng.opt.loop, rg = eng.opt.range || (lp && [s.measures[lp[0]].beat, s.measures[lp[1]].beat + s.measures[lp[1]].len]);
+    g.fillStyle = rg ? C.lane : C.paper; g.fillRect(0, 0, w, this.bare ? this.h : this.sh);
+    if (rg) { const end = s.measures[s.measureAt(rg[1] - 0.12)], full = rg[1] >= end.beat + end.len - 0.01, a = X(rg[0]), b = full ? off + this.mx[end.i + 1] - sp * 1.3 : X(rg[1]) + (rg[1] - Math.floor(rg[1]) < 0.1 ? sp * 1.6 : -sp * 0.6); g.fillStyle = C.paper; g.fillRect(a - sp * 1.3, 0, b - a + sp * 1.3, this.bare ? this.h : this.sh); }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.strokeStyle = C.rule; g.lineWidth = Math.max(0.8, sp * 0.09);
     for (const y of [this.yT, this.yB]) for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(0, y - i * sp); g.lineTo(w, y - i * sp); g.stroke(); }
@@ -228,7 +235,7 @@ export class View {
         const st = eng.state.get(n.id);
         n.col = st === 'hit' ? C.hitS : st === 'miss' ? C.miss : c.hand === 'R' ? C.Rs : C.Ls;
         if (n.dur > 0.4) { g.globalAlpha *= 0.22; g.fillStyle = n.col; g.fillRect(x + sp * 0.6, Y(n.d) - sp * 0.22, Math.max(0, n.dur * this.ppb - sp), sp * 0.44); g.globalAlpha = on ? 1 : 0.28; }
-        if (expected && expected.notes.includes(n) && st !== 'hit') { g.fillStyle = '#ffd84d'; g.beginPath(); g.arc(x + sp * 0.6, Y(n.d), sp * 1.15, 0, 7); g.fill(); }
+        if (expected && expected.notes.includes(n) && st !== 'hit') { g.fillStyle = '#ffe07a'; g.beginPath(); g.arc(x + sp * 0.6, Y(n.d), sp * 1.15, 0, 7); g.fill(); }
       }
       const lo = c.notes[0].d, hi = c.notes[c.notes.length - 1].d;
       g.strokeStyle = C.ink; g.lineWidth = Math.max(0.9, sp * 0.13);
@@ -277,6 +284,7 @@ export class View {
       for (let i = 0; i < Math.abs(f); i++) text(f > 0 ? G.sharp : G.flat, pad + sp * (3.7 + i * 0.95), y - (tab[i] - ref) * sp / 2);
     });
     // curseur
+    if (this.bare) { g.restore(); return; }
     g.fillStyle = C.ink; g.globalAlpha = 0.8; g.fillRect(this.cursor + sp * 0.6 - 1, 0, 2, this.sh); g.globalAlpha = 1;
     g.restore();
   }
@@ -319,7 +327,7 @@ export class View {
     for (const [m, k] of this.keys) if (!k.black && [0, 5].includes(m % 12)) g.fillRect(k.x, y0, 1, H);
     const Y = (t) => y1 - (t - eng.pos) * this.pps, tMax = eng.pos + H / this.pps;
     g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = '600 12px Figtree, sans-serif';
-    for (const m of s.measures) { if (m.t < eng.pos - 0.1) continue; if (m.t > tMax) break; g.fillStyle = '#ffffff26'; g.fillRect(0, Y(m.t), w, 1); g.fillStyle = '#cdbfe0'; g.fillText(m.i + 1, 6, Y(m.t) - 5); }
+    for (const m of s.measures) { if (m.t < eng.pos - 0.1) continue; if (m.t > tMax) break; g.fillStyle = '#ffffff26'; g.fillRect(0, Y(m.t), w, 1); g.fillStyle = '#cfc8d1'; g.fillText(m.i + 1, 6, Y(m.t) - 5); }
 
     // colonnes de lumière au-dessus des touches qui sonnent
     const lit = this.lights(eng);
@@ -350,6 +358,13 @@ export class View {
         if (now2) { g.globalAlpha = 0.35; g.fillStyle = '#fff'; g.fill(); g.globalAlpha = 1; }
       }
       if (this.names && bw > 15 && b - t > 17) { g.fillStyle = C.night; g.font = `800 ${Math.min(17, bw * 0.52)}px Figtree, sans-serif`; g.fillText(nameFr(n), x + bw / 2, b - 7); }
+      // doigté : au-dessus du nom, ou à côté quand la note est trop courte
+      if (this.fingers && on && n.f && bw > 9 && eng.opt.mode !== 'listen' && st !== 'miss') {
+        const tall = this.names && bw > 15 ? 25 : 6, fz = Math.min(16, Math.max(12, bw * 0.6)), inside = b - t > tall + 11 && bw > 11;
+        g.font = `700 ${fz}px Figtree, sans-serif`;
+        if (inside) { g.fillStyle = C.night; g.globalAlpha = 0.72; g.fillText(n.f, x + bw / 2, b - tall); } else { g.fillStyle = '#fff'; g.fillText(n.f, x + bw + fz * 0.55, (b + t) / 2 + fz * 0.36); }
+        g.globalAlpha = 1;
+      }
     }
     g.globalAlpha = 1;
     this.drawSparks(lit, dt, y1);
@@ -386,29 +401,36 @@ export class View {
     const col = (m, black) => {
       const l = lit.get(m), n = wait.get(m);
       if (l) return l.c;
-      if (eng.pressed.has(m)) return '#cdbfd3';
+      if (eng.pressed.has(m)) return '#c9c2b8';
       return n ? (black ? C[n.hand + 'b'] : C[n.hand]) : null;
     };
     const fs = Math.max(9, Math.min(17, this.kw * 0.42)), ivory = g.createLinearGradient(0, ky, 0, ky + kh);
-    ivory.addColorStop(0, '#d9d0e2'); ivory.addColorStop(0.14, '#f7f3fa'); ivory.addColorStop(1, '#ffffff');
+    ivory.addColorStop(0, '#d8d3cc'); ivory.addColorStop(0.14, '#f8f4ed'); ivory.addColorStop(1, '#fffdf8');
     g.fillStyle = C.night; g.fillRect(0, ky, w, kh);
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const [m, k] of this.keys) {
       if (k.black) continue;
       const c = col(m, false), d = c ? 0 : 5;
-      g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1, [0, 0, 5, 5]); g.fillStyle = '#b3a5c2'; g.fill();
+      g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1, [0, 0, 5, 5]); g.fillStyle = '#aba49b'; g.fill();
       g.beginPath(); g.roundRect(k.x + 0.75, ky, k.w - 1.5, kh - 1 - d, [0, 0, 5, 5]); g.fillStyle = c || ivory; g.fill();
-      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? C.night : '#75657f'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(spell(m)), k.x + k.w / 2, ky + kh - 13); }
+      if (this.names && (this.kw >= 20 || m % 12 === 0)) { g.fillStyle = c ? C.night : '#6d665f'; g.font = `${c ? 800 : 500} ${fs}px Figtree, sans-serif`; g.fillText(nameFr(spell(m)), k.x + k.w / 2, ky + kh - 13); }
     }
     for (const [m, k] of this.keys) {
       if (!k.black) continue;
       const c = col(m, true), bh = kh * 0.62;
-      g.fillStyle = '#0a0512'; g.beginPath(); g.roundRect(k.x, ky, k.w, bh, [0, 0, 4, 4]); g.fill();
-      g.fillStyle = c || '#33214a'; g.beginPath(); g.roundRect(k.x + 1.5, ky, k.w - 3, bh - (c ? 2 : 7), [0, 0, 4, 4]); g.fill();
+      g.fillStyle = '#050405'; g.beginPath(); g.roundRect(k.x, ky, k.w, bh, [0, 0, 4, 4]); g.fill();
+      g.fillStyle = c || '#2b282d'; g.beginPath(); g.roundRect(k.x + 1.5, ky, k.w - 3, bh - (c ? 2 : 7), [0, 0, 4, 4]); g.fill();
     }
     // liseré lumineux entre les notes et le clavier
-    g.fillStyle = '#ffd84d'; g.fillRect(0, ky - 2, w, 2);
+    g.fillStyle = '#fbf7ef'; g.fillRect(0, ky - 2, w, 2);
     // nom des touches à jouer, dans une étiquette lisible
+    if (this.fingers) for (const [m, n] of wait) {
+      const k = this.keys.get(m);
+      if (!k || !n.f || this.kw < 15) continue;
+      const r = Math.min(14, k.w * 0.4), cy = ky + (k.black ? kh * 0.62 - r - (k.w >= 30 && this.names ? 34 : 8) : kh - 34 - r);
+      g.fillStyle = C.night; g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = `800 ${r * 1.3}px Figtree, sans-serif`; g.textBaseline = 'middle'; g.fillText(n.f, k.x + k.w / 2, cy + 1); g.textBaseline = 'alphabetic';
+    }
     if (this.names) for (const [m, n] of wait) {
       const k = this.keys.get(m);
       if (!k || (!k.black && this.kw >= 20)) continue;

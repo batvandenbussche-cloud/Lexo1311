@@ -107,11 +107,11 @@ export class Piano {
     }
   }
 
-  click(when, accent) {
+  click(when, force) {
     if (!this.ctx) return;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = Math.max(when, this.ctx.currentTime);
-    o.frequency.value = accent ? 1760 : 1175;
-    g.gain.setValueAtTime(accent ? 0.35 : 0.2, t);
+    o.frequency.value = force === 1 ? 1760 : force > 0.4 ? 1175 : 880;
+    g.gain.setValueAtTime(0.35 * force, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(g).connect(this.out);
     o.start(t); o.stop(t + 0.06);

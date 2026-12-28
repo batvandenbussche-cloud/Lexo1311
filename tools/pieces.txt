@@ -1,65 +1,103 @@
-# id | titre | compositeur | niveau 1-4 | fichier Mutopia | pédale (temps, 0 = celle du fichier) | recherche d'image
-ex-ode|Ode à la joie|Ludwig van Beethoven|1|folk|0|
-anniversaire|Joyeux anniversaire|Traditionnel|1|folk|0|birthday flowers bouquet painting
-clair-lune|Au clair de la lune|Traditionnel|1|folk|0|moonlight night landscape
-frere-jacques|Frère Jacques|Traditionnel|1|folk|0|sunrise village church morning
-maman|Ah ! vous dirai-je, maman|Traditionnel|1|folk|0|mother and child Cassatt
-vive-le-vent|Vive le vent|James Pierpont|1|folk|0|winter snow sleigh
-douce-nuit|Douce nuit|Franz Xaver Gruber|1|folk|0|snow night evening winter print
-au-revoir|Ce n’est qu’un au revoir|Traditionnel|1|folk|0|departure harbor sunset ships
-grace|Amazing Grace|Traditionnel|1|folk|0|light through trees landscape
-greensleeves|Greensleeves|Traditionnel|2|folk|0|woman in green dress portrait
-saints|Oh When the Saints|Traditionnel|1|folk|0|New Orleans parade street crowd
-menuet-sol|Menuet en sol majeur|Christian Petzold|1|BachJS/BWVAnh114|0|dance ball rococo fete galante
-menuet-solm|Menuet en sol mineur|Christian Petzold|1|BachJS/BWVAnh115|0|rococo garden Watteau
-musette|Musette en ré majeur|Jean-Sébastien Bach|2|BachJS/BWVAnh126|0|shepherd pastoral musician
-ancienne-chanson|Ancienne chanson française|Tchaïkovski|1|O39__16OldFrench|0|old french village Corot
-soldats-bois|Marche des soldats de bois|Tchaïkovski|1|O39__05March|0|soldiers toy uniform
-melodie|Mélodie|Robert Schumann|1|op68-01|0|girl at piano Renoir
-laboureur|Le gai laboureur|Robert Schumann|2|op68-10|0|plowing field farmer Millet
-cavalier|Le cavalier sauvage|Robert Schumann|2|op68-08|0|galloping horse rider
-candeur|La candeur|Friedrich Burgmüller|2|25EF-01|0|young girl white dress garden
-arabesque-b|L’arabesque|Friedrich Burgmüller|2|25EF-02|0|swallows birds japanese print
-pastorale|La pastorale|Friedrich Burgmüller|2|25EF-03|0|sheep pasture landscape
-adieu|L’adieu|Friedrich Burgmüller|2|25EF-12|0|beach farewell sea figure
-ballade-b|Ballade|Friedrich Burgmüller|2|25EF-15|0|castle ruins night storm
-sonatine|Sonatine n° 1|Muzio Clementi|2|sonatina-1/sonatina-1.mid|0|italian view Rome landscape
-prelude-chopin-7|Prélude n° 7|Frédéric Chopin|2|Chop-28-7|0|dancer Degas
-prelude-chopin-4|Prélude en mi mineur|Frédéric Chopin|2|Chop-28-4|0|rain street umbrella
-prelude-chopin-20|Prélude n° 20|Frédéric Chopin|2|Chop-28-20|0|dark storm clouds landscape
-gymnopedie-1|Gymnopédie n° 1|Erik Satie|2|gymnopedie_1|bar|water lilies Monet
-gymnopedie-2|Gymnopédie n° 2|Erik Satie|2|gymnopedie_2|bar|Monet sea cliff
-gymnopedie-3|Gymnopédie n° 3|Erik Satie|2|gymnopedie_3|bar|Puvis de Chavannes figures
-gnossienne-1|Gnossienne n° 1|Erik Satie|3|Gnossienne__no_1|2|Redon
-gnossienne-3|Gnossienne n° 3|Erik Satie|3|Gnossienne__no_3|2|Redon butterflies
-pays-lointains|Pays lointains|Robert Schumann|2|Op15No01|1|exotic voyage ship tropical
-reverie|Rêverie|Robert Schumann|3|Op15No07|1|child sleeping dream
-ex-prelude|Prélude en do majeur|Jean-Sébastien Bach|2|BWV846|2|stained glass blue
-invention-1|Invention n° 1|Jean-Sébastien Bach|3|invention-01|0|Kandinsky improvisation
-invention-13|Invention n° 13|Jean-Sébastien Bach|3|invention-13|0|geometric tiles pattern
-elise|Lettre à Élise|Ludwig van Beethoven|3|fur_Elise|bar|woman reading letter
-clair-de-lune-b|Sonate au clair de lune|Ludwig van Beethoven|3|moonlight1|2|moon over water night
-pathetique|Sonate pathétique, adagio|Ludwig van Beethoven|3|pathetique-2|1|sunset Turner
-sonate-20|Sonate n° 20, menuet|Ludwig van Beethoven|3|49no2_2|0|picnic garden party
-valse-brahms|Valse n° 15|Johannes Brahms|3|waltz-op39-15|bar|dancing couple waltz
-roi-montagne|Dans l’antre du roi de la montagne|Edvard Grieg|3|Dans_l_antre|0|mountain cave dramatic
-mort-ase|La mort d’Åse|Edvard Grieg|3|02-lamortdase|0|snow mountain norway
-sonate-facile|Sonate facile|Wolfgang Amadeus Mozart|3|K545-1|0|Canaletto Venice
-theme-mozart|Sonate en la, thème|Wolfgang Amadeus Mozart|2|1_1_tema|0|flowers in vase still life
-marche-turque|Marche turque|Wolfgang Amadeus Mozart|4|RondoAllaTurca|0|orientalist ottoman turkish
-fantaisie-mozart|Fantaisie en ré mineur|Wolfgang Amadeus Mozart|4|KV397|0|opera theater masked
-moment-musical|Moment musical n° 3|Franz Schubert|3|MomentsNo3|0|autumn forest path
-entertainer|The Entertainer|Scott Joplin|4|entertainer.mid|0|cafe concert poster Toulouse-Lautrec
-maple-leaf|Maple Leaf Rag|Scott Joplin|4|maple|0|maple leaves autumn print
-solace|Solace|Scott Joplin|4|solace|0|Winslow Homer tropical palm
-clair-de-lune|Clair de lune|Claude Debussy|4|Clair.mid|bar|nocturne Whistler
-arabesque-1|Première arabesque|Claude Debussy|4|Arabesque_1|2|garden flowers irises
-nocturne-2|Nocturne op. 9 n° 2|Frédéric Chopin|4|nocturne_op9_n2|1.5|evening lake moonlit
-nocturne-19|Nocturne en mi mineur|Frédéric Chopin|4|nocturne_in_e_minor|0|night city Paris evening
-valse-minute|Valse minute|Frédéric Chopin|4|op64_no1|0|dog playing park
-valse-si|Valse en si mineur|Frédéric Chopin|4|w10-h|0|ballet dancers stage
-goutte-eau|Prélude « La goutte d’eau »|Frédéric Chopin|4|Chop-28-15|0|rain Hiroshige
-fantaisie-impromptu|Fantaisie-Impromptu|Frédéric Chopin|4|fantaisie-impromptu|0|great wave Hokusai
-consolation-3|Consolation n° 3|Franz Liszt|4|consolation-no3|2|sunset lake landscape Inness
-intermezzo|Intermezzo op. 118 n° 2|Johannes Brahms|4|O118__intermezzo|1|apple blossom spring orchard
-prelude-rach|Prélude en do dièse mineur|Sergueï Rachmaninov|4|rach-prelude|0|bell tower church moscow
+# id | titre | compositeur | niveau 1-4 | fichier Mutopia | pédale (temps, 0 = celle du fichier) | tempo à la noire (nombre, xN = multiplier la carte du fichier, a,b,c = section par section) | recherche d'image
+ex-ode|Ode à la joie|Ludwig van Beethoven|1|folk|0|100|
+anniversaire|Joyeux anniversaire|Traditionnel|1|folk|0|108|birthday flowers bouquet painting
+clair-lune|Au clair de la lune|Traditionnel|1|folk|0|100|moonlight night landscape
+frere-jacques|Frère Jacques|Traditionnel|1|folk|0|112|sunrise village church morning
+maman|Ah ! vous dirai-je, maman|Traditionnel|1|folk|0|100|mother and child Cassatt
+vive-le-vent|Vive le vent|James Pierpont|1|folk|0|160|winter snow sleigh
+douce-nuit|Douce nuit|Franz Xaver Gruber|1|folk|0|84|snow night evening winter print
+au-revoir|Ce n’est qu’un au revoir|Traditionnel|1|folk|0|92|departure harbor sunset ships
+grace|Amazing Grace|Traditionnel|1|folk|0|80|light through trees landscape
+greensleeves|Greensleeves|Traditionnel|2|folk|0|80|woman in green dress portrait
+saints|Oh When the Saints|Traditionnel|1|folk|0|160|New Orleans parade street crowd
+menuet-sol|Menuet en sol majeur|Christian Petzold|1|BachJS/BWVAnh114|0|126|dance ball rococo fete galante
+menuet-solm|Menuet en sol mineur|Christian Petzold|1|BachJS/BWVAnh115|0|116|rococo garden Watteau
+musette|Musette en ré majeur|Jean-Sébastien Bach|2|BachJS/BWVAnh126|0|112|shepherd pastoral musician
+ancienne-chanson|Ancienne chanson française|Tchaïkovski|1|O39__16OldFrench|0|72|old french village Corot
+soldats-bois|Marche des soldats de bois|Tchaïkovski|1|O39__05March|0|126|soldiers toy uniform
+melodie|Mélodie|Robert Schumann|1|op68-01|0|92|girl at piano Renoir
+laboureur|Le gai laboureur|Robert Schumann|2|op68-10|0|100|plowing field farmer Millet
+cavalier|Le cavalier sauvage|Robert Schumann|2|op68-08|0|144|galloping horse rider
+candeur|La candeur|Friedrich Burgmüller|2|25EF-01|0|132|young girl white dress garden
+arabesque-b|L’arabesque|Friedrich Burgmüller|2|25EF-02|0|138|swallows birds japanese print
+pastorale|La pastorale|Friedrich Burgmüller|2|25EF-03|0|100|sheep pasture landscape
+adieu|L’adieu|Friedrich Burgmüller|2|25EF-12|0|160|beach farewell sea figure
+ballade-b|Ballade|Friedrich Burgmüller|2|25EF-15|0|104|castle ruins night storm
+sonatine|Sonatine n° 1|Muzio Clementi|2|sonatina-1/sonatina-1.mid|0|144|italian view Rome landscape
+prelude-chopin-7|Prélude n° 7|Frédéric Chopin|2|Chop-28-7|0|66|dancer Degas
+prelude-chopin-4|Prélude en mi mineur|Frédéric Chopin|2|Chop-28-4|0|50|rain street umbrella
+prelude-chopin-20|Prélude n° 20|Frédéric Chopin|2|Chop-28-20|0|34|dark storm clouds landscape
+gymnopedie-1|Gymnopédie n° 1|Erik Satie|2|gymnopedie_1|bar|69|water lilies Monet
+gymnopedie-2|Gymnopédie n° 2|Erik Satie|2|gymnopedie_2|bar|69|Monet sea cliff
+gymnopedie-3|Gymnopédie n° 3|Erik Satie|2|gymnopedie_3|bar|69|Puvis de Chavannes figures
+gnossienne-1|Gnossienne n° 1|Erik Satie|3|Gnossienne__no_1|2|92|Redon
+gnossienne-3|Gnossienne n° 3|Erik Satie|3|Gnossienne__no_3|2|72|Redon butterflies
+pays-lointains|Pays lointains|Robert Schumann|2|Op15No01|1|54|exotic voyage ship tropical
+reverie|Rêverie|Robert Schumann|3|Op15No07|1|50|child sleeping dream
+ex-prelude|Prélude en do majeur|Jean-Sébastien Bach|2|BWV846|2|66|stained glass blue
+invention-1|Invention n° 1|Jean-Sébastien Bach|3|invention-01|0|72|Kandinsky improvisation
+invention-13|Invention n° 13|Jean-Sébastien Bach|3|invention-13|0|80|geometric tiles pattern
+elise|Lettre à Élise|Ludwig van Beethoven|3|fur_Elise|bar|66|woman reading letter
+clair-de-lune-b|Sonate au clair de lune, 1er mouvement|Ludwig van Beethoven|3|moonlight1|2|52|moon over water night
+pathetique|Sonate pathétique, adagio|Ludwig van Beethoven|3|pathetique-2|1|30|sunset Turner
+sonate-20|Sonate n° 20, menuet|Ludwig van Beethoven|3|49no2_2|0|112|picnic garden party
+valse-brahms|Valse n° 15|Johannes Brahms|3|waltz-op39-15|bar|92|dancing couple waltz
+roi-montagne|Dans l’antre du roi de la montagne|Edvard Grieg|3|Dans_l_antre|0|x0.92|mountain cave dramatic
+mort-ase|La mort d’Åse|Edvard Grieg|3|02-lamortdase|0|44|snow mountain norway
+sonate-facile|Sonate facile|Wolfgang Amadeus Mozart|3|K545-1|0|126|Canaletto Venice
+theme-mozart|Sonate en la, thème|Wolfgang Amadeus Mozart|2|1_1_tema|0|60|flowers in vase still life
+marche-turque|Marche turque|Wolfgang Amadeus Mozart|4|RondoAllaTurca|0|116|orientalist ottoman turkish
+fantaisie-mozart|Fantaisie en ré mineur|Wolfgang Amadeus Mozart|4|KV397|0|x0.9|opera theater masked
+moment-musical|Moment musical n° 3|Franz Schubert|3|MomentsNo3|0|84|autumn forest path
+entertainer|The Entertainer|Scott Joplin|4|entertainer.mid|0|72|cafe concert poster Toulouse-Lautrec
+maple-leaf|Maple Leaf Rag|Scott Joplin|4|maple|0|96|maple leaves autumn print
+solace|Solace|Scott Joplin|4|solace|0|60|Winslow Homer tropical palm
+clair-de-lune|Clair de lune|Claude Debussy|4|Clair.mid|bar|62|nocturne Whistler
+arabesque-1|Première arabesque|Claude Debussy|4|Arabesque_1|2|104|garden flowers irises
+nocturne-2|Nocturne op. 9 n° 2|Frédéric Chopin|4|nocturne_op9_n2|1.5|54|evening lake moonlit
+nocturne-19|Nocturne en mi mineur|Frédéric Chopin|4|nocturne_in_e_minor|0|58|night city Paris evening
+valse-minute|Valse minute|Frédéric Chopin|4|op64_no1|0|216|dog playing park
+valse-si|Valse en si mineur|Frédéric Chopin|4|w10-h|0|138|ballet dancers stage
+goutte-eau|Prélude « La goutte d’eau »|Frédéric Chopin|4|Chop-28-15|0|66|rain Hiroshige
+fantaisie-impromptu|Fantaisie-Impromptu|Frédéric Chopin|4|fantaisie-impromptu|0|x0.87|great wave Hokusai
+consolation-3|Consolation n° 3|Franz Liszt|4|consolation-no3|2|56|sunset lake landscape Inness
+intermezzo|Intermezzo op. 118 n° 2|Johannes Brahms|4|O118__intermezzo|1|66|apple blossom spring orchard
+prelude-rach|Prélude en do dièse mineur|Sergueï Rachmaninov|4|rach-prelude|0|40,140,44|bell tower church moscow
+sonate-clair-2|Sonate au clair de lune, 2e mouvement|Ludwig van Beethoven|3|sonate-clair-2|0|160|spring flowers valley painting
+sonate-clair-3|Sonate au clair de lune, 3e mouvement|Ludwig van Beethoven|4|sonate-clair-3|0|148|storm sea waves night
+pathetique-1|Sonate pathétique, 1er mouvement|Ludwig van Beethoven|4|pathetique-1|0|x0.92|lightning thunderstorm
+pathetique-3|Sonate pathétique, rondo|Ludwig van Beethoven|4|pathetique-3|0|184|horses running
+appassionata-3|Appassionata, final|Ludwig van Beethoven|4|appassionata-3|0|132|fire volcano eruption
+sonate-20-1|Sonate n° 20, 1er mouvement|Ludwig van Beethoven|3|sonate-20-1|0|136|summer countryside road
+cinquieme|Cinquième symphonie|Ludwig van Beethoven|4|cinquieme|0|176|battle dramatic Delacroix
+nocturne-1|Nocturne op. 9 n° 1|Frédéric Chopin|4|nocturne-1.mid|0|92|twilight river evening Corot
+nocturne-8|Nocturne op. 27 n° 2|Frédéric Chopin|4|nocturne-8|0|42|night stars sky
+etude-revolution|Étude révolutionnaire|Frédéric Chopin|4|etude-revolution|0|132|Manet barricade revolution
+etude-harpe|Étude de la harpe|Frédéric Chopin|4|etude-harpe|0|80|harp woman playing
+ballade-1|Ballade n° 1|Frédéric Chopin|4|ballade-1|0|d555|knight romantic landscape Friedrich
+prelude-chopin-1|Prélude n° 1|Frédéric Chopin|3|prelude-chopin-1.mid|0|50|wind trees Monet poplars
+prelude-chopin-6|Prélude n° 6|Frédéric Chopin|3|prelude-chopin-6.mid|0|42|cello musician
+prelude-chopin-24|Prélude n° 24|Frédéric Chopin|4|prelude-chopin-24.mid|0|96|shipwreck
+arabesque-2|Deuxième arabesque|Claude Debussy|4|arabesque-2|0|112|dancers pastel Degas blue
+gnossienne-2|Gnossienne n° 2|Erik Satie|3|gnossienne-2|0|84|Redon vase dream
+sonate-facile-2|Sonate facile, andante|Wolfgang Amadeus Mozart|3|sonate-facile-2|0|56|Venice lagoon morning
+sonate-facile-3|Sonate facile, rondo|Wolfgang Amadeus Mozart|3|sonate-facile-3|0|88|Fragonard Hubert Robert garden
+impromptu-2|Impromptu en mi bémol|Franz Schubert|4|impromptu-2|0|x1.1|stream brook forest
+impromptu-3|Impromptu en sol bémol|Franz Schubert|4|SchubertF-D899-3|0|d360|lake reflection calm
+impromptu-4|Impromptu en la bémol|Franz Schubert|4|impromptu-4|0|x1|waterfall
+melodie-hongroise|Mélodie hongroise|Franz Schubert|3|melodie-hongroise|0|63|gypsy dancer
+marche-nains|Marche des nains|Edvard Grieg|4|marche-nains|0|120|night forest fantastic creatures
+troldhaugen|Jour de noces à Troldhaugen|Edvard Grieg|4|troldhaugen|0|x0.95|village wedding procession
+prelude-rach-5|Prélude en sol mineur|Sergueï Rachmaninov|4|prelude-rach-5|0|96|cavalry soldiers horse
+prelude-rach-4|Prélude en ré majeur|Sergueï Rachmaninov|4|prelude-rach-4|0|50|birch trees river
+easy-winners|The Easy Winners|Scott Joplin|4|easy-winners|0|76|horse race jockeys
+bethena|Bethena|Scott Joplin|4|bethena|0|112|woman portrait hat elegant
+invention-4|Invention n° 4|Jean-Sébastien Bach|3|invention-4|0|84|Klee geometric
+invention-8|Invention n° 8|Jean-Sébastien Bach|3|invention-8|0|100|Mondrian composition
+chasse|La chasse|Friedrich Burgmüller|2|chasse|0|168|hunt dogs horses
+styrienne|La styrienne|Friedrich Burgmüller|2|styrienne|0|150|peasant dance
+inquietude|Inquiétude|Friedrich Burgmüller|2|inquietude|0|120|girl waiting window
+fouettard|Le Père Fouettard|Robert Schumann|3|fouettard|0|104|old man winter forest night
+premier-chagrin|Premier chagrin|Robert Schumann|2|premier-chagrin|0|68|sad girl
+priere|Prière du matin|Tchaïkovski|2|priere|0|58|church interior light
+janvier|Janvier, au coin du feu|Tchaïkovski|4|janvier|0|60|fireplace interior evening lamp

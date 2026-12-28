@@ -45,32 +45,48 @@ function splitHands(notes) {
 
 // Un fichier MIDI range les notes par portée, pas par main. Quand une main devrait frapper
 // plus d'une dixième, c'est que l'autre l'aide ou passe par-dessus (« L.H » sur la partition).
-const REACH = 16;
+const REACH = 16, EASY = 12;
+const span = (a) => { let lo = 999, hi = 0; for (const n of a) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } return a.length ? hi - lo : 0; };
+const mean = (a) => a.reduce((t, n) => t + n.midi, 0) / a.length;
+const give = (n, to) => { n.staff = n.staff || n.hand; n.hand = to; if (n.staff === to) delete n.staff; };
+const chordsOf = (notes) => { const out = []; for (const n of notes) { const g = out[out.length - 1]; if (g && n.beat - g.beat < 0.03) g.all.push(n); else out.push({ beat: n.beat, all: [n] }); } return out; };
+const part = (g, h) => g.all.filter((n) => n.hand === h);
 export function crossHands(notes) {
-  const span = (a) => { let lo = 999, hi = 0; for (const n of a) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); } return a.length ? hi - lo : 0; };
-  const mean = (a) => a.reduce((t, n) => t + n.midi, 0) / a.length;
-  const groups = [];
-  for (const n of notes) { const g = groups[groups.length - 1]; if (g && n.beat - g.beat < 0.03) g.all.push(n); else groups.push({ beat: n.beat, all: [n] }); }
-  const part = (g, h) => g.all.filter((n) => n.hand === h);
+  const groups = chordsOf(notes);
+  // notes que cette main vient de prendre et tient encore (une note plus ancienne reste à la pédale)
+  const held = (i, h) => groups.slice(Math.max(0, i - 8), i).flatMap((x) => (groups[i].beat - x.beat < 0.9 ? part(x, h) : [])).filter((n) => n.beat + n.dur > groups[i].beat + 0.06);
   groups.forEach((g, i) => {
     for (const hand of ['R', 'L']) {
-      const s = part(g, hand).sort((a, b) => a.midi - b.midi);
-      if (span(s) <= REACH) continue;
-      const to = hand === 'R' ? 'L' : 'R', struck = part(g, to);
-      // notes que l'autre main vient de prendre et tient encore (une note plus ancienne reste à la pédale)
-      const busy = groups.slice(Math.max(0, i - 8), i).flatMap((x) => (g.beat - x.beat < 0.9 ? part(x, to) : [])).filter((n) => n.beat + n.dur > g.beat + 0.06);
-      // où passe la ligne de cette main, juste avant et juste après
-      const near = [];
-      for (const d of [-1, 1]) for (let k = i + d; groups[k] && Math.abs(groups[k].beat - g.beat) < 4; k += d) { const p = part(groups[k], hand); if (p.length) { near.push([p, 1 / Math.max(0.1, Math.abs(groups[k].beat - g.beat))]); break; } }
-      const away = (a) => { let t = 0, w = 0; for (const [p, q] of near) { t += q * Math.min(...a.flatMap((x) => p.map((y) => Math.abs(x.midi - y.midi)))); w += q; } return w ? t / w : 0; };
+      const s = part(g, hand).sort((a, b) => a.midi - b.midi), wide = span(s);
+      if (wide <= EASY + 2) continue;
+      const must = wide > REACH, to = hand === 'R' ? 'L' : 'R', struck = part(g, to), busy = held(i, to);
+      // où passe la ligne d'une main, juste avant et juste après
+      const near = (h) => { const out = []; for (const d of [-1, 1]) for (let k = i + d; groups[k] && Math.abs(groups[k].beat - g.beat) < 4; k += d) { const p = part(groups[k], h); if (p.length) { out.push([p, 1 / Math.max(0.1, Math.abs(groups[k].beat - g.beat))]); break; } } return out; };
+      const away = (a, h) => { let t = 0, w = 0; for (const [p, q] of near(h)) { t += q * Math.min(...a.flatMap((x) => p.map((y) => Math.abs(x.midi - y.midi)))); w += q; } return w ? t / w : 0; };
       let best = null;
       for (let k = 1; k < s.length; k++) for (const [stay, move] of [[s.slice(0, k), s.slice(k)], [s.slice(k), s.slice(0, k)]]) {
-        if (span(stay) > REACH || span([...move, ...struck, ...busy]) > REACH) continue;
-        const crossing = (hand === 'R') === (mean(move) > mean(stay));
-        const cost = away(stay) + (crossing ? 5 : 0) - (s[k].midi - s[k - 1].midi) * 0.5 + (struck.length && crossing ? 20 : 0);
+        const crossing = (hand === 'R') === (mean(move) > mean(stay)), limit = must ? REACH : EASY;
+        if (span(stay) > limit || span([...move, ...struck, ...busy]) > limit) continue;
+        // une basse lointaine s'arpège : l'autre main n'a pas à plonger sous le clavier
+        if (hand === 'L' && crossing && away(move, to) > 20) continue;
+        // une dixième reste jouable : on ne la partage que si c'est vraiment plus simple
+        if (!must && (crossing || away(move, to) > 9)) continue;
+        const cost = away(stay, hand) + (crossing ? 5 : 0) - (s[k].midi - s[k - 1].midi) * 0.5 + (struck.length && crossing ? 20 : 0);
         if (!best || cost < best.cost) best = { cost, move };
       }
-      if (best) for (const n of best.move) { n.staff = n.staff || hand; n.hand = to; }
+      if (best) for (const n of best.move) give(n, to);
+    }
+  });
+  // une même touche ne passe pas d'une main à l'autre puis revient, si la main qui la jouait peut la garder
+  groups.forEach((g, i) => {
+    for (const n of g.all) {
+      const other = n.hand === 'R' ? 'L' : 'R';
+      const same = (d, max) => { for (let k = i + d; groups[k] && Math.abs(groups[k].beat - g.beat) <= max; k += d) { const x = groups[k].all.find((y) => y.midi === n.midi); if (x) return x; } return null; };
+      const before = same(-1, 1), after = same(1, 1);
+      if (!before || !after || before.hand !== other || after.hand !== other) continue;
+      if (after.beat - before.beat > 1.3 || span([n, ...part(g, other)]) > EASY) continue;
+      if (held(i, other).some((x) => Math.abs(x.midi - n.midi) > EASY)) continue;
+      give(n, other);
     }
   });
   return notes;
@@ -137,7 +153,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
   });
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
   notes = notes.filter((n, i) => !notes.slice(Math.max(0, i - 12), i).some((o) => o.midi === n.midi && o.hand === n.hand && n.beat - o.beat < 0.03));
-  crossHands(notes);
+  if (!raw.sure) crossHands(notes);
   const lastBeat = notes.reduce((a, n) => Math.max(a, n.beat + n.dur), 0);
 
   // mesures
@@ -174,13 +190,22 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
   });
 
   // clics du métronome
+  const end = measures[measures.length - 1], bpm = mainTempo(tempos, end.beat + end.len);
+  // ce que bat le métronome : jamais plus lent qu'une pulsation toutes les 1,3 s
+  const pulse = (m) => { const u = beatUnit(m); return u * 60 / bpm <= 1.3 ? u : u === 1.5 ? 0.5 : u / 2; };
   const clicks = [];
   for (const m of measures) {
-    const u = beatUnit(m);
-    for (let b = 0; b < m.len - 0.05; b += u) clicks.push({ t: toSec(m.beat + b), accent: b === 0 });
+    const u = pulse(m);
+    for (let b = 0; b < m.len - 0.05; b += u) clicks.push({ t: toSec(m.beat + b), gap: toSec(m.beat + b + u) - toSec(m.beat + b), split: u === 1.5 ? 3 : 2, accent: b === 0 });
   }
-  const end = measures[measures.length - 1];
-  return { notes, measures, clicks, toSec, toBeat, measureAt, duration: toSec(end.beat + end.len), bpm: Math.round(60 / tempos[0].spq) };
+  return { notes, measures, clicks, pulse, toSec, toBeat, measureAt, duration: toSec(end.beat + end.len), bpm };
+}
+
+// tempo principal : celui qui dure le plus longtemps
+function mainTempo(tempos, end) {
+  const sum = new Map();
+  tempos.forEach((t, i) => { const v = Math.round(60 / t.spq), z = tempos[i + 1] ? tempos[i + 1].beat : end; sum.set(v, (sum.get(v) || 0) + (z - t.beat) * t.spq); });
+  return [...sum].sort((a, b) => b[1] - a[1])[0][0];
 }
 
 export const beatUnit = (m) => (m.den >= 8 && m.num % 3 === 0 && m.num > 3 ? 12 / m.den : 4 / m.den);

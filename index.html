@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Lexo Piano</title>
-<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa propre partition MIDI ou MusicXML. Plus de soixante morceaux libres de droits sont fournis, du débutant à l'avancé. Un guide découpe le morceau en passages : écouter, main droite, main gauche, deux mains, en rythme. L'application écoute le piano au micro ou en MIDI.">
+<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa propre partition MIDI ou MusicXML. Plus de cent morceaux libres de droits sont fournis, du débutant à l’avancé. La méthode découpe le morceau en passages puis en fragments : écouter, main droite, main gauche, deux mains, tempo qui monte peu à peu. Notes qui tombent sur un clavier, partition, doigtés, écoute du piano au micro ou en MIDI. Écran sombre orné de peintures, pour iPad, ordinateur et téléphone.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#2a1238">
+<meta name="theme-color" content="#121014">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lexo Piano">
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,45 +15,69 @@
 </head>
 <body>
 
+<nav id="nav" aria-label="Menu">
+  <a class="brand" href="#" id="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11" fill="#fbf7ef"/><path d="M8 7h15v34H11a3 3 0 01-3-3zM25 7h15v31a3 3 0 01-3 3H25z" fill="#fff" stroke="#17131a" stroke-width="0"/><path d="M24 7v34" stroke="#cfc6bd" stroke-width="1.500"/><path d="M18 7h12v20a2 2 0 01-2 2h-8a2 2 0 01-2-2z" fill="#17131a"/><path d="M8 7h32" stroke="#ff6f8b" stroke-width="3"/></svg><b>Lexo Piano</b></a>
+  <div class="tabs">
+    <button data-v="now"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Accueil</span></button>
+    <button data-v="all"><svg viewBox="0 0 24 24"><path d="M4 5v14M9 5v14M13.500 5.500l4 13.500"/></svg><span>Morceaux</span></button>
+    <button data-v="mine"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></svg><span>À moi</span></button>
+  </div>
+  <button class="soft" id="nav-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une partition</button>
+</nav>
+
 <main id="home">
-  <section class="scene" id="hero">
-    <img class="bg" id="hero-bg" alt="" aria-hidden="true">
-    <div class="over">
-      <div class="art" id="hero-art" aria-hidden="true"></div>
-      <div class="txt"><h1 id="hero-title">Lexo Piano</h1>
-      <p id="hero-line"></p>
-      <div class="acts"><button class="big" id="hero-go"></button><button class="big glass" id="hero-hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button></div></div>
+  <div id="v-now">
+    <section class="hero" id="hero">
+      <img class="bg" id="hero-bg" alt="" aria-hidden="true">
+      <div class="over">
+        <p id="hero-top"></p>
+        <h1 id="hero-title">Lexo Piano</h1>
+        <p id="hero-line"></p>
+        <div class="gauge" id="hero-gauge" hidden><i></i></div>
+        <div class="acts"><button class="big" id="hero-go"></button><button class="big glass" id="hero-hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button></div>
+      </div>
+    </section>
+    <div class="wrap">
+      <section class="day" id="day" hidden><div class="dayhead"><h2>Aujourd’hui</h2><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
+      <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, avec la partition qui défile.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, lentement</b>Puis j’accélère, seulement quand c’est propre.</li><li><b>Tu enchaînes</b>Les passages se collent jusqu’au morceau entier.</li></ol></section>
+      <div id="shelves"></div>
     </div>
-  </section>
-  <section class="wrap">
-    <div class="week" id="week" hidden><p id="week-line"></p><ol id="days"></ol></div>
-    <input type="search" id="find" placeholder="Chercher un titre, un compositeur" aria-label="Chercher un morceau" autocomplete="off">
-    <div id="shelves"></div>
-    <div id="found" hidden></div>
-    <input type="file" id="file" multiple hidden>
+  </div>
+  <div id="v-all" class="wrap" hidden>
+    <h1>Morceaux</h1>
+    <div class="filters"><input type="search" id="find" placeholder="Titre ou compositeur" aria-label="Chercher un morceau" autocomplete="off"><div class="seg" id="lv-seg" role="group" aria-label="Niveau"><button data-v="0">Tous</button><button data-v="1">Débutant</button><button data-v="2">Facile</button><button data-v="3">Moyen</button><button data-v="4">Avancé</button></div><select id="who" aria-label="Compositeur"></select></div>
+    <p class="count" id="count" role="status"></p>
+    <div id="found"></div>
+  </div>
+  <div id="v-mine" class="wrap" hidden>
+    <h1>À moi</h1>
+    <div id="mine"></div>
     <details><summary>Où trouver un fichier MIDI ?</summary>
-      <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter un morceau.</p></details>
-  </section>
-  <footer><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Notation : Bravura, OFL. Partitions : Mutopia Project. Peintures : Art Institute of Chicago, domaine public.</p><details><summary>Crédits de chaque morceau</summary><ul id="credits"></ul></details></footer>
+      <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter. Sur ordinateur, tu peux aussi glisser le fichier dans la page.</p></details>
+    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
+    <input type="file" id="file" multiple hidden>
+  </div>
 </main>
 
 <main id="song" hidden>
-  <section class="scene tall">
+  <section class="poster">
     <img class="bg" id="song-bg" alt="" aria-hidden="true">
-    <div class="scenebar"><button class="round" id="song-back" aria-label="Retour à mes morceaux"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="round" id="song-gear" aria-label="Réglages du morceau"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
-    <div class="over">
-      <div class="art"><img class="cover" id="song-cover" alt="Pochette"></div>
-      <div class="txt"><h1 id="song-title"></h1><p id="song-by"></p>
-      <div class="acts"><button class="big" id="hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button><button class="big glass" id="add-cover">Mettre la pochette</button></div></div>
-    </div>
+    <div class="scenebar"><button class="round" id="song-back" aria-label="Retour aux morceaux"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="round" id="song-gear" aria-label="Réglages du morceau"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div>
+    <div class="over"><h1 id="song-title"></h1><p id="song-by"></p>
+      <div class="acts"><button class="big glass" id="hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button><button class="big glass" id="free">Jouer librement</button><button class="big glass" id="add-cover">Mettre la pochette</button></div></div>
   </section>
-  <section class="wrap plan">
-    <div class="prog"><p id="song-line"></p><div class="segs" id="song-segs"></div></div>
-    <div class="passnav"><button class="round" id="p-prev" aria-label="Passage précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 id="p-title"></h2><p id="p-line"></p></div><button class="round" id="p-next" aria-label="Passage suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <section class="lesson">
+    <div class="prog"><p id="song-line"></p><div class="gauge" id="song-gauge"><i></i></div></div>
+    <div class="ver"><span>Version</span><div class="seg" id="level-seg" role="group" aria-label="Version du morceau"><button type="button" data-v="easy">Facile</button><button type="button" data-v="medium">Moyenne</button><button type="button" data-v="full">Complète</button></div><p id="level-line"></p></div>
+    <div class="next">
+      <div class="passnav"><button class="round" id="p-prev" aria-label="Passage précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h2 id="p-title"></h2><p id="p-line"></p></div><button class="round" id="p-next" aria-label="Passage suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <canvas id="peek" aria-label="Aperçu de la partition du passage"></canvas>
+      <button class="big wide" id="go"></button>
+      <p class="why" id="go-why"></p>
+    </div>
     <ol class="steps" id="steps"></ol>
-    <button class="big wide" id="go"></button>
-    <p class="why" id="go-why"></p>
-    <button class="soft" id="free"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.3 5v8M14.7 5v8"/></svg>Jouer librement</button>
+    <h2 class="maph">Tout le morceau</h2>
+    <div class="map" id="song-segs"></div>
   </section>
 </main>
 
@@ -64,7 +88,8 @@
     <button class="chip" id="source"><svg viewBox="0 0 24 24"><path id="source-ico"/></svg><span id="source-name"></span><i id="level"></i></button>
     <button class="ico" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
   </div>
-  <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p></div>
+  <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="skip">Passer</button></div>
+  <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p><div class="judge" id="judge" hidden><button class="big" data-s="100">C’était bon</button><button class="big dim" data-s="50">Encore une fois</button></div></div>
   <canvas id="strip" aria-label="Mesures : toucher pour s'y placer, glisser pour répéter un extrait"></canvas>
   <div class="bar freebar" id="freebar">
     <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="learn">Attends-moi</button><button data-v="play">En rythme</button></div>
@@ -79,7 +104,7 @@
   <div class="bar bottom" id="controls">
     <button class="side" id="model"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg><span>Écouter</span></button>
     <button class="go" id="play" aria-label="Démarrer"><svg viewBox="0 0 24 24"><path id="pico" d="M7 4l13 8-13 8z"/></svg></button>
-    <div class="speed"><button id="slower" aria-label="Ralentir">−</button><output id="rate">100 %</output><button id="faster" aria-label="Accélérer">+</button></div>
+    <div class="speed"><button id="slower" aria-label="Ralentir">−</button><output id="rate"></output><button id="faster" aria-label="Accélérer">+</button></div>
   </div>
 </main>
 
@@ -103,16 +128,17 @@
   <h2>Réglages</h2>
   <fieldset><legend>Affichage</legend><div class="seg" id="view-seg"><button type="button" data-v="both">Les deux</button><button type="button" data-v="sheet">Portée</button><button type="button" data-v="keys">Touches</button></div></fieldset>
   <label class="sw"><input type="checkbox" id="names"> Nom des notes</label>
+  <label class="sw"><input type="checkbox" id="fingers"> Doigtés proposés, de 1 (pouce) à 5</label>
   <label class="sw"><input type="checkbox" id="metro"> Métronome</label>
   <label class="sw" id="accomp-row"><input type="checkbox" id="accomp"> L’application joue l’autre main</label>
   <label class="rng">Volume <input type="range" id="vol" min="0" max="2.4" step="0.1"></label>
+  <p class="keys">Au clavier : <kbd>Espace</kbd> jouer ou pause, <kbd>←</kbd> <kbd>→</kbd> mesure, <kbd>↑</kbd> <kbd>↓</kbd> vitesse, <kbd>M</kbd> métronome, <kbd>Échap</kbd> revenir.</p>
   <button type="button" class="soft" id="nosound">Je n’entends rien</button>
   <button class="big wide" value="ok">Fermer</button>
 </form></dialog>
 
 <dialog id="songset" class="sheet"><form method="dialog">
   <h2>Ce morceau</h2>
-  <fieldset><legend>Version</legend><div class="seg" id="level-seg"><button type="button" data-v="easy">Facile</button><button type="button" data-v="medium">Moyenne</button><button type="button" data-v="full">Complète</button></div><p id="level-line"></p></fieldset>
   <fieldset><legend>Pochette</legend><div class="coverrow"><img class="cover" id="cover-now" alt=""><div class="stack"><button type="button" class="soft" id="cover-pick">Choisir une photo</button><button type="button" class="plain" id="cover-reset">Remettre l’originale</button></div></div></fieldset>
   <fieldset><legend>Mains</legend><div id="trackrows"></div></fieldset>
   <div class="row" id="song-admin"><button type="button" class="soft" id="rename">Renommer</button><button type="button" class="soft" id="remove">Supprimer</button></div>
@@ -120,10 +146,9 @@
 </form></dialog>
 
 <dialog id="result" class="sheet res"><form method="dialog">
-  <img class="cover" id="r-cover" alt=""><div class="segs" id="r-segs" aria-hidden="true"></div>
+  <div class="medal" id="r-medal" aria-hidden="true"></div>
   <h2 id="r-title"></h2>
   <p id="r-line"></p>
-  <div class="rate3" id="r-self" hidden><button type="button" data-s="40">Difficile</button><button type="button" data-s="82">Ça va</button><button type="button" data-s="100">Facile</button></div>
   <div class="stack" id="r-act"></div>
 </form></dialog>
 

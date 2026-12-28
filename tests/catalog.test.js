@@ -22,8 +22,24 @@ test('un accord que la main atteint ne change pas de main', () => {
   assert.ok(notes.every((x) => !x.staff));
 });
 
+test('une note ne passe pas d’une main à l’autre puis revient', () => {
+  const notes = [n('R', 68, 2, 0.25), n('L', 56, 2.25, 0.7), n('L', 68, 2.25, 0.7), n('R', 80, 2.25, 0.25), n('R', 71, 2.5, 0.25), n('R', 68, 2.75, 0.25)];
+  crossHands(notes);
+  assert.ok(notes.filter((x) => x.midi === 68).every((x) => x.hand === 'R'));
+});
+
+test('au clair de lune, les triolets restent à la main droite', () => {
+  const s = buildSong(piece('clair-de-lune-b'));
+  for (const m of [0, 1, 2, 3, 4, 5]) {
+    const L = s.notes.filter((x) => x.m === m && x.hand === 'L'), R = s.notes.filter((x) => x.m === m && x.hand === 'R');
+    assert.ok(L.every((x) => x.midi < 50), `mesure ${m + 1}`); assert.ok(R.length >= 12, `mesure ${m + 1}`);
+  }
+});
+
+// accords plus larges que la main, écrits ainsi par le compositeur et joués arpégés
+const ROLLED = { 'prelude-rach': 6, 'prelude-rach-4': 8, 'prelude-chopin-4': 3, 'etude-revolution': 2, 'etude-harpe': 1, 'impromptu-2': 2, troldhaugen: 3, 'ballade-1': 1 };
 test('chaque morceau fourni est complet et jouable à deux mains', () => {
-  assert.ok(CATALOG.length > 60);
+  assert.ok(CATALOG.length > 100);
   assert.equal(new Set(CATALOG.map((p) => p.id)).size, CATALOG.length);
   for (const p of CATALOG) {
     assert.ok(fs.existsSync(new URL(`../assets/covers/${p.id}.jpg`, import.meta.url)), `pochette ${p.id}`);
@@ -39,8 +55,9 @@ test('chaque morceau fourni est complet et jouable à deux mains', () => {
         i = j;
       }
     }
-    // seul le Prélude de Rachmaninov est écrit avec des accords à arpéger
-    assert.ok(wide.length <= (p.id === 'prelude-rach' ? 8 : 0), `${p.id} : trop large aux mesures ${wide}`);
+    assert.ok(fs.existsSync(new URL(`../assets/scenes/${p.id}.jpg`, import.meta.url)), `peinture ${p.id}`);
+    assert.ok(s.bpm >= 25 && s.bpm <= 300, `${p.id} : tempo ${s.bpm}`);
+    assert.ok(wide.length <= (ROLLED[p.id] || 0), `${p.id} : trop large aux mesures ${wide}`);
     assert.equal(both.length, 0, `${p.id} : trop de notes aux mesures ${both}`);
     assert.ok(s.notes.every((x) => x.midi >= 21 && x.midi <= 108 && x.end > x.t), p.id);
     assert.equal(new Coach(s, { stats: {} }, 'full').toLearn().length, p.n, p.id);

@@ -2,26 +2,29 @@
 // Usage : node tools/build.mjs <dossier des fichiers MIDI>
 import fs from 'node:fs';
 import { parseMidi } from '../js/midi-file.js';
-import { buildSong } from '../js/song.js';
+import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
 import { FOLK } from './folk.mjs';
 const src = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const files = fs.readdirSync(src), meta = JSON.parse(fs.readFileSync(src + '/meta.json')), allBars = JSON.parse(fs.readFileSync(src + '/bars.json')), art = JSON.parse(fs.readFileSync(root + 'tools/art.json'));
 fs.mkdirSync(root + 'assets/pieces', { recursive: true });
+const voices = JSON.parse(fs.readFileSync(src + '/voices.json'));
+const HANDS = Object.fromEntries(fs.readFileSync(root + 'tools/hands.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.split('|')));
 const FORM = { 'valse-si': [[0, 64], [33, 63], [65, 999]] };
+const LOW = /^:?(down|lower|lh|left|bass|two|izq|staffl|mg)/i, HIGH = /^:?(up|rh|right|treble|one|der|staffu|oben|md)/i;
 const T = 480, out = [], report = [];
 const { ode } = await import('./ode.mjs');
 for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n')) {
   if (!line || line[0] === '#') continue;
-  const [id, title, by, lv, file, ped] = line.split('|');
-  let raw, credit = null, bars = null;
+  const [id, title, by, lv, file, ped, tempo] = line.split('|');
+  let raw, credit = null, bars = null, V = [];
   if (file === 'folk') raw = id === 'ex-ode' ? ode() : FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);
     const b = fs.readFileSync(src + '/' + f[0]);
     raw = parseMidi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-    credit = meta[f[0]]; bars = allBars[f[0]];
+    credit = meta[f[0]]; bars = allBars[f[0]]; V = voices[f[0]] || [];
     if (!credit) throw new Error('licence inconnue : ' + f[0]);
   }
   // main d'après le nom de la portée, sinon d'après la hauteur
@@ -30,7 +33,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   const notes = [];
   for (const t of raw.tracks) {
     const name = (t.name || '').toLowerCase();
-    const hand = /^(down|lower|lh|left|bass|two|izq|staffl)/.test(name) ? 'L' : /^(up|rh|right|treble|one|der|staffu)/.test(name) ? 'R' : avg(t) - low < high - avg(t) ? 'L' : 'R';
+    const hand = LOW.test(name) ? 'L' : HIGH.test(name) ? 'R' : avg(t) - low < high - avg(t) ? 'L' : 'R';
     for (const n of t.notes) notes.push({ ...n, hand });
   }
   // reprise que la partition n'a pas dépliée : liste de mesures à jouer dans l'ordre
@@ -48,27 +51,71 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
     raw.timesigs = raw.timesigs.slice(0, 1); bars = nb;
   }
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
-  const enc = (h) => { let p = 0; return notes.filter((n) => n.hand === h).flatMap((n) => { const b = Math.round(n.beat * T), r = [b - p, Math.max(10, Math.round(n.dur * T)), n.midi, n.vel]; p = b; return r; }); };
+  let kept = setHands(id, notes, V, bars, raw);
+  const enc = (h) => { let p = 0; return kept.filter((n) => n.hand === h).flatMap((n) => { const b = Math.round(n.beat * T), r = [b - p, Math.max(10, Math.round(n.dur * T)), n.midi, n.vel]; p = b; return r; }); };
+  const cross = (h) => { let p = 0; return kept.filter((n) => n.hand === h).flatMap((n, i) => { if (!n.staff || n.staff === h) return []; const r = i - p; p = i; return [r]; }); };
+  retime(raw, tempo, Math.max(...kept.map((n) => n.beat + n.dur)));
   // pédale simple quand la partition n'en note pas : une par mesure ou tous les n temps
   let pedals = raw.pedals.map((p) => [Math.round(p.beat * T), p.on ? 1 : 0]);
   const same = (a, k) => a.filter((x, i) => !i || k.some((q) => x[q] !== a[i - 1][q]));
   const sigs = same(raw.timesigs.map((s) => [Math.round(s.beat * T), s.num, s.den]), [1, 2]), keys = same(raw.keysigs.map((k) => [Math.round(k.beat * T), k.fifths]), [1]);
   if (ped !== '0') {
-    const s = sigs[0], bar = s[1] * 4 / s[2], first = bars && bars[1] < bar - 0.01 ? bars[1] : 0, every = ped === 'bar' ? bar : +ped, end = Math.max(...notes.map((n) => n.beat));
+    const s = sigs[0], bar = s[1] * 4 / s[2], first = bars && bars[1] < bar - 0.01 ? bars[1] : 0, every = ped === 'bar' ? bar : +ped, end = Math.max(...kept.map((n) => n.beat));
     pedals = [];
     for (let b = first; b <= end; b += every) pedals.push([Math.round(b * T), 1], [Math.round((b + every) * T) - 12, 0]);
   }
   const tb = bars && bars.map((b) => Math.round(b * T)), reg = !tb || tb.every((b, i) => !i || b - tb[i - 1] === sigs[0][1] * 4 * T / sigs[0][2]);
-  const json = { v: 1, ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
+  const json = { v: 1, ...(reg ? {} : { bars: tb }), R: enc('R'), L: enc('L'), ...(cross('R').length ? { XR: cross('R') } : {}), ...(cross('L').length ? { XL: cross('L') } : {}), tempos: raw.tempos.map((t) => [Math.round(t.beat * T), +t.spq.toFixed(5)]), sigs, keys, ped: pedals };
   fs.writeFileSync(`${root}assets/pieces/${id}.json`, JSON.stringify(json));
   const { decode } = await import('../js/catalog-format.js');
   const song = buildSong(decode(json)), c = new Coach(song, { stats: {} }, 'full');
   // contrôle : accords frappés trop larges pour une main
-  let wide = 0, crossed = song.notes.filter((n) => n.staff).length;
+  let wide = 0, crossed = song.notes.filter((n) => n.staff && n.staff !== n.hand).length;
   for (const h of ['R', 'L']) { const N = song.notes.filter((n) => n.hand === h); for (let i = 0; i < N.length;) { let j = i; while (j < N.length && N[j].beat - N[i].beat < 0.03) j++; const m = N.slice(i, j).map((n) => n.midi); if (Math.max(...m) - Math.min(...m) > 16) wide++; i = j; } }
   const a = art[id === 'ex-ode' ? 'ode' : id === 'ex-prelude' ? 'prelude-do' : id];
   out.push({ id, title, by, lv: +lv, dur: Math.round(song.duration), n: c.toLearn().length, ...(credit ? { typ: credit.by, lic: credit.lic } : {}), art: `${a.a}, ${a.t}` });
-  report.push(`${id.padEnd(20)} niv ${lv} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}`);
+  report.push(`${id.padEnd(20)} niv ${lv} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}  noire ${song.bpm}`);
 }
 fs.writeFileSync(root + 'js/catalog.js', `// Fichier fabriqué par tools/build.mjs : ne pas modifier à la main.\nexport const CATALOG = [\n${out.map((x) => '  ' + JSON.stringify(x)).join(',\n')},\n];\n`);
 console.log(report.join('\n'));
+
+function setHands(id, notes, V, bars, raw) {
+  const spec = (HANDS[id] || '').split(';').filter(Boolean).map((x) => x.trim().split(/\s+/));
+  const end = Math.max(...notes.map((n) => n.beat)), counted = [];
+  for (let b = 0; b <= end + 0.01;) { counted.push(b); const g = raw.timesigs.filter((x) => x.beat <= b + 0.01).pop() || { num: 4, den: 4 }; b += g.num * 4 / g.den; }
+  const starts = bars || counted;
+  const barOf = (b) => { let i = starts.length - 1; while (i > 0 && starts[i] > b + 0.02) i--; return i; };
+  const give = (n, h) => { if (n.hand === h) return; n.staff = n.staff || n.hand; n.hand = h; if (n.staff === h) delete n.staff; };
+  const range = (x) => (x === '*' ? [1, 9999] : x.includes('-') ? x.split('-').map(Number) : [+x, +x]);
+  // voix d'origine de chaque note
+  const at = new Map();
+  for (const v of V) { const k = v[2]; if (!at.has(k)) at.set(k, []); at.get(k).push(v); }
+  for (const n of notes) { let best = null; for (const v of at.get(n.midi) || []) { const d = Math.abs(v[0] - n.beat); if (d < 0.1 && (!best || d < best[1])) best = [v, d]; } n.v = best && best[0]; }
+  for (const [op, ...a] of spec) {
+    if (op === 'sans-portee') { for (const n of notes) if (n.v && !n.v[4] && !n.v[5]) n.off = true; }
+    else if (op === 'accomp') { for (const n of notes) if (n.v && n.v[3] === 'accomp') give(n, 'L'); }
+    else if (op === 'voix') { const [p, q] = range(a[0] || '*'); for (const n of notes) { const m = barOf(n.beat) + 1; if (n.v && n.v[4] && m >= p && m <= q) give(n, LOW.test(n.v[4]) ? 'L' : 'R'); } }
+    else if (op === 'voix+') { for (const n of notes) if (n.v && n.v[4] && HIGH.test(n.v[4])) give(n, 'R'); }
+    else if (op === 'G' || op === 'D') {
+      const [p, q] = range(a[0]), [t0, t1] = range(a[1]), dur = a.find((x) => x[0] === '>'), h = a[2] && a[2][0] !== '>' ? range(a[2]) : [0, 127];
+      for (const n of notes) { const m = barOf(n.beat), t = n.beat - starts[m]; if (m + 1 >= p && m + 1 <= q && t >= t0 - 0.02 && t <= t1 + 0.02 && n.midi >= h[0] && n.midi <= h[1] && (!dur || n.dur > +dur.slice(1))) give(n, op === 'G' ? 'L' : 'R'); }
+    } else if (op === 'tard') { const [lo, hi] = range(a[2]); for (const n of notes) if (barOf(n.beat) + 1 === +a[0] && Math.abs(n.beat - starts[+a[0] - 1] - a[1]) < 0.03 && n.midi >= lo && n.midi <= hi) { n.beat += +a[3]; n.dur = Math.max(0.1, n.dur - a[3]); } }
+    else if (op !== 'auto') throw new Error(id + ' : consigne inconnue ' + op);
+  }
+  let out = notes.filter((n) => !n.off).sort((a, b) => a.beat - b.beat || a.midi - b.midi);
+  if (spec.some((x) => x[0] === 'auto')) crossHands(out);
+  // la même touche écrite aux deux mains au même instant : une seule la joue, celle qui la tient le plus longtemps
+  out.forEach((n, i) => { for (let k = i + 1; k < out.length && out[k].beat - n.beat < 0.03; k++) { const o = out[k]; if (o.midi !== n.midi || o.off || n.off) continue; const lose = o.dur > n.dur + 0.01 ? n : o; const win = lose === n ? o : n; win.dur = Math.max(n.dur, o.dur); win.vel = Math.max(n.vel, o.vel); lose.off = true; } });
+  return out.filter((n) => !n.off);
+}
+
+// tempo choisi à l'oreille des interprétations courantes, pas la valeur par défaut du fichier
+function retime(raw, spec, end) {
+  if (!raw.tempos.length || raw.tempos[0].beat > 0.01) raw.tempos.unshift({ beat: 0, spq: 1 });
+  const secs = () => raw.tempos.reduce((t, x, i) => t + ((raw.tempos[i + 1]?.beat ?? end) - x.beat) * x.spq, 0);
+  if (!spec) throw new Error('tempo manquant');
+  if (spec[0] === 'x') for (const t of raw.tempos) t.spq /= +spec.slice(1);
+  else if (spec[0] === 'd') { const k = +spec.slice(1) / secs(); for (const t of raw.tempos) t.spq *= k; }
+  else if (spec.includes(',')) { const v = spec.split(','); if (v.length !== raw.tempos.length) throw new Error('sections de tempo : ' + raw.tempos.length); raw.tempos.forEach((t, i) => { t.spq = 60 / v[i]; }); }
+  else raw.tempos = [{ beat: 0, spq: 60 / +spec }];
+}

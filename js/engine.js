@@ -9,21 +9,21 @@ export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
     this.on = on;               // rappels : state, judge, step, wrong, end
-    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, accomp: true, metro: false, input: 'touch', once: false };
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, input: 'touch', once: false };
     this.playing = false;
     this.pos = 0;
     this.state = new Map();     // id de note -> 'hit' | 'miss'
     this.pressed = new Map();   // touche -> {kind, until}
   }
 
-  load(song) { this.pause(); this.song = song; this.opt.loop = null; this.refresh(); this.seek(0); }
+  load(song) { this.pause(); this.song = song; this.opt.loop = this.opt.range = null; this.refresh(); this.seek(0); }
 
   set(o) {
-    const was = this.playing, structural = ['mode', 'hands', 'loop', 'accomp'].some((k) => k in o && o[k] !== this.opt[k]);
+    const was = this.playing, structural = ['mode', 'hands', 'loop', 'range', 'accomp'].some((k) => k in o && o[k] !== this.opt[k]);
     if (structural && was) this.pause();
     if (!structural && was && this.opt.mode !== 'learn' && 'rate' in o) { this.piano.stopAll(); Object.assign(this.opt, o); this.anchor(this.pos); return; }
     Object.assign(this.opt, o);
-    if (structural) { this.refresh(); this.seek(o.loop ? this.startT : this.pos); }
+    if (structural) { this.refresh(); this.seek(o.loop || o.range ? this.startT : this.pos); }
   }
 
   get timed() { return this.opt.mode === 'play' || this.opt.mode === 'follow'; }
@@ -32,8 +32,9 @@ export class Engine {
     const s = this.song, l = this.opt.loop;
     if (!s) return;
     this.startT = l ? s.measures[l[0]].t : 0;
-    const last = l && s.measures[l[1]];
+    const last = l && s.measures[l[1]], r = this.opt.range; // range : un fragment, en temps du morceau
     this.endT = l ? s.toSec(last.beat + last.len) : s.duration;
+    if (r) { this.startT = s.toSec(r[0]); this.endT = Math.min(s.duration, s.toSec(r[1])); }
     const mine = (n) => this.opt.hands === 'both' || n.hand === this.opt.hands;
     const inside = (n) => n.t >= this.startT - 0.02 && n.t < this.endT - 0.02;
     this.mine = s.notes.filter((n) => mine(n) && inside(n));
@@ -80,11 +81,18 @@ export class Engine {
       const m = this.song.measures[this.song.measureAt(this.song.toBeat(this.pos))];
       const cl = this.song.clicks.filter((c) => c.t >= m.t - 0.01 && c.t < m.t + this.mlen(m) - 0.01);
       const len = this.mlen(m), now = this.piano.time + 0.1;
-      cl.forEach((c, i) => this.piano.click(now + (c.t - m.t) / this.opt.rate, i === 0));
+      cl.forEach((c) => this.tick(c, now + (c.t - m.t) / this.opt.rate));
       from = this.pos - len;
       this.count = cl.length;
       this.anchor(from, now);
     } else this.anchor(from);
+  }
+
+  // au ralenti, de petits tops intermédiaires aident à garder la pulsation
+  tick(c, when) {
+    this.piano.click(when, c.accent ? 1 : 0.55);
+    const gap = c.gap / this.opt.rate;
+    if (gap > 1.05) for (let i = 1; i < c.split; i++) this.piano.click(when + gap * i / c.split, 0.2);
   }
 
   mlen(m) { return this.song.toSec(m.beat + m.len) - m.t; }
@@ -132,10 +140,10 @@ export class Engine {
     const at = (t) => this.t0 + (t - this.a0) / r, lim = this.pos + AHEAD * r;
     for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t < lim; this.sIdx++) {
       const n = this.sound[this.sIdx];
-      this.piano.note(n.midi, n.vel, at(n.t), (n.ring - n.t) / r);
+      this.piano.note(n.midi, n.vel * (this.opt.soft && this.opt.mode !== 'listen' ? 0.6 : 1), at(n.t), (n.ring - n.t) / r);
     }
     const cl = this.song.clicks;
-    for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro || this.opt.mode === 'follow') this.piano.click(at(cl[this.cIdx].t), cl[this.cIdx].accent);
+    for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro || this.opt.mode === 'follow') this.tick(cl[this.cIdx], at(cl[this.cIdx].t));
 
     let tail = 0;
     if (this.opt.mode === 'play') {

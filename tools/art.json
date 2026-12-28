@@ -382,5 +382,233 @@
 "a": "Vasily Kandinsky",
 "d": "1912",
 "id": 8980
+},
+"sonate-clair-2": {
+"t": "Flower Girl in Holland",
+"a": "George Hitchcock",
+"d": "1887",
+"id": 138
+},
+"sonate-clair-3": {
+"t": "Seascape",
+"a": "Pierre-Auguste Renoir",
+"d": "1879",
+"id": 81557
+},
+"pathetique-1": {
+"t": "Jove Casts His Thunderbolts at the Rebellious Giants",
+"a": "Johann Michael Rottmayr",
+"d": "c. 1695",
+"id": 12883
+},
+"pathetique-3": {
+"t": "The Diligence",
+"a": "Nicolas Toussaint Charlet",
+"d": "c. 1820–23",
+"id": 24681
+},
+"appassionata-3": {
+"t": "The Eruption of Vesuvius",
+"a": "Pierre-Jacques Volaire",
+"d": "1771",
+"id": 57996
+},
+"sonate-20-1": {
+"t": "On the Road",
+"a": "Jules Dupré",
+"d": "1856",
+"id": 890
+},
+"cinquieme": {
+"t": "Arab Horseman Attacked by a Lion",
+"a": "Eugène Delacroix",
+"d": "1849–50",
+"id": 81503
+},
+"nocturne-1": {
+"t": "Landscape",
+"a": "Jean Baptiste Camille Corot",
+"d": "1865/70",
+"id": 877
+},
+"nocturne-8": {
+"t": "York Harbor, Coast of Maine",
+"a": "Martin Johnson Heade",
+"d": "1877",
+"id": 152747
+},
+"etude-revolution": {
+"t": "Lion Hunt",
+"a": "Eugène Delacroix",
+"d": "1860–61",
+"id": 81505
+},
+"etude-harpe": {
+"t": "In the Sea",
+"a": "Arnold Böcklin",
+"d": "1883",
+"id": 110507
+},
+"ballade-1": {
+"t": "Landscape with Tournament and Hunters",
+"a": "Jan van Scorel",
+"d": "1519–20",
+"id": 110527
+},
+"prelude-chopin-1": {
+"t": "Arrival of the Normandy Train, Gare Saint-Lazare",
+"a": "Claude Monet",
+"d": "1877",
+"id": 16571
+},
+"prelude-chopin-6": {
+"t": "Portrait of a Musician",
+"a": "Alessandro Longhi",
+"d": "c. 1770",
+"id": 88374
+},
+"prelude-chopin-24": {
+"t": "Shipwreck",
+"a": "After Eugène Isabey",
+"d": "19th century",
+"id": 57854
+},
+"arabesque-2": {
+"t": "Acrobats at the Cirque Fernando (Francisca and Angelina Wartenberg)",
+"a": "Pierre-Auguste Renoir",
+"d": "1879",
+"id": 81558
+},
+"gnossienne-2": {
+"t": "Death: \"My irony surpasses all others!\", plate 3 of 6",
+"a": "Odilon Redon",
+"d": "1889",
+"id": 79470
+},
+"sonate-facile-2": {
+"t": "Venice, Palazzo Dario",
+"a": "Claude Monet",
+"d": "1908",
+"id": 14630
+},
+"sonate-facile-3": {
+"t": "The Fountains",
+"a": "Hubert Robert",
+"d": "1787–88",
+"id": 57051
+},
+"impromptu-2": {
+"t": "Woman Bathing Her Feet in a Brook",
+"a": "Camille Pissarro",
+"d": "1895",
+"id": 153799
+},
+"impromptu-3": {
+"t": "Sea View, Calm Weather (Vue de mer, temps calme)",
+"a": "Édouard Manet",
+"d": "1864",
+"id": 81535
+},
+"impromptu-4": {
+"t": "Yoro Waterfall in Mino Province (Mino no kuni Yoro no taki), from the series Tour of the Waterfalls in Various Provinces (Shokoku Takimeguri)",
+"a": "Katsushika Hokusai",
+"d": "c. 1833",
+"id": 13255
+},
+"melodie-hongroise": {
+"t": "Jane Avril",
+"a": "Henri de Toulouse-Lautrec",
+"d": "1893",
+"id": 67170
+},
+"marche-nains": {
+"t": "Alpine Scene",
+"a": "Gustave Doré",
+"d": "1865",
+"id": 28146
+},
+"troldhaugen": {
+"t": "View of Delphi with a Procession",
+"a": "Claude Lorrain",
+"d": "1673",
+"id": 43145
+},
+"prelude-rach-5": {
+"t": "Alexander at the Tomb of Cyrus the Great",
+"a": "Pierre Henri de Valenciennes",
+"d": "1796",
+"id": 100060
+},
+"prelude-rach-4": {
+"t": "The Home of the Heron",
+"a": "George Inness",
+"d": "1893",
+"id": 64724
+},
+"easy-winners": {
+"t": "The Races at Longchamp",
+"a": "Édouard Manet",
+"d": "1866",
+"id": 81533
+},
+"bethena": {
+"t": "A Woman at the Élysée Montmartre (Femme à l’Élysée Montmartre)",
+"a": "Louis Anquetin",
+"d": "1888",
+"id": 222002
+},
+"invention-4": {
+"t": "Movement",
+"a": "Marsden Hartley",
+"d": "1913",
+"id": 65916
+},
+"invention-8": {
+"t": "Farm near Duivendrecht",
+"a": "Piet Mondrian",
+"d": "c. 1916",
+"id": 144467
+},
+"chasse": {
+"t": "Saint Albans Steeplechase",
+"a": "Charles Hunt",
+"d": "1837",
+"id": 2056
+},
+"styrienne": {
+"t": "Spanish Peasants Dancing the Bolero",
+"a": "John Frederick Lewis",
+"d": "1836",
+"id": 117606
+},
+"inquietude": {
+"t": "The Girl at the Window",
+"a": "Edvard Munch",
+"d": "1894",
+"id": 93425
+},
+"fouettard": {
+"t": "Old Man with a Gold Chain",
+"a": "Rembrandt van Rijn",
+"d": "1631",
+"id": 95998
+},
+"premier-chagrin": {
+"t": "Little Girl Pouting",
+"a": "Follower of Jean Baptiste Greuze",
+"d": "1775–1800",
+"id": 16373
+},
+"priere": {
+"t": "Interior of the Oude Kerk, Delft",
+"a": "Emanuel de Witte",
+"d": "c. 1680",
+"id": 43211
+},
+"janvier": {
+"t": "A Mother Feeding her Child (The Happy Mother)",
+"a": "Willem van Mieris",
+"d": "1707",
+"id": 497
 }
 }

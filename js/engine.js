@@ -9,7 +9,7 @@ export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
     this.on = on;               // rappels : state, judge, step, wrong, end
-    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, accomp: true, metro: false, input: 'touch' };
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, accomp: true, metro: false, input: 'touch', once: false };
     this.playing = false;
     this.pos = 0;
     this.state = new Map();     // id de note -> 'hit' | 'miss'
@@ -26,6 +26,8 @@ export class Engine {
     if (structural) { this.refresh(); this.seek(o.loop ? this.startT : this.pos); }
   }
 
+  get timed() { return this.opt.mode === 'play' || this.opt.mode === 'follow'; }
+
   refresh() {
     const s = this.song, l = this.opt.loop;
     if (!s) return;
@@ -36,7 +38,7 @@ export class Engine {
     const inside = (n) => n.t >= this.startT - 0.02 && n.t < this.endT - 0.02;
     this.mine = s.notes.filter((n) => mine(n) && inside(n));
     this.others = s.notes.filter((n) => !mine(n) && inside(n));
-    this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp ? this.others : [];
+    this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp && this.opt.mode !== 'follow' ? this.others : [];
     this.steps = buildSteps(this.mine);
   }
 
@@ -73,7 +75,7 @@ export class Engine {
     this.last = this.piano.time;
     let from = this.pos;
     this.from = this.pos;
-    if (this.opt.mode === 'play') {
+    if (this.timed) {
       // une mesure de décompte
       const m = this.song.measures[this.song.measureAt(this.song.toBeat(this.pos))];
       const cl = this.song.clicks.filter((c) => c.t >= m.t - 0.01 && c.t < m.t + this.mlen(m) - 0.01);
@@ -104,7 +106,7 @@ export class Engine {
     this.on.state?.();
   }
 
-  get counting() { return this.playing && this.opt.mode === 'play' && this.pos < this.from - 0.001; }
+  get counting() { return this.playing && this.timed && this.pos < this.from - 0.001; }
 
   expected() {
     if (!this.playing) return [];
@@ -133,7 +135,7 @@ export class Engine {
       this.piano.note(n.midi, n.vel, at(n.t), (n.ring - n.t) / r);
     }
     const cl = this.song.clicks;
-    for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro) this.piano.click(at(cl[this.cIdx].t), cl[this.cIdx].accent);
+    for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro || this.opt.mode === 'follow') this.piano.click(at(cl[this.cIdx].t), cl[this.cIdx].accent);
 
     let tail = 0;
     if (this.opt.mode === 'play') {
@@ -144,7 +146,7 @@ export class Engine {
         if (n.t >= this.from - 0.02 && !this.state.has(n.id)) this.mark(n, 'miss');
       }
     }
-    if (this.pos >= this.endT + (this.opt.loop && this.opt.mode === 'listen' ? 0 : tail)) this.lap();
+    if (this.pos >= this.endT + (this.opt.loop && !this.opt.once && this.opt.mode === 'listen' ? 0 : tail)) this.lap();
   }
 
   frameLearn(dt, now) {
@@ -232,7 +234,7 @@ export class Engine {
 
   lap() {
     const res = this.result();
-    if (this.opt.loop) {
+    if (this.opt.loop && !this.opt.once) {
       this.on.end?.(res, true);
       if (!this.playing) return;
       this.state.clear();

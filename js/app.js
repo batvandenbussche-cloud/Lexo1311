@@ -4,7 +4,9 @@ import { buildSong, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
 import { MidiInput, MicInput, midiSupported } from './inputs.js';
 import { Engine } from './engine.js';
-import { View, C } from './view.js';
+import { View } from './view.js';
+import { Coach, STEPS } from './coach.js';
+import { PALETTES, NAMES, paletteFor, paint, relief } from './landscape.js';
 import { EXAMPLES } from './examples.js';
 import * as store from './store.js';
 
@@ -12,279 +14,448 @@ const $ = (id) => document.getElementById(id);
 const { prefs } = store;
 const piano = new Piano();
 const view = new View($('cv'));
-let rec = null, raw = null, song = null, wakeLock = null;
-const settings = { view: 'both', names: true, accomp: true, ramp: false, volume: 0.9, ...prefs.get('settings', {}) };
-const saveSettings = () => prefs.set('settings', settings);
+const settings = { view: 'both', names: true, accomp: true, metro: false, vol: 1.5, source: null, ...prefs.get('settings2', {}) };
+const saveSettings = () => prefs.set('settings2', settings);
+const ICON = {
+  mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
+  midi: 'M4 6h16v12H4zM9.3 6v7M14.7 6v7',
+  touch: 'M9 11V5.5a1.8 1.8 0 013.6 0V11l5 1.2a2 2 0 011.5 2.3L18 20H9.8l-4-5.2a1.7 1.7 0 012.5-2.2z',
+  self: 'M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12zM12 9.2a2.8 2.8 0 100 5.6 2.8 2.8 0 000-5.6z',
+  listen: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11',
+  hand: 'M7 12V6.5a1.5 1.5 0 013 0V11V4.5a1.5 1.5 0 013 0V11V5.5a1.5 1.5 0 013 0V12V8a1.5 1.5 0 013 0v6.5A6.5 6.5 0 0112.5 21C9 21 7.500 19 4.200 14.500a1.600 1.600 0 012.600-1.900z',
+  both: 'M3 13l3 5h3.500v-9a1.200 1.200 0 00-2.400 0v4M21 13l-3 5h-3.500v-9a1.200 1.200 0 012.400 0v4M9.500 9V6.500M14.500 9V6.500',
+  tempo: 'M8 4h8l3 16H5zM12 16l5-9M7 16h10',
+  link: 'M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1',
+  check: 'M5 12.500l4.500 4.500L19 7.500', plus: 'M12 5v14M5 12h14',
+};
+function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p); return s; }
+function el(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }
+const S = { rec: null, model: null, sel: 0, run: null };
 
-const eng = new Engine(piano, {
-  state: refreshPlay,
-  judge: (m, ok) => {
-    const a = rec.stats.m; const v = a[m];
-    a[m] = v === undefined || v === null ? (ok ? 0.5 : 0) : v + ((ok ? 1 : 0) - v) * 0.22;
-    stripDirty = true;
-  },
-  wrong: (midi, step) => { if (step && eng.opt.input !== 'touch') say(`${noteName(midi)} : ce n’est pas la bonne note`, 900); },
-  end: finished,
-});
-const noteName = (m) => nameFr(spell(m, song ? song.measures[song.measureAt(song.toBeat(eng.pos))].fifths : 0));
-
-// --- messages et boîtes de dialogue ---------------------------------------
+// --- messages ---------------------------------------------------------------
 let sayT;
-function say(t, ms = 2600) { $('say').textContent = t; $('say').style.top = `${(view.mode === 'both' ? view.sh || 0 : 0) + 10}px`; $('say').classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => $('say').classList.remove('on'), ms); }
-
-function ask({ title, text = '', ok = 'D’accord', cancel = true, input }) {
-  const d = $('ask');
+function say(t, ms = 2600) { const s = $('say'); s.textContent = t; s.style.top = `${(view.mode === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); }
+function hush() { $('say').classList.remove('on'); }
+function sheet(d) { if (d.open) d.close('no'); d.returnValue = 'no'; d.showModal(); return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true })); }
+async function ask({ title, text = '', ok = 'D’accord', no = 'Annuler', input }) {
   $('a-title').textContent = title; $('a-text').textContent = text; $('a-ok').textContent = ok;
-  $('a-no').hidden = !cancel;
+  $('a-no').hidden = !no; $('a-no').textContent = no || '';
   $('a-input').hidden = input === undefined; $('a-input').value = input ?? '';
-  d.returnValue = 'no';
-  d.showModal();
-  return new Promise((res) => d.addEventListener('close', () => res(d.returnValue === 'ok' ? (input === undefined ? true : $('a-input').value.trim()) : null), { once: true }));
+  return (await sheet($('ask'))) === 'ok' ? (input === undefined ? true : $('a-input').value.trim()) : null;
 }
-
 function seg(id, value, on) {
   const set = (v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };
   for (const b of $(id).children) b.onclick = () => { set(b.dataset.v); on(b.dataset.v); };
   set(value);
   return set;
 }
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { if (e.target === d && d.id !== 'result') d.close('no'); });
 
-// --- bibliothèque -----------------------------------------------------------
-const heatColor = (v) => (v === undefined || v === null ? '#d5dddf' : v > 0.75 ? '#2fa559' : v > 0.45 ? '#8fcf8a' : v > 0.2 ? '#ffb08f' : '#e8573a');
-
-function exampleRec(e) {
-  const s = prefs.get('ex.' + e.id, {});
-  return { id: e.id, title: e.title, by: e.by, example: e, stats: { m: [], best: {}, ...s.stats }, opt: s.opt || {}, used: s.used || 0 };
+// --- morceaux -----------------------------------------------------------------
+const models = new Map();
+async function parse(kind, data) {
+  const h = new Uint8Array(data, 0, 2);
+  if (h[0] === 0x1f && h[1] === 0x8b) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return kind === 'mid' ? parseMidi(data) : parseMusicXml(data);
 }
 
-async function list() {
-  const saved = (await store.all()).sort((a, b) => (b.used || b.added) - (a.used || a.added));
-  const rows = [...saved, ...EXAMPLES.map(exampleRec)];
-  $('songs').replaceChildren(...rows.map((r) => {
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.className = 'open';
-    const t = document.createElement('div'), name = document.createElement('b'), sub = document.createElement('span');
-    name.textContent = r.title;
-    sub.textContent = r.example ? `Exemple, ${r.by}` : `${r.measures} mesures, ${clock(r.duration)}`;
-    t.append(name, sub);
-    const heat = document.createElement('div'); heat.className = 'heat';
-    const n = r.measures || r.stats.m.length || 12;
-    for (let i = 0; i < Math.min(n, 120); i++) { const c = document.createElement('i'); c.style.background = heatColor(r.stats.m[Math.floor(i * n / Math.min(n, 120))]); heat.append(c); }
-    const best = document.createElement('span'); best.className = 'best';
-    const bs = Object.values(r.stats.best); best.textContent = bs.length ? `${Math.max(...bs)} %` : r.stats.m.length ? 'En cours' : 'Nouveau';
-    b.append(t, heat, best);
-    b.onclick = () => openSong(r);
-    li.append(b);
-    li.classList.toggle('ex', !!r.example);
-    if (!r.example) {
-      li.append(icon('Renommer ' + r.title, 'M4 20l1-4L16 5l3 3L8 19z', async () => { const v = await ask({ title: 'Renommer le morceau', input: r.title, ok: 'Renommer' }); if (v) { r.title = v; await store.put(r); list(); } }));
-      li.append(icon('Supprimer ' + r.title, 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', async () => { if (await ask({ title: `Supprimer « ${r.title} » ?`, text: 'Le morceau et tes progrès seront effacés de cet appareil.', ok: 'Supprimer' })) { await store.del(r.id); list(); } }));
-    }
-    return li;
-  }));
-  const days = prefs.get('days', {}), now = new Date();
-  let min = 0;
-  for (let i = 0; i < 7; i++) min += days[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))] || 0;
-  if (min >= 60) $('week').textContent = `${Math.round(min / 60)} min de piano ces 7 derniers jours.`;
+function records() {
+  const ex = EXAMPLES.map((e) => store.get(e.id) || { id: e.id, title: e.title, kind: 'ex', stats: {}, opt: {}, added: 0 });
+  const mine = store.all().filter((r) => r.kind !== 'ex');
+  return [...mine, ...ex].map((r) => { r.stats ??= {}; r.opt ??= {}; return r; }).sort((a, b) => (b.used || b.added || 0) - (a.used || a.added || 0));
 }
-function icon(label, d, on) {
-  const b = document.createElement('button'); b.className = 'ico'; b.setAttribute('aria-label', label);
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p); b.append(s); b.onclick = on;
-  return b;
+async function modelOf(rec) {
+  const key = JSON.stringify([rec.opt.level, rec.opt.tracks, rec.u && rec.kind]), had = models.get(rec.id);
+  if (had && had.key === key && had.rec === rec) return had;
+  const raw = had?.raw || (rec.kind === 'ex' ? EXAMPLES.find((e) => e.id === rec.id).raw() : await parse(rec.kind, rec.data));
+  const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
+  const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
+  const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level), land: relief(song) };
+  models.set(rec.id, m);
+  return m;
 }
-const clock = (s) => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')}`;
+const spans = (m) => m.coach.passages.map((p) => { const s = m.song, z = s.measures[p.b]; return { x0: s.measures[p.a].t / s.duration, x1: s.toSec(z.beat + z.len) / s.duration, p: m.coach.progress(p), done: m.coach.complete(p) }; });
+const palOf = (rec) => rec.opt.pal || EXAMPLES.find((e) => e.id === rec.id)?.pal || paletteFor(rec.title);
+const draw = (cv, m, o = {}) => { const P = paint(cv, { land: m.land, pal: palOf(m.rec), passages: spans(m), ...o }); cv.parentElement.style.setProperty('--on', (P || PALETTES[palOf(m.rec)]).ink); };
+const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')}`);
+const save = (rec = S.rec) => (rec ? store.put(rec) : null);
+
+function stepText(m, n) {
+  if (n.whole) return 'Jouer le morceau en entier';
+  return `${n.review ? 'Réviser le passage' : 'Passage'} ${n.p.i + 1} : ${n.review ? 'en rythme' : STEPS[n.step].name.toLowerCase()}`;
+}
+const pct = (m) => Math.round(m.coach.total() * 100);
+
+// --- accueil --------------------------------------------------------------------
+let homeJob = 0;
+async function home() {
+  const job = ++homeJob, recs = records(), items = [];
+  for (const r of recs) { try { items.push(await modelOf(r)); } catch { items.push({ rec: r, broken: true }); } }
+  if (job !== homeJob) return;
+  const top = items.find((m) => !m.broken), started = recs.some((r) => r.used);
+  $('hero-title').textContent = started ? top.rec.title : 'Apprends ton morceau, passage par passage';
+  $('hero-line').textContent = started ? (pct(top) ? `${pct(top)} % du paysage est en couleurs.` : 'Le paysage attend ses couleurs.') : 'Chaque passage appris colore le paysage de ta musique.';
+  $('hero-go').textContent = started ? `Continuer · ${stepText(top, top.coach.next())}` : `Commencer avec ${top.rec.title}`;
+  $('hero-go').onclick = () => openSong(top.rec);
+  const cards = items.map((m) => {
+    const cv = el('canvas', { className: 'land' });
+    const line = m.broken ? 'Fichier illisible' : pct(m) ? `${pct(m)} % appris` : `${m.coach.toLearn().length} passages, ${clock(m.song.duration)}`;
+    const b = el('button', {}, cv, el('span', { className: 'txt' }, el('b', { textContent: m.rec.title }), el('small', { textContent: line })));
+    b.onclick = () => (m.broken ? removeSong(m.rec) : openSong(m.rec));
+    return { li: el('li', {}, b), cv, m };
+  });
+  const add = el('button', { className: 'add', id: 'import' }, svg(ICON.plus), 'Ajouter un morceau');
+  add.onclick = () => $('file').click();
+  $('songs').replaceChildren(...cards.map((c) => c.li), el('li', {}, add));
+  home.draw = () => { draw($('hero-land'), top, { top: innerWidth < 620 ? 0.56 : 0.36, text: true }); for (const c of cards) if (!c.m.broken) draw(c.cv, c.m, { top: 0.16, detail: false }); };
+  home.draw();
+  drawWeek();
+}
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-
-const parse = (kind, data) => (kind === 'mid' ? parseMidi(data) : parseMusicXml(data));
+function drawWeek() {
+  const days = prefs.get('days', {}), now = new Date(), list = [];
+  let min = 0;
+  for (let i = 6; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), s = days[dayKey(d)] || 0; min += s; list.push(el('li', { textContent: 'DLMMJVS'[d.getDay()], className: s >= 30 ? 'on' : '' })); }
+  $('week').hidden = min < 60;
+  $('week-line').textContent = `${Math.round(min / 60)} min de piano cette semaine`;
+  $('days').replaceChildren(...list);
+}
 
 async function importFiles(files) {
   let last = null;
   for (const f of files) {
+    let rec;
     try {
-      const data = await f.arrayBuffer(), h = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
-      if (h.startsWith('%PDF') || /^image\//.test(f.type)) {
-        await ask({ title: 'Il me faut le fichier MIDI', text: `« ${f.name} » est une image de la partition : l’application ne peut pas y lire les notes. Importe plutôt la version MIDI (.mid) ou MusicXML (.mxl) du morceau. Sur MuseScore, elle se trouve dans le même menu de téléchargement que le PDF.`, cancel: false });
-        continue;
-      }
-      const kind = h.startsWith('MThd') || h.startsWith('RIFF') ? 'mid' : 'xml';
-      const r = await parse(kind, data), s = buildSong(r);
-      let title = f.name.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/[_-]+/g, ' ').trim();
+      let data;
+      try { data = await f.arrayBuffer(); } catch { throw new Error('le téléphone n’arrive pas à l’ouvrir. S’il est dans iCloud, ouvre-le une fois dans Fichiers pour le télécharger, puis réessaie.'); }
+      if (!data.byteLength) throw new Error('il est vide. Télécharge-le de nouveau.');
+      const head = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
+      if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF.`, no: null }); continue; }
+      if (/\.msc[zx]$/i.test(f.name)) throw new Error('c’est le format interne de MuseScore. Choisis plutôt MIDI ou MusicXML au téléchargement.');
+      const kind = head.startsWith('MThd') || head.startsWith('RIFF') ? 'mid' : 'xml';
+      if (kind === 'xml' && !head.startsWith('PK') && !/[<\ufeff]|ÿþ|þÿ|ï»¿/.test(head)) throw new Error('ce n’est ni du MIDI ni du MusicXML.');
+      const raw = await parse(kind, data), song = buildSong(raw);
+      if (!song.notes.length) throw new Error('il ne contient aucune note de piano.');
+      let title = f.name.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/[_-]+/g, ' ').trim() || 'Sans titre';
       title = title.charAt(0).toUpperCase() + title.slice(1);
-      last = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title: title || 'Sans titre', kind, data, added: Date.now(), measures: s.measures.length, duration: s.duration, stats: { m: [], best: {} }, opt: {} };
-      await store.put(last);
-    } catch (e) {
-      await ask({ title: 'Fichier non reconnu', text: `« ${f.name} » : ${e.message}`, cancel: false });
-    }
+      rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title, kind, data, added: Date.now(), stats: {}, opt: {} };
+    } catch (e) { await ask({ title: 'Je n’ai pas pu lire ce fichier', text: `« ${f.name} » : ${e.message}`, no: null }); continue; }
+    // l'enregistrement peut échouer (navigation privée) : le morceau reste jouable
+    if (!(await store.put(rec))) await ask({ title: 'Morceau ajouté pour cette fois', text: 'Ton navigateur refuse de l’enregistrer, sans doute parce que la navigation est privée. Tu peux le jouer maintenant, mais il faudra l’ajouter de nouveau la prochaine fois.', no: null });
+    last = rec;
   }
-  await list();
+  await home();
   if (last && files.length === 1) openSong(last);
 }
 
-// --- écran de travail --------------------------------------------------------
-async function openSong(r) {
-  try { raw = r.example ? r.example.raw() : await parse(r.kind, r.data); } catch (e) { say(e.message); return; }
-  rec = r;
-  rec.used = Date.now();
-  const o = { mode: 'learn', hands: 'both', rate: 1, level: 'full', ...rec.opt };
-  o.tracks = o.tracks?.length === raw.tracks.length ? o.tracks : defaultHands(raw);
-  rec.opt = o;
-  try { sessionStorage.setItem('lexo.open', r.id); } catch { /* sans importance */ }
-  $('home').hidden = true; $('practice').hidden = false;
-  $('title').textContent = r.title;
-  eng.pause();
-  eng.opt.mode = o.mode; eng.opt.hands = o.hands; eng.opt.rate = o.rate; eng.opt.accomp = settings.accomp;
-  rebuild();
-  setMode(o.mode); setHands(o.hands); showRate(); showLoop();
+// --- page d'un morceau -------------------------------------------------------------
+function show(id) { for (const m of ['home', 'song', 'practice']) $(m).hidden = m !== id; if (id !== 'practice') scrollTo(0, 0); }
+
+async function openSong(rec, keep = false) {
+  let m;
+  try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  S.rec = rec; S.model = m;
+  if (!keep) { rec.used = Date.now(); save(); }
+  try { sessionStorage.setItem('lexo.open', rec.id); } catch { /* sans importance */ }
+  const n = m.coach.next();
+  S.sel = n.whole ? Math.min(S.sel, m.coach.passages.length - 1) : n.p.i;
+  if (!keep) S.sel = n.whole ? 0 : n.p.i;
+  show('song');
+  songPage();
+}
+function songPage() {
+  const { model: m, rec } = S, c = m.coach, p = c.passages[S.sel], n = c.next(), learned = c.toLearn().filter((x) => c.complete(x)).length;
+  $('song-title').textContent = rec.title;
+  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : `${learned} passage${learned > 1 ? 's' : ''} sur ${c.toLearn().length} appris`;
+  draw($('song-land'), m, { sel: S.sel, top: 0.42, text: true });
+  $('p-title').textContent = `Passage ${S.sel + 1}`;
+  const twin = p.same !== null;
+  $('p-line').textContent = `Mesures ${p.a + 1} à ${p.b + 1}` + (twin ? `, identique au passage ${p.same + 1}` : '');
+  $('p-prev').disabled = S.sel === 0; $('p-next').disabled = S.sel === c.passages.length - 1;
+  const now = c.stepFor(p), all = c.complete(p);
+  $('steps').replaceChildren(...c.steps(p).map((s) => {
+    const done = c.isDone(p, s), i = el('i', {}, svg(done ? ICON.check : { listen: ICON.listen, R: ICON.hand, L: ICON.hand, both: ICON.both, tempo: ICON.tempo, link: ICON.link }[s]));
+    if (s === 'R' && !done) i.style.transform = 'scaleX(-1)';
+    const b = el('button', {}, i, STEPS[s].name);
+    b.onclick = () => startStep(p, s);
+    return el('li', { className: done ? 'done' : s === now && !all ? 'now' : '' }, b);
+  }));
+  const mine = !n.whole && c.root(p).i === n.p.i;
+  if (n.whole) { $('go').textContent = 'Jouer le morceau en entier'; $('go').onclick = () => startWhole(); $('go-why').textContent = 'En rythme, du début à la fin.'; }
+  else if (all && !n.review) { $('go').textContent = `Aller au passage ${n.p.i + 1}`; $('go').onclick = () => { S.sel = n.p.i; songPage(); }; $('go-why').textContent = 'Ce passage est appris. Touche une étape pour la refaire.'; }
+  else if (mine && n.review) { $('go').textContent = 'Réviser ce passage en rythme'; $('go').onclick = () => startStep(p, 'tempo'); $('go-why').textContent = 'Tu ne l’as pas joué depuis quelques jours : une révision le fixe pour de bon.'; }
+  else { $('go').textContent = STEPS[now].go; $('go').onclick = () => startStep(p, now); $('go-why').textContent = now === 'tempo' ? `À ${Math.round(c.rate(p, 'tempo') * 100)} % de la vitesse.` : ''; }
+}
+$('p-prev').onclick = () => { S.sel--; songPage(); };
+$('p-next').onclick = () => { S.sel++; songPage(); };
+$('song-land').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, i = spans(S.model).findIndex((s) => x < s.x1); S.sel = i < 0 ? S.model.coach.passages.length - 1 : i; songPage(); };
+async function leaveSong() { S.rec = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
+$('song-back').onclick = leaveSong;
+$('hear').onclick = () => startFree('listen', true);
+$('free').onclick = () => startFree('learn');
+
+$('song-gear').onclick = async () => {
+  const { rec, model: m } = S;
+  const lines = { easy: 'La mélodie et une basse simple.', medium: 'Deux notes au plus par main.', full: 'Toutes les notes de la partition.' };
+  const relevel = async (o) => { Object.assign(rec.opt, o); save(); S.model = await modelOf(rec); S.sel = Math.min(S.sel, S.model.coach.passages.length - 1); $('level-line').textContent = lines[S.model.level]; const n = S.model.coach.next(); S.sel = n.whole ? 0 : n.p.i; songPage(); };
+  $('level-line').textContent = lines[m.level];
+  seg('level-seg', m.level, (v) => relevel({ level: v }));
+  $('decors').replaceChildren(...NAMES.map((k) => { const b = el('button', { type: 'button' }), P = PALETTES[k]; b.setAttribute('aria-label', `Décor ${k}`); b.setAttribute('aria-pressed', k === palOf(rec)); b.style.background = `linear-gradient(${P.sky[0]} 0 38%, ${P.far} 38% 56%, ${P.mid} 56% 76%, ${P.near} 76%)`; b.onclick = () => { rec.opt.pal = k; for (const x of $('decors').children) x.setAttribute('aria-pressed', x === b); save(); songPage(); }; return b; }));
+  $('trackrows').replaceChildren(...m.raw.tracks.map((t, i) => {
+    const s = el('select', { id: `trk-${i}` });
+    for (const [v, n] of [['R', 'Main droite'], ['L', 'Main gauche'], ['auto', 'Séparer les mains'], ['none', 'Ne pas jouer']]) s.add(new Option(n, v, false, m.tracks[i] === v));
+    s.onchange = () => { const tr = [...S.model.tracks]; tr[i] = s.value; if (tr.every((x) => x === 'none')) { s.value = S.model.tracks[i]; return; } relevel({ tracks: tr }); };
+    return el('label', { className: 'trk' }, el('span', { textContent: `Portée ${i + 1}, ${t.notes.length} notes` }), s);
+  }));
+  $('song-admin').hidden = rec.kind === 'ex';
+  await sheet($('songset'));
+};
+$('rename').onclick = async () => { $('songset').close(); const v = await ask({ title: 'Renommer le morceau', input: S.rec.title, ok: 'Renommer' }); if (v) { S.rec.opt.pal = palOf(S.rec); S.rec.title = v; save(); songPage(); } };
+async function removeSong(rec) { if (await ask({ title: `Supprimer « ${rec.title} » ?`, text: 'Le morceau et tes progrès seront effacés.', ok: 'Supprimer' })) { models.delete(rec.id); await store.del(rec.id); leaveSong(); } }
+$('remove').onclick = () => { $('songset').close(); removeSong(S.rec); };
+
+// --- séances ------------------------------------------------------------------------
+const eng = new Engine(piano, {
+  state: refreshPlay,
+  wrong: (midi, step) => { if (step && settings.source === 'midi') say(`${noteName(midi)} : ce n’est pas la bonne touche`, 900); },
+  end: finished,
+});
+const noteName = (m) => nameFr(spell(m, eng.song ? eng.song.measures[eng.song.measureAt(eng.song.toBeat(Math.max(0, eng.pos)))].fifths : 0));
+
+function enter(run) {
+  S.run = run;
+  const m = S.model;
+  $('title').textContent = run.title;
+  $('freebar').hidden = $('strip').hidden = !run.free;
+  $('model').style.visibility = run.free || run.mode === 'listen' ? 'hidden' : '';
+  show('practice');
   view.mode = settings.view; view.names = settings.names;
-  view.resize(); sizeStrip();
-}
-
-function rebuild() {
-  const s = buildSong(raw, { hands: rec.opt.tracks, level: rec.opt.level });
-  if (!s.notes.length) { say('Choisis au moins une piste à jouer.'); return; }
-  song = s;
-  view.setSong(song);
-  eng.load(song);
-  showLoop();
-  stripDirty = true;
-}
-
-async function save() {
-  if (!rec) return;
-  if (rec.example) prefs.set('ex.' + rec.id, { stats: rec.stats, opt: rec.opt, used: rec.used });
-  else await store.put(rec).catch(() => {});
-}
-
-async function leave() {
+  if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
   eng.pause();
-  if (mic.on) stopMic();
-  await save();
-  try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ }
-  $('practice').hidden = true; $('home').hidden = false;
-  rec = null; song = null;
-  await list(); deco();
+  eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: run.loop, once: !run.free, accomp: !!run.free && settings.accomp, metro: settings.metro });
+  eng.refresh(); eng.seek(eng.startT);
+  focusAt = -1;
+  view.setFocus(run.loop ? eng.mine : null);
+  view.resize(); sizeStrip(); showRate(); showSource(); refreshPlay();
+  if (run.free) { setMode(run.mode); setHands(run.hands); }
+  if (run.tip) say(run.tip, 0); else hush();
 }
+function startStep(p, step, extra = {}) {
+  const c = S.model.coach, q = c.passages[S.sel] && c.root(c.passages[S.sel]) === c.root(p) ? c.passages[S.sel] : p;
+  const mode = step === 'listen' ? 'listen' : step === 'tempo' || step === 'link' ? 'play' : 'learn';
+  const loop = extra.loop || [step === 'link' && q.i ? c.passages[q.i - 1].a : q.a, q.b];
+  S.sel = q.i;
+  enter({ p: q, step, mode, hands: step === 'R' || step === 'L' ? step : 'both', loop, rate: c.rate(q, step), title: STEPS[step].name, tip: STEPS[step].tip, zoom: !!extra.loop });
+}
+function startWhole() { enter({ whole: true, step: 'whole', mode: 'play', hands: 'both', loop: null, rate: 0.8, title: S.rec.title, tip: 'Le morceau en entier, en rythme. Une mesure de décompte, puis c’est à toi.' }); }
+function startFree(mode, go = false) { enter({ free: true, mode, hands: 'both', loop: null, rate: 1, title: S.rec.title }); if (go) toggle(); }
+function leavePractice() {
+  eng.pause(); if (mic.on) stopMic(); hush();
+  S.run = null; save(); show('song'); songPage();
+}
+$('back').onclick = leavePractice;
 
+let began = 0, wakeLock = null;
 function refreshPlay() {
-  $('pico').setAttribute('d', eng.playing ? 'M7 4h3v16H7zM14 4h3v16h-3z' : 'M7 4l13 8-13 8z');
+  $('pico').setAttribute('d', eng.playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z');
   $('play').setAttribute('aria-label', eng.playing ? 'Pause' : 'Démarrer');
-  if (eng.playing) { began = Date.now(); navigator.wakeLock?.request('screen').then((l) => { wakeLock = l; }).catch(() => {}); } else {
+  $('model').querySelector('span').textContent = S.run?.model ? 'Arrêter' : 'Écouter';
+  if (eng.playing) { began ||= Date.now(); navigator.wakeLock?.request('screen').then((l) => { wakeLock = l; }).catch(() => {}); } else {
     if (began) { const d = prefs.get('days', {}), k = dayKey(new Date()); d[k] = (d[k] || 0) + Math.min(3600, (Date.now() - began) / 1000); prefs.set('days', d); began = 0; }
     wakeLock?.release().catch(() => {}); wakeLock = null;
-    save();
   }
 }
-let began = 0;
+async function ready() { await piano.start(); if (!piano.buf.size) await Promise.race([piano.loading, new Promise((r) => setTimeout(r, 2500))]); }
 
 async function toggle() {
-  if (eng.playing) { eng.pause(); return; }
-  await piano.start();
-  if (!piano.buf.size) await Promise.race([piano.loading, new Promise((r) => setTimeout(r, 2500))]);
-  if (eng.opt.mode !== 'listen' && !mic.on && !midi.names.length && !toldInput) { toldInput = true; say('Active le micro ou le MIDI pour que je t’entende. Tu peux aussi toucher le clavier à l’écran.', 5000); }
+  const run = S.run;
+  if (!run) return;
+  if (eng.playing) { eng.pause(); if (run.model) endModel(); return; }
+  const wait = ready();
+  if (run.mode !== 'listen') { if (!(await ensureSource())) return; } else if (mic.on) stopMic();
+  await wait;
+  if (S.run !== run) return;
+  hush();
+  // sans écoute, l'application fait défiler et la personne se juge elle-même
+  const mode = settings.source === 'self' && run.mode !== 'listen' ? 'follow' : run.mode;
+  if (eng.opt.mode !== mode) eng.set({ mode });
+  if (mode === 'follow' && run.mode === 'learn' && !run.slowed) { run.slowed = true; run.rate = 0.6; eng.set({ rate: 0.6 }); showRate(); }
   eng.play();
 }
-let toldInput = false;
+// écouter le modèle, puis revenir à l'exercice
+async function playModel() {
+  const run = S.run;
+  if (run.model) { eng.pause(); endModel(); return; }
+  eng.pause();
+  if (mic.on) stopMic();
+  run.model = true; hush();
+  const wait = ready();
+  eng.set({ mode: 'listen', rate: run.mode === 'learn' ? 0.8 : run.rate });
+  eng.seek(eng.startT);
+  await wait;
+  if (S.run === run && run.model) { eng.play(); refreshPlay(); }
+}
+function endModel() { const run = S.run; if (!run?.model) return; run.model = false; eng.set({ mode: run.mode, rate: run.rate }); eng.seek(eng.startT); refreshPlay(); }
+$('play').onclick = toggle;
+$('model').onclick = playModel;
 
-const setMode = seg('mode', 'learn', (v) => { rec.opt.mode = v; eng.set({ mode: v }); });
-const setHands = seg('hands', 'both', (v) => { rec.opt.hands = v; eng.set({ hands: v }); });
-function setRate(r) { r = Math.max(0.2, Math.min(1.5, Math.round(r * 20) / 20)); rec.opt.rate = r; eng.set({ rate: r }); showRate(); }
+const setMode = seg('mode', 'learn', (v) => { S.run.mode = v; eng.set({ mode: v }); });
+const setHands = seg('hands', 'both', (v) => { S.run.hands = v; eng.set({ hands: v }); });
+function setRate(r) { r = Math.max(0.2, Math.min(1.5, Math.round(r * 20) / 20)); if (!S.run.model) S.run.rate = r; eng.set({ rate: r }); showRate(); }
 function showRate() { $('rate').textContent = `${Math.round(eng.opt.rate * 100)} %`; }
+$('slower').onclick = () => setRate(eng.opt.rate - 0.05);
+$('faster').onclick = () => setRate(eng.opt.rate + 0.05);
 
-function setLoop(l) {
-  if (l) { const n = song.measures.length - 1; l = [Math.max(0, Math.min(l[0], n)), Math.max(0, Math.min(l[1], n))]; if (l[0] > l[1]) l.reverse(); }
-  eng.set({ loop: l });
-  showLoop();
-}
-function showLoop() {
-  const l = eng.opt.loop;
-  $('loop').setAttribute('aria-pressed', !!l); $('loopbox').hidden = !l;
-  if (l) { $('l0').textContent = `de ${l[0] + 1}`; $('l1').textContent = `à ${l[1] + 1}`; }
-  stripDirty = true;
+// --- fin d'une étape ------------------------------------------------------------------
+function finished(res) {
+  const run = S.run;
+  if (!run) return;
+  if (run.model) { endModel(); say('À toi. Touche le bouton rond quand tu es prêt.', 0); return; }
+  if (run.free && (res.mode === 'listen' || !res.total)) { eng.seek(eng.startT); return; }
+  if (mic.on) stopMic();
+  if (run.mode === 'listen') { settle(100, res); return; }
+  if (eng.opt.mode === 'follow') { result({ title: 'Comment c’était ?', line: 'Tu es seul juge : réponds franchement, je m’adapte.', self: true, res }); return; }
+  settle(res.score, res);
 }
 
-function finished(res, looping) {
-  if (res.mode === 'listen' || !res.total) return;
-  if (res.mode === 'play' && !looping && rec.opt.level === 'full') rec.stats.best[res.hands] = Math.max(rec.stats.best[res.hands] || 0, Math.round(res.score * Math.min(1, res.rate)));
-  save();
-  if (looping) {
-    if (settings.ramp && res.score >= 90 && eng.opt.rate < 1) { setRate(eng.opt.rate + 0.05); say(`${res.score} % : on accélère à ${Math.round(eng.opt.rate * 100)} %`); } else say(`Passage réussi à ${res.score} %`);
+const PRAISE = ['Bien joué', 'Bravo', 'Superbe', 'Très beau'];
+function settle(score, res) {
+  const run = S.run, c = S.model.coach;
+  const again = { label: 'Refaire', soft: true, on: () => { eng.seek(eng.startT); toggle(); } };
+  if (run.free || run.whole) {
+    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}`, acts: [{ label: 'Revenir au morceau', on: leavePractice }, again] });
     return;
   }
-  const learn = res.mode === 'learn', per = [...res.per].sort((a, b) => a[0] - b[0]);
-  $('r-title').textContent = res.score >= 95 ? 'Superbe' : res.score >= 80 ? 'Très bien' : res.score >= 55 ? 'Ça vient' : 'Bon début';
-  $('r-score').textContent = `${res.score} %`;
-  $('r-line').textContent = learn ? `${res.ok} accords ou notes trouvés du premier coup sur ${res.total}` : `${res.ok} notes justes sur ${res.total}, ${res.wrong} en trop, à ${Math.round(res.rate * 100)} % de la vitesse`;
-  $('r-bars').replaceChildren(...per.map(([, [ok, no]]) => { const i = document.createElement('i'), v = ok / (ok + no); i.style.height = `${8 + 92 * v}%`; i.style.background = heatColor(v * 0.95); return i; }));
-  // passage le plus faible sur quatre mesures
-  let worst = null;
-  for (const [m] of per) {
-    let ok = 0, no = 0;
-    for (const [k, [a, b]] of per) if (k >= m && k < m + 4) { ok += a; no += b; }
-    const v = ok / (ok + no);
-    if (no && (!worst || v <= worst.v + 1e-9)) worst = { m, v };
+  const { p, step } = run, was = c.complete(p);
+  if (run.zoom) {
+    const ok = score >= 70;
+    result({ title: ok ? 'Mesure débloquée' : 'Encore un peu', line: ok ? 'Tu la tiens. Reprends maintenant tout le passage.' : 'Va plus lentement, note par note. Écouter le modèle aide aussi.', acts: ok ? [{ label: 'Reprendre le passage', on: () => startStep(p, step) }, again] : [{ ...again, soft: false }, { label: 'Reprendre le passage', soft: true, on: () => startStep(p, step) }] });
+    return;
   }
-  const tips = [];
-  if (!learn && Math.abs(res.bias) > 0.06) tips.push(res.bias < 0 ? 'Tu joues un peu en avance sur le temps.' : 'Tu joues un peu en retard sur le temps.');
-  if (worst) tips.push(`Le passage le plus fragile commence à la mesure ${worst.m + 1}.`);
-  $('r-tip').textContent = tips.join(' ');
-  $('r-fix').hidden = !worst;
-  if (worst) $('r-fix').textContent = `Travailler les mesures ${worst.m + 1} à ${Math.min(worst.m + 4, song.measures.length)}`;
-  const d = $('result'); d.returnValue = 'ok'; d.showModal();
-  d.addEventListener('close', () => {
-    if (d.returnValue === 'again') { eng.seek(0); toggle(); }
-    if (d.returnValue === 'fix' && worst) { setMode('learn'); rec.opt.mode = 'learn'; eng.set({ mode: 'learn' }); setLoop([worst.m, worst.m + 3]); toggle(); }
-  }, { once: true });
+  const passed = c.record(p, step, score), done = c.complete(p);
+  save();
+  if (step === 'listen') {
+    const s = c.stepFor(p);
+    result({ title: 'Tu l’as dans l’oreille ?', line: 'Réécoute autant que tu veux, puis commence à jouer.', acts: [{ label: STEPS[s].go, on: () => startStep(p, s) }, { ...again, label: 'Réécouter' }] });
+    return;
+  }
+  if (!passed) {
+    // la mesure qui résiste le plus
+    let worst = null;
+    for (const [m, [ok, no]] of res?.per || []) if (no && (!worst || ok / (ok + no) < worst.v)) worst = { m, v: ok / (ok + no) };
+    const acts = [{ ...again, soft: false, label: 'Réessayer' }];
+    if (worst && p.b > p.a) acts.unshift({ label: `Travailler juste la mesure ${worst.m + 1}`, on: () => startStep(p, step === 'link' ? 'both' : step, { loop: [worst.m, worst.m] }) });
+    if (acts.length > 1) acts[1].soft = true;
+    if (step === 'tempo' && res) acts.push({ label: 'Plus lentement', soft: true, on: () => { setRate(eng.opt.rate - 0.1); eng.seek(eng.startT); toggle(); } });
+    result({ title: 'Presque', line: worst ? `C’est la mesure ${worst.m + 1} qui résiste. On la prend toute seule ?` : 'Reprends tranquillement, ça va venir.', acts });
+    return;
+  }
+  const n = c.next();
+  if (done && !was) {
+    result({ title: 'La maison s’allume !', line: `Passage ${p.i + 1} appris${n.whole ? '. C’était le dernier.' : `. ${pct(S.model)} % du paysage est en couleurs.`}`, acts: [n.whole ? { label: 'Jouer le morceau en entier', on: startWhole } : { label: `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`, on: () => { S.sel = n.p.i; startStep(n.p, n.step); } }, { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice }] });
+    return;
+  }
+  const s = done ? null : c.stepFor(p), same = s === step;
+  result({
+    title: PRAISE[Math.floor(Math.random() * PRAISE.length)],
+    line: `${score >= 100 ? 'Sans une hésitation' : `${score} % ${run.mode === 'play' ? 'de notes justes' : 'du premier coup'}`}${biasText(res)}`,
+    acts: [s ? { label: same ? `Encore, à ${Math.round(c.rate(p, s) * 100)} % de la vitesse` : STEPS[s].go, on: () => startStep(p, s) } : { label: 'Continuer', on: leavePractice }, again],
+  });
 }
+const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.bias < 0 ? ', un peu en avance sur le temps.' : ', un peu en retard sur le temps.') : '.');
 
-// --- entrées -----------------------------------------------------------------
+function result({ title, line, acts = [], self, res }) {
+  $('r-title').textContent = title; $('r-line').textContent = line;
+  $('r-self').hidden = !self;
+  const d = $('result');
+  const close = () => { d.close(); };
+  $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { close(); a.on(); }; return b; }));
+  for (const b of $('r-self').children) b.onclick = () => { close(); settle(+b.dataset.s, null); };
+  void res;
+  d.showModal();
+  draw($('r-land'), S.model, { sel: S.run?.p ? S.run.p.i : null, top: 0.36 });
+}
+$('result').addEventListener('cancel', (e) => { e.preventDefault(); $('result').close(); leavePractice(); });
+
+// --- entrées : micro, câble, écran, ou sans écoute ------------------------------------------
 const touch = new Map();
-let lastGood = -9, heardT = 0;
+let lastGood = -9, heardT = 0, checking = false;
 const mic = new MicInput(piano, () => eng.expected(), (m) => { lastGood = piano.time; clearTimeout(heardT); eng.noteOn(m, 'mic'); }, (m) => {
-  // une harmonique peut passer pour une note : on ne parle que si rien de juste n'arrive autour
+  if (checking) { $('heard-note').textContent = nameFr(spell(m)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; return; }
   if (!eng.playing || eng.opt.mode !== 'learn' || piano.time - lastGood < 0.5) return;
   clearTimeout(heardT);
-  heardT = setTimeout(() => {
-    if (!eng.playing) return; say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 });
-  }, 220);
+  heardT = setTimeout(() => { if (!eng.playing) return; say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
 });
-const midi = new MidiInput((n, v) => { eng.noteOn(n, 'midi'); void v; }, (n) => eng.noteOff(n), (names) => {
-  $('midi').setAttribute('aria-pressed', names.length > 0);
-  if (names.length) { eng.opt.input = 'midi'; say(`Piano connecté : ${names[0]}`); } else if (eng.opt.input === 'midi') eng.opt.input = 'touch';
-});
-function stopMic() { mic.stop(); $('mic').setAttribute('aria-pressed', false); if (eng.opt.input === 'mic') eng.opt.input = midi.names.length ? 'midi' : 'touch'; }
-mic.onStop = stopMic;
+const midi = new MidiInput((n) => { eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), () => showSource());
+function stopMic() { mic.stop(); showSource(); }
+mic.onStop = () => showSource();
 
-$('mic').onclick = async () => {
-  if (mic.on) { stopMic(); return; }
-  try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
-    await mic.start();
-    eng.opt.input = 'mic';
-    $('mic').setAttribute('aria-pressed', true);
-    say(eng.opt.accomp && eng.opt.hands !== 'both' ? 'Je t’écoute. Mets un casque pour que le micro n’entende que ton piano.' : 'Je t’écoute. Pose l’appareil sur le piano.', 4000);
-  } catch (e) {
-    ask({ title: 'Le micro n’est pas disponible', text: e.name === 'NotFoundError' ? 'Aucun micro n’a été trouvé sur cet appareil.' : 'Autorise le micro quand le navigateur le demande, puis réessaie. Si tu es dans l’application Claude, ouvre plutôt cette page dans Safari ou Chrome : le micro y est bloqué.', cancel: false });
+const SOURCES = {
+  mic: ['Sur mon piano, au micro', 'Pose l’appareil sur le piano : je t’écoute jouer.', '#d42a50', 'Micro'],
+  midi: ['Sur mon piano, avec un câble', 'Piano numérique relié en USB. C’est le plus précis.', '#1f5fd0', 'Câble'],
+  touch: ['Sur l’écran', 'Pour essayer sans piano, avec les doigts.', '#1b8f57', 'Écran'],
+  self: ['Sans m’écouter', 'La partition défile, et tu dis toi-même si c’était bien.', '#6d3f86', 'Sans écoute'],
+};
+function showSource() {
+  const s = settings.source || 'mic', live = (s === 'mic' && mic.on) || (s === 'midi' && midi.names.length > 0);
+  $('source-ico').setAttribute('d', ICON[s]); $('source-name').textContent = SOURCES[s][3];
+  $('source').classList.toggle('live', live);
+  $('source').setAttribute('aria-label', `Façon de jouer : ${SOURCES[s][0]}`);
+}
+async function chooseSource() {
+  let picked = null;
+  $('choices').replaceChildren(...Object.entries(SOURCES).filter(([k]) => k !== 'midi' || midiSupported()).map(([k, [t, d, color]]) => {
+    const i = el('i', {}, svg(ICON[k])); i.style.background = color;
+    const b = el('button', { type: 'button' }, i, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
+    b.dataset.k = k;
+    // le micro et le câble doivent être demandés dans le toucher lui-même
+    b.onclick = () => { picked = k; settings.source = k; saveSettings(); $('input').close('ok'); };
+    return b;
+  }));
+  await sheet($('input'));
+  if (!picked) return false;
+  showSource();
+  if (!(await openSource())) return false;
+  if (picked === 'mic') { checking = true; $('heard-note').textContent = '…'; $('check-line').textContent = 'J’écoute…'; await sheet($('check')); checking = false; }
+  return true;
+}
+async function openSource() {
+  const s = settings.source;
+  eng.opt.input = s === 'self' ? 'touch' : s;
+  if (s === 'mic' && !mic.on) {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
+      await mic.start();
+    } catch (e) {
+      const go = await ask({ title: e.name === 'NotFoundError' ? 'Aucun micro trouvé' : 'Le micro est bloqué', text: 'Autorise-le si le navigateur te le demande. Dans l’application Claude, il reste bloqué : ouvre alors cette page dans Safari ou Chrome. En attendant, tu peux jouer sans que je t’écoute : la partition défile, et tu dis toi-même si c’était bien.', ok: 'Jouer sans écoute', no: 'Annuler' });
+      if (!go) return false;
+      settings.source = 'self'; eng.opt.input = 'touch';
+    }
   }
-};
-$('midi').onclick = async () => {
-  if (!midiSupported()) { ask({ title: 'Pas de MIDI dans ce navigateur', text: 'Sur iPad et iPhone, utilise le micro. Pour brancher ton piano numérique en USB, ouvre l’application dans Chrome ou Edge sur ton ordinateur.', cancel: false }); return; }
-  try { await piano.start(); if (!(await midi.start()).length) say('Aucun piano détecté. Branche-le en USB et allume-le.', 4000); } catch { ask({ title: 'Accès MIDI refusé', text: 'Autorise les appareils MIDI pour cette page dans les réglages du navigateur.', cancel: false }); }
-};
+  if (s === 'midi') {
+    try {
+      if (!(await midi.start()).length) { await ask({ title: 'Je ne vois pas ton piano', text: 'Allume-le, branche le câble USB, puis relance.', no: null }); return false; }
+    } catch { await ask({ title: 'Le câble est bloqué ici', text: 'Ce navigateur ou cette page n’autorise pas les pianos branchés. Utilise le micro à la place.', no: null }); settings.source = null; return false; }
+  }
+  showSource();
+  return true;
+}
+const ensureSource = () => (settings.source ? openSource() : chooseSource());
+$('source').onclick = async () => { eng.pause(); if (mic.on) stopMic(); const run = S.run; await chooseSource(); if (run && S.run === run && !run.model) eng.set({ mode: run.mode }); };
 
-// clavier à l'écran, et défilement au doigt
+// --- clavier à l'écran et défilement au doigt --------------------------------------------------
 const cv = $('cv');
 cv.addEventListener('pointerdown', async (e) => {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, k = view.keyAt(x, y);
   cv.setPointerCapture(e.pointerId);
   if (k !== null) {
     const p = piano.start();
-    eng.noteOn(k, 'touch');
+    if (settings.source === 'touch' || !eng.playing) eng.noteOn(k, 'touch');
     touch.set(e.pointerId, { k });
     await p;
     const v = piano.note(k, 85, 0, null), t = touch.get(e.pointerId);
     if (t && t.k === k) t.v = v; else piano.release(v);
-  } else if (y < view.ky) touch.set(e.pointerId, { drag: true, x, y, sheet: y < view.sh, pos: eng.pos, beat: song.toBeat(eng.pos) });
+  } else if (y < view.ky) touch.set(e.pointerId, { drag: true, x, y, sheet: y < view.sh, pos: eng.pos, beat: eng.song.toBeat(eng.pos) });
 });
 cv.addEventListener('pointermove', (e) => {
   const t = touch.get(e.pointerId);
@@ -293,7 +464,7 @@ cv.addEventListener('pointermove', (e) => {
   if (!t.moved && Math.hypot(dx, dy) < 8) return;
   t.moved = true;
   eng.pause();
-  eng.seek(t.sheet ? song.toSec(Math.max(0, t.beat - dx / view.ppb)) : t.pos + dy / view.pps);
+  eng.seek(t.sheet ? eng.song.toSec(Math.max(0, t.beat - dx / view.ppb)) : t.pos + dy / view.pps);
 });
 for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => {
   const t = touch.get(e.pointerId);
@@ -302,141 +473,97 @@ for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => 
   if (ev === 'pointerup' && t?.drag && !t.moved) toggle();
 });
 
-// bandeau des mesures
+// --- bandeau des mesures (jeu libre) --------------------------------------------------------------
 const strip = $('strip');
-let stripDirty = true, stripDrag = null;
+let stripDirty = true, stripDrag = null, stripPos = -1;
 function sizeStrip() { const d = window.devicePixelRatio || 1; strip.width = strip.clientWidth * d; strip.height = strip.clientHeight * d; stripDirty = true; }
 function drawStrip() {
-  const g = strip.getContext('2d'), n = song.measures.length, w = strip.width / n, h = strip.height, l = eng.opt.loop;
-  g.fillStyle = '#0a2329'; g.fillRect(0, 0, strip.width, h);
-  for (let i = 0; i < n; i++) {
-    const v = rec.stats.m[i], inl = !l || (i >= l[0] && i <= l[1]);
-    g.globalAlpha = inl ? 1 : 0.35;
-    g.fillStyle = v === undefined || v === null ? '#2a5c67' : heatColor(v);
-    g.fillRect(i * w, h * 0.22, Math.max(1, w - (w > 5 ? 1.5 : 0.4)), h * 0.56);
-  }
-  g.globalAlpha = 1;
-  if (l) { g.strokeStyle = '#fff'; g.lineWidth = 2 * (window.devicePixelRatio || 1); g.strokeRect(l[0] * w + 1, h * 0.1, (l[1] - l[0] + 1) * w - 2, h * 0.8); }
-  const b = song.toBeat(Math.max(0, eng.pos)), m = song.measures[song.measureAt(b)];
-  g.fillStyle = '#fff'; g.fillRect((m.i + Math.min(1, (b - m.beat) / m.len)) * w - 1.5, 0, 3, h);
+  const s = eng.song, g = strip.getContext('2d'), n = s.measures.length, w = strip.width / n, h = strip.height, l = eng.opt.loop;
+  g.clearRect(0, 0, strip.width, h);
+  for (let i = 0; i < n; i++) { g.fillStyle = l && i >= l[0] && i <= l[1] ? '#ffd84d' : '#dccfdf'; g.fillRect(i * w, h * 0.3, Math.max(1, w - (w > 5 ? 2 : 0.5)), h * 0.4); }
+  const b = s.toBeat(Math.max(0, eng.pos)), m = s.measures[s.measureAt(b)];
+  g.fillStyle = '#2a1238'; g.beginPath(); g.roundRect((m.i + Math.min(1, (b - m.beat) / m.len)) * w - h * 0.12, h * 0.08, h * 0.24, h * 0.84, h * 0.12); g.fill();
 }
-const stripAt = (e) => { const r = strip.getBoundingClientRect(); return Math.max(0, Math.min(song.measures.length - 1, Math.floor((e.clientX - r.left) / r.width * song.measures.length))); };
+const stripAt = (e) => { const r = strip.getBoundingClientRect(), n = eng.song.measures.length; return Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n))); };
 strip.onpointerdown = (e) => { strip.setPointerCapture(e.pointerId); stripDrag = { a: stripAt(e), x: e.clientX }; };
-strip.onpointermove = (e) => { if (stripDrag && Math.abs(e.clientX - stripDrag.x) > 10) { stripDrag.moved = true; setLoop([stripDrag.a, stripAt(e)].sort((a, b) => a - b)); } };
-strip.onpointerup = (e) => { if (stripDrag && !stripDrag.moved) { const m = stripAt(e), l = eng.opt.loop; if (l && (m < l[0] || m > l[1])) setLoop(null); eng.seek(song.measures[m].t); } stripDrag = null; };
+strip.onpointermove = (e) => { if (stripDrag && Math.abs(e.clientX - stripDrag.x) > 10) { stripDrag.moved = true; const l = [stripDrag.a, stripAt(e)].sort((a, b) => a - b); eng.set({ loop: l }); say(`En boucle : mesures ${l[0] + 1} à ${l[1] + 1}`); stripDirty = true; } };
+strip.onpointerup = (e) => { if (stripDrag && !stripDrag.moved) { const m = stripAt(e), l = eng.opt.loop; if (l) { eng.set({ loop: null }); say('Boucle arrêtée'); } eng.seek(eng.song.measures[m].t); stripDirty = true; } stripDrag = null; };
 strip.onpointercancel = () => { stripDrag = null; };
 
-// --- commandes ------------------------------------------------------------------
-$('import').onclick = () => $('file').click();
+// --- réglages et raccourcis --------------------------------------------------------------------------
 $('file').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; importFiles(f); };
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (!$('home').hidden && e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]); });
-$('back').onclick = leave;
-$('play').onclick = toggle;
-$('restart').onclick = () => { eng.seek(eng.startT); };
-$('slower').onclick = () => setRate(eng.opt.rate - 0.05);
-$('faster').onclick = () => setRate(eng.opt.rate + 0.05);
-$('loop').onclick = () => { if (eng.opt.loop) setLoop(null); else { const m = song.measureAt(song.toBeat(eng.pos)); setLoop([m, m + 3]); } };
-const nudge = (i, d) => () => { const l = [...eng.opt.loop]; l[i] += d; if (l[0] <= l[1]) setLoop(l); };
-$('l0m').onclick = nudge(0, -1); $('l0p').onclick = nudge(0, 1); $('l1m').onclick = nudge(1, -1); $('l1p').onclick = nudge(1, 1);
-$('metro').onclick = () => { const v = !eng.opt.metro; eng.set({ metro: v }); $('metro').setAttribute('aria-pressed', v); };
-
 $('gear').onclick = () => {
   eng.pause();
-  seg('level-seg', rec.opt.level, (v) => { rec.opt.level = v; rebuild(); });
   seg('view-seg', settings.view, (v) => { settings.view = view.mode = v; view.layout(); saveSettings(); });
-  $('names').checked = settings.names; $('accomp').checked = settings.accomp; $('ramp').checked = settings.ramp; $('vol').value = settings.volume;
-  $('tracks').hidden = false;
-  $('trackrows').replaceChildren(...raw.tracks.map((t, i) => {
-    const l = document.createElement('label'), s = document.createElement('select'); l.className = 'trk'; s.id = `trk-${i}`;
-    for (const [v, n] of [['R', 'Main droite'], ['L', 'Main gauche'], ['auto', 'Séparer les mains'], ['none', 'Ne pas jouer']]) s.add(new Option(n, v, false, rec.opt.tracks[i] === v));
-    s.onchange = () => { rec.opt.tracks[i] = s.value; rebuild(); };
-    const span = document.createElement('span'); span.textContent = `${t.name} ${raw.tracks.length > 1 ? i + 1 : ''} (${t.notes.length} notes)`;
-    l.append(span, s);
-    return l;
-  }));
-  $('settings').showModal();
+  $('names').checked = settings.names; $('accomp').checked = settings.accomp; $('metro').checked = settings.metro; $('vol').value = settings.vol;
+  $('accomp-row').hidden = !S.run?.free;
+  sheet($('settings'));
 };
 $('names').onchange = (e) => { settings.names = view.names = e.target.checked; saveSettings(); };
-$('accomp').onchange = (e) => { settings.accomp = e.target.checked; eng.set({ accomp: settings.accomp }); saveSettings(); };
-$('ramp').onchange = (e) => { settings.ramp = e.target.checked; saveSettings(); };
-$('vol').oninput = (e) => { settings.volume = +e.target.value; piano.setVolume(settings.volume); saveSettings(); };
-$('settings').addEventListener('close', save);
-
+$('metro').onchange = (e) => { settings.metro = e.target.checked; eng.set({ metro: settings.metro }); saveSettings(); };
+$('accomp').onchange = (e) => { settings.accomp = e.target.checked; if (S.run?.free) eng.set({ accomp: settings.accomp }); saveSettings(); };
+$('vol').oninput = (e) => { settings.vol = +e.target.value; piano.setVolume(settings.vol); saveSettings(); };
+$('vol').onchange = async () => { await ready(); piano.note(60, 90, 0, 0.8); };
+$('nosound').onclick = async () => {
+  await ready();
+  settings.vol = Math.max(settings.vol, 1.5); piano.setVolume(settings.vol); saveSettings(); $('vol').value = settings.vol;
+  [60, 64, 67, 72].forEach((m, i) => piano.note(m, 100, piano.time + i * 0.35, 1));
+  await ask({ title: 'Tu entends ces quatre notes ?', text: 'Sinon : enlève le mode silencieux, monte le volume pendant que ça joue, et vérifie qu’aucun casque ou haut-parleur Bluetooth n’est connecté.', no: null });
+};
 addEventListener('keydown', (e) => {
-  if ($('practice').hidden || document.querySelector('dialog[open]') || e.target.closest('button,input,select') && e.code !== 'Space') return;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggle(); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-    const m = song.measureAt(song.toBeat(eng.pos)) + (e.code === 'ArrowLeft' ? -1 : 1);
-    if (song.measures[m]) eng.seek(song.measures[m].t);
-  }
+  if ($('practice').hidden || document.querySelector('dialog[open]') || (e.target.closest('button,input,select') && e.code !== 'Space')) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggle(); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { const s = eng.song, m = s.measures[s.measureAt(s.toBeat(eng.pos)) + (e.code === 'ArrowLeft' ? -1 : 1)]; if (m) eng.seek(m.t); }
 });
 addEventListener('keyup', (e) => { if (e.code === 'Space' && !$('practice').hidden && !document.querySelector('dialog[open]')) e.preventDefault(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) eng.pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { eng.pause(); if (mic.on) stopMic(); } });
 
-const ro = new ResizeObserver(() => { if (!$('practice').hidden) { view.resize(); sizeStrip(); } });
+let rz = 0;
+const redraw = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!$('home').hidden) home.draw?.(); else if (!$('song').hidden) songPage(); else { view.resize(); sizeStrip(); } }); };
+const ro = new ResizeObserver(() => { if (!$('practice').hidden) redraw(); });
 ro.observe($('stage'));
+let lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== lastW || !$('practice').hidden) { lastW = innerWidth; redraw(); } });
+
+// jeu libre sur petit écran : le clavier montre le passage en cours, pas tout le morceau
+let focusAt = -1;
+function followKeys() {
+  if (!S.run?.free || (innerWidth > 1000 && focusAt < 0)) return;
+  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos)) + 0.01), ps = S.model.coach.passages, i = ps.findIndex((p) => m <= p.b);
+  if (i === focusAt || i < 0) return;
+  focusAt = i;
+  view.setFocus(s.notes.filter((n) => n.m >= ps[i].a && n.m <= ps[i].b));
+}
 
 let lastWhere = '';
 function loop() {
   requestAnimationFrame(loop);
-  if ($('practice').hidden || !song) return;
+  if (mic.on) { const v = `${Math.max(0, Math.min(100, Math.round(140 + 40 * Math.log10(mic.level + 1e-5))))}%`; $('level').style.setProperty('--v', v); if (checking) $('heard').style.setProperty('--v', v); }
+  if ($('practice').hidden || !eng.song) return;
   eng.frame();
-  if (!song) return;
+  followKeys();
   view.draw(eng);
-  if (eng.playing || stripDirty || drawStrip.at !== eng.pos) { drawStrip(); drawStrip.at = eng.pos; stripDirty = false; }
-  const m = song.measureAt(song.toBeat(Math.max(0, eng.pos))), w = `Mesure ${m + 1} sur ${song.measures.length}, ♩ = ${Math.round(tempoAt() * eng.opt.rate)}`;
+  if (S.run?.free && (stripDirty || stripPos !== eng.pos)) { drawStrip(); stripPos = eng.pos; stripDirty = false; }
+  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.run?.p ? `Passage ${S.run.p.i + 1}, mesure` : 'Mesure'} ${m + 1}${S.run?.p ? '' : ` sur ${s.measures.length}`}`;
   if (w !== lastWhere) $('where').textContent = lastWhere = w;
-  if (mic.on) $('level').style.setProperty('--v', `${Math.min(100, Math.round(140 + 40 * Math.log10(mic.level + 1e-5)))}%`);
 }
-const tempoAt = () => { const b = song.toBeat(Math.max(0, eng.pos)); return 60 / (song.toSec(b + 0.01) - song.toSec(b)) * 0.01; };
 
-// --- illustration d'accueil : un grand clavier et des notes qui tombent ------------
-function deco() {
-  const c = $('deco'), d = Math.min(window.devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight, g = c.getContext('2d');
-  if (!w) return;
-  c.width = w * d; c.height = h * d; g.scale(d, d);
-  const n = Math.max(9, Math.round(w / 62)), kw = w / n, ky = h - Math.min(150, h * 0.34);
-  g.fillStyle = C.night; g.fillRect(0, 0, w, h);
-  const right = (i) => i * kw > w * 0.44 || w < 560;
-  const bars = [[0.52, 0.55, 0.3, 'R'], [0.6, 0.2, 0.3, 'R'], [0.68, 0.62, 0.38, 'R'], [0.76, 0.1, 0.36, 'R'], [0.84, 0.5, 0.24, 'R'], [0.91, 0.2, 0.42, 'R'], [0.97, 0.7, 0.3, 'R'], [0.46, 0.1, 0.26, 'L'], [0.56, 0.86, 0.14, 'L']];
-  const lit = new Map();
-  for (const [x, y, l, hand] of bars) {
-    const i = Math.min(n - 1, Math.floor(x * n));
-    if (w < 560 && y < 0.6) continue;
-    if (!right(i)) continue;
-    const y0 = y * ky, y1 = Math.min(ky, (y + l) * ky);
-    const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, C[hand]); gr.addColorStop(1, C[hand + 'b']);
-    g.fillStyle = gr; g.beginPath(); g.roundRect(i * kw + kw * 0.12, y0, kw * 0.76, y1 - y0 - 3, 9); g.fill();
-    if (y1 >= ky - 1) lit.set(i, C[hand]);
-  }
-  g.fillStyle = '#081a1e'; g.fillRect(0, ky - 9, w, 9);
-  g.fillStyle = C.felt; g.fillRect(0, ky - 5, w, 6);
-  for (let i = 0; i < n; i++) {
-    const gr = g.createLinearGradient(0, ky, 0, h), on = lit.get(i);
-    gr.addColorStop(0, on || '#d8dcd9'); gr.addColorStop(0.12, on || '#fbfaf6'); gr.addColorStop(1, on || '#f1f1ec');
-    g.fillStyle = gr; g.beginPath(); g.roundRect(i * kw + 1, ky, kw - 2, h - ky + 8, 0); g.fill();
-  }
-  for (let i = 1; i < n; i++) {
-    if ([0, 3].includes(i % 7)) continue;
-    const x = i * kw - kw * 0.29, bw = kw * 0.58, bh = (h - ky) * 0.62;
-    g.fillStyle = '#0003'; g.beginPath(); g.roundRect(x + 5, ky, bw, bh + 5, [0, 0, 6, 6]); g.fill();
-    g.fillStyle = '#0a1417'; g.beginPath(); g.roundRect(x, ky, bw, bh, [0, 0, 5, 5]); g.fill();
-    g.fillStyle = '#2c3f45'; g.beginPath(); g.roundRect(x + 4, ky, bw - 8, bh - 10, [0, 0, 4, 4]); g.fill();
-  }
-}
-const ro2 = new ResizeObserver(deco);
-ro2.observe($('deco'));
-
-// --- démarrage ---------------------------------------------------------------------
-piano.volume = settings.volume;
+// --- démarrage --------------------------------------------------------------------------------------
+piano.volume = settings.vol;
+view.mode = settings.view;
 document.fonts.load('40px Bravura', '\uE050').catch(() => {});
-document.fonts.load('700 16px Figtree').catch(() => {});
-if (!midiSupported()) $('midi').hidden = true;
-if (!(await store.open())) $('week').textContent = 'Le stockage est désactivé dans ce navigateur : les morceaux importés seront oubliés à la fermeture.';
-await list();
+await store.open();
+await home();
+Promise.all([document.fonts.load('700 17px Gabarito'), document.fonts.load('700 16px Figtree')]).then(redraw, () => {});
 let again = null;
 try { again = sessionStorage.getItem('lexo.open'); } catch { /* sans importance */ }
-if (again) { const r = (await store.all()).find((x) => x.id === again) || EXAMPLES.filter((x) => x.id === again).map(exampleRec)[0]; if (r) openSong(r); }
+if (again) { const r = records().find((x) => x.id === again); if (r) openSong(r); }
 requestAnimationFrame(loop);
+store.connect(async () => {
+  models.clear();
+  if (!$('home').hidden) home();
+  else if (S.rec && !$('song').hidden) { const r = records().find((x) => x.id === S.rec.id); if (r) openSong(r, true); }
+}).catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.lexo = { eng, view, mic, get song() { return song; } };
+window.lexo = { eng, view, mic, piano, S, settings, store };

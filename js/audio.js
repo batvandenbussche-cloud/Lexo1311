@@ -3,22 +3,40 @@
 const KEYS = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
 
 export class Piano {
-  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 0.9; }
+  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 1.5; }
 
   // à appeler depuis un geste de l'utilisateur
   async start() {
     if (!this.ctx) {
+      this.session('playback');
       const C = window.AudioContext || window.webkitAudioContext;
       this.ctx = new C({ latencyHint: 'interactive' });
       this.out = this.ctx.createGain();
       this.out.gain.value = this.volume;
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.ratio.value = 4;
-      this.out.connect(comp).connect(this.ctx.destination);
-      this.session('playback');
+      // limiteur : fort sans saturer, même sur un haut-parleur de téléphone
+      const lim = this.ctx.createDynamicsCompressor();
+      lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16;
+      this.out.connect(lim).connect(this.ctx.destination);
+      this.lim = lim;
       this.loading = this.load();
     }
+    this.unmute();
     if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
+  }
+
+  // iPhone et iPad coupent le son des pages quand le bouton silencieux est mis.
+  // Une piste audio muette, lancée au toucher, les fait passer sur le volume des médias.
+  unmute() {
+    if (!/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
+    if (!this.silent) {
+      const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+      w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44);
+      this.silent = new Audio('data:audio/wav;base64,' + btoa(String.fromCharCode(...b)));
+      this.silent.loop = true;
+      this.silent.setAttribute('playsinline', '');
+      document.addEventListener('visibilitychange', () => { if (document.hidden) this.silent.pause(); });
+    }
+    if (this.silent.paused) this.silent.play().catch(() => {});
   }
 
   // iPad : jouer même en mode silencieux, et garder le haut-parleur quand le micro est ouvert
@@ -33,7 +51,12 @@ export class Piano {
         const d = b.getChannelData(0);
         let i = 0;
         while (i < d.length && Math.abs(d[i]) < 0.004) i++; // silence ajouté par le MP3
-        this.buf.set(k, { b, off: Math.max(0, i / b.sampleRate - 0.002) });
+        // toutes les notes au même niveau d'écoute
+        let e = 0;
+        const len = Math.min(d.length - i, b.sampleRate / 2);
+        for (let j = i; j < i + len; j++) e += d[j] * d[j];
+        const gain = Math.min(9, 0.17 / Math.sqrt(e / len || 1));
+        this.buf.set(k, { b, gain, off: Math.max(0, i / b.sampleRate - 0.002) });
       } catch { /* le son de secours prend le relais */ }
     }));
   }
@@ -44,7 +67,7 @@ export class Piano {
   note(midi, vel = 80, when = 0, dur = 1) {
     if (!this.ctx) return null;
     const ctx = this.ctx, t = Math.max(when, ctx.currentTime), g = ctx.createGain();
-    const amp = 0.15 + 0.75 * (vel / 127) ** 1.4;
+    const amp = 0.3 + 0.7 * (vel / 127) ** 1.2;
     let k = null;
     for (const x of this.buf.keys()) if (k === null || Math.abs(x - midi) < Math.abs(k - midi)) k = x;
     let src;
@@ -52,7 +75,7 @@ export class Piano {
       src = ctx.createBufferSource();
       src.buffer = this.buf.get(k).b;
       src.playbackRate.value = 2 ** ((midi - k) / 12);
-      g.gain.setValueAtTime(amp, t);
+      g.gain.setValueAtTime(amp * this.buf.get(k).gain, t);
       src.connect(g).connect(this.out);
       src.start(t, this.buf.get(k).off);
     } else {

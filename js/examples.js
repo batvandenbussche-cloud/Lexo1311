@@ -23,6 +23,6 @@ function prelude() {
 }
 
 export const EXAMPLES = [
-  { id: 'ex-ode', title: 'Ode à la joie', by: 'Beethoven, version facile', raw: ode },
-  { id: 'ex-prelude', title: 'Prélude en do majeur (début)', by: 'Bach, BWV 846', raw: prelude },
+  { id: 'ex-ode', title: 'Ode à la joie', pal: 'prairie', raw: ode },
+  { id: 'ex-prelude', title: 'Prélude en do majeur (début)', pal: 'couchant', raw: prelude },
 ];

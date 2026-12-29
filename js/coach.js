@@ -469,11 +469,30 @@ export class Coach {
   // la chose la plus utile à faire maintenant
   next(now = Date.now()) {
     const old = this.reviews(now)[0];
-    if (old) return { p: old, step: 'alone', review: true };
+    return old ? { p: old, step: 'alone', review: true } : this.ahead(now);
+  }
+  // la même chose, sans compter les révisions : ce qui fait avancer dans le morceau
+  ahead(now = Date.now()) {
     const s = this.sections().find((x) => !this.sectionDone(x) && this.sectionReady(x));
     if (s) return { p: this.passages[s.b], step: 'section', section: s };
     const n = this.open()[0] || { whole: true };
     return !n.whole && !this.begun(n.p) && this.enough(now) ? { ...n, enough: true } : n;
+  }
+  // la plus longue suite de passages sus, pour se faire plaisir : au plus une minute et quart de musique
+  run(max = 75) {
+    let best = null;
+    for (let a = 0, b; a < this.passages.length; a = b + 1) {
+      let sec = 0;
+      for (b = a; b < this.passages.length && this.complete(this.passages[b]) && (b === a || sec + this.passages[b].sec <= max); b++) sec += this.passages[b].sec;
+      if (b > a) { b--; if (!best || sec > best.sec + 1) best = { a, b, sec }; }
+    }
+    return best;
+  }
+  // un passage déjà su, pour se chauffer les doigts : celui d'avant la nouveauté du jour, sinon le dernier appris. Pas un qu'il faut réviser aujourd'hui
+  easy(now = Date.now()) {
+    const l = this.toLearn().filter((p) => this.complete(p) && now < this.due(p)), n = this.ahead(now);
+    if (!l.length) return null;
+    return (!n.whole && l.find((p) => p.i === n.p.i - 1)) || l.reduce((a, p) => (this.get(p).u > this.get(a).u ? p : a));
   }
   begun(p) { return Object.keys(this.data[this.root(p).i]?.done || {}).length > 0; }
   // assez de nouveau pour aujourd'hui ? Un passage dur compte double

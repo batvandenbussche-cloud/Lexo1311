@@ -1,7 +1,7 @@
 // Le guide : découpe le morceau en passages, repère les répétitions, choisit la prochaine étape.
 // Un passage s'apprend sur plusieurs jours : les notes d'abord, l'écran allumé ; puis l'aide s'efface, un peu plus à chaque révision.
 import { beatUnit } from './song.js';
-import { markOld } from './merge.js';
+import { firm, join } from './merge.js';
 
 const signature = (song, m) => `${m.num}/${m.den}|` + song.notes.filter((n) => n.m === m.i).map((n) => `${n.hand}${n.midi}@${Math.round((n.beat - m.beat) * 24)}`).sort().join(' ');
 
@@ -415,16 +415,25 @@ export class Coach {
     // cut : façon de découper. Les progrès d'un ancien découpage ne correspondent plus aux nouveaux passages
     if (c[level]?.cut !== CUT) { if (c[level]) (c.avant ??= {})[level] = c[level]; c[level] = { cut: CUT }; }
     this.data = c[level];
-    // des progrès d'avant, sur cet appareil ou venus d'un autre : un passage était appris sans jamais avoir été joué sans aide. Il le reste, et la prochaine révision commencera par là
-    markOld(this.data);
-    for (const p of this.toLearn()) {
-      const g = this.data[p.i], d = g?.done, one = (h) => !p[h] || p[`know${h}`] || d[h];
-      if (!g?.o) continue;
-      delete g.o;
-      if (g.due === undefined && one('R') && one('L') && (!(p.R && p.L) || d.both) && (d.tempo || d.listen) && (d.link || !(p.i > 0 && p.few))) g.due = morning(g.u || 0, 3);
-    }
+    this.modernize(this.data);
+    this.recall();
     this.plan = this.order();
     this.rec = rec;
+  }
+  // su : comment les progrès ont été notés. Avant 2, un passage était appris sans jamais avoir été joué sans aide : il le reste,
+  // et la prochaine révision commencera par là
+  modernize(d) {
+    if ((d.su || 0) > 1) return;
+    firm(d);
+    for (const p of this.toLearn()) { const g = d[p.i], o = g?.done, one = (h) => !p[h] || p[`know${h}`] || o[h]; if (o && g.due === undefined && one('R') && one('L') && (!(p.R && p.L) || o.both) && (o.tempo || o.listen) && (o.link || !(p.i > 0 && p.few))) g.due = morning(g.u || 0, 3); }
+    d.su = 2;
+  }
+  // des progrès d'une ancienne version, venus d'un autre appareil : mis à jour tout seuls, puis réunis avec ceux d'ici
+  recall() {
+    const { before } = this.data, old = before && { ...JSON.parse(JSON.stringify(before)), su: 1 };
+    if (!old) return;
+    this.modernize(old);
+    for (const [k, g] of Object.entries(old)) if (/^\d+$/.test(k)) this.data[k] = this.data[k] ? join(this.data[k], g) : g;
   }
   setWay(way) { this.way = way; this.plan = this.order(); }
   // Les endroits durs demandent plus de jours que les autres : on n'attend pas la fin pour les commencer. Un morceau court s'apprend dans l'ordre

@@ -44,18 +44,40 @@ test('un endroit difficile noté sur un appareil est connu de l’autre, et celu
     for (const [x, y] of [[a, b], [b, a]]) { const m = copy(x); absorb(m, copy(y)); assert.equal(weak(m), 0); }
   } finally { Date.now = real; }
 });
+const past = (done, su = 1, i = 0) => { const p = new Coach(song, { stats: {} }, 'full').toLearn()[i]; return { id: 'elise', u: T0, opt: {}, stats: { coach: { full: { cut: 2, ...(su ? { su } : {}), [p.i]: { done, t: 3, u: T0 } } } } }; }, ALL = { R: 1, L: 1, both: 1, tempo: 1, link: 1 };
 test('ce qui était appris avec une ancienne version de l’application le reste, une fois réuni avec le nouveau', () => {
-  const c0 = new Coach(song, { stats: {} }, 'full'), p0 = c0.toLearn()[0], all = { R: 1, L: 1, both: 1, tempo: 1, link: 1 };
-  for (const [su, done, kept] of [[1, all, true], [0, all, true], [0, { R: 1, L: 1, both: 1 }, false], [1, { R: 1 }, false]]) {
-    const old = { id: 'elise', u: T0, opt: {}, stats: { coach: { full: { cut: 2, ...(su ? { su } : {}), [p0.i]: { done, t: 3, u: T0 } } } } }, alone = copy(old); assert.equal(new Coach(song, alone, 'full').complete(p0), kept, `seul ${su}`);
+  const p0 = new Coach(song, { stats: {} }, 'full').toLearn()[0];
+  for (const [su, done, kept] of [[1, ALL, true], [0, ALL, true], [0, { R: 1, L: 1, both: 1 }, false], [1, { R: 1 }, false]]) {
+    const old = past(done, su), alone = copy(old); assert.equal(new Coach(song, alone, 'full').complete(p0), kept, `seul ${su}`);
     const now = { id: 'elise', stats: {}, opt: {} }; learn(now, 1, T0 + day);
-    for (const [x, y] of [[now, old], [old, now]]) { const m = copy(x); absorb(m, copy(y)); const c = new Coach(song, m, 'full'); assert.equal(c.complete(c.toLearn()[0]), kept, `réuni ${su}`); assert.ok(c.complete(c.toLearn()[1])); assert.ok(!JSON.stringify(m).includes('"o":1'), 'la marque ne reste pas'); }
+    for (const [x, y] of [[now, old], [old, now]]) {
+      const m = copy(x); absorb(m, copy(y)); const c = new Coach(song, m, 'full'); assert.equal(c.complete(c.toLearn()[0]), kept, `réuni ${su}`); assert.ok(c.complete(c.toLearn()[1]));
+      // l'ancien état revient, encore et encore : plus rien ne bouge
+      const was = flat(new Coach(song, m, 'full').data); for (const z of [old, now]) { absorb(m, copy(z)); assert.equal(flat(new Coach(song, m, 'full').data), was); }
+    }
   }
 });
-test('une pochette retirée ne revient pas, une pochette trop lourde pour l’espace privé reste, et le pourcentage se recalcule', () => {
-  const a = { id: 's1', u: 10, cover: 'IMG', opt: {}, stats: {}, pct: 40 }, off = { ...copy(a), u: 20, cover: null }, big = { id: 's1', u: 20, opt: {}, stats: {}, pct: 0 };
+test('un passage en cours avant la mise à jour ne passe pas pour appris sans avoir été joué sans aide', () => {
+  // la fiche de l'appareil et celle de l'espace privé viennent de la même ancienne version
+  const mine = past({ R: 1 }), cloud = copy(mine), c = new Coach(song, mine, 'full'), p = c.toLearn()[0]; absorb(mine, copy(cloud));
+  for (const s of c.steps(p)) if (s !== 'alone') c.finish(p, s, T0 + day); assert.ok(!c.complete(p)); mine.u = T0 + day; absorb(mine, copy(cloud));
+  const again = new Coach(song, copy(mine), 'full'); assert.ok(!again.complete(again.toLearn()[0]), 'il reste à jouer sans aide'); assert.equal(again.stepFor(again.toLearn()[0]), 'alone');
+  c.finish(p, 'alone', T0 + day, true, 2); assert.ok(new Coach(song, mine, 'full').complete(p));
+  // un endroit réglé depuis ne revient pas avec l'ancien état
+  const spot = past(ALL); spot.stats.coach.full[p.i].w = { 0: [2, 'R', 1, 0, T0] }; const m = copy(spot), k = new Coach(song, m, 'full'); absorb(m, copy(spot)); assert.equal(k.weak().length, 1);
+  for (let n = 0; n < 6; n++) k.remember(p, null, [0, 99]); absorb(m, copy(spot)); k.recall(); assert.equal(k.weak().length, 0); assert.equal(new Coach(song, copy(m), 'full').weak().length, 0);
+});
+test('la pochette : le dernier choix l’emporte, et une photo trop lourde pour l’espace privé ne se perd pas', () => {
+  const a = { id: 's1', u: 10, cover: 'IMG', opt: {}, stats: {}, pct: 40 }, off = { ...copy(a), u: 20, cover: null, coverAt: 20 }, big = { id: 's1', u: 20, opt: {}, stats: {}, pct: 0 };
   const x = copy(a); absorb(x, copy(off)); assert.equal(x.cover, null); const y = copy(off); absorb(y, copy(a)); assert.equal(y.cover, null);
-  const z = copy(a); absorb(z, copy(big)); assert.equal(z.cover, 'IMG'); assert.equal(z.pct, undefined); assert.equal(z.u, 20);
+  const z = copy(a); absorb(z, copy(big)); assert.equal(z.cover, 'IMG'); assert.equal(z.u, 20);
+  // retirée, puis une photo choisie ici : l'autre appareil n'en a jamais rien su, et sa fiche plus récente ne l'efface pas
+  const photo = { ...copy(off), u: 30, cover: 'PHOTO', coverAt: 30 }, other = { ...copy(off), u: 40 }; absorb(photo, copy(other)); assert.equal(photo.cover, 'PHOTO'); assert.equal(photo.u, 40);
+  const late = { ...copy(off), u: 50, cover: null, coverAt: 50 }; absorb(photo, copy(late)); assert.equal(photo.cover, null, 'retirée après : elle part');
+});
+test('le pourcentage : gardé tant que rien ne change, recalculé dès qu’un progrès arrive ou que la version change', () => {
+  const a = { id: 'elise', stats: {}, opt: {} }; learn(a, 0, T0); a.pct = 12; const same = { ...copy(a), u: T0 + 1, pct: 99 }, more = copy(a); learn(more, 1, T0 + day);
+  const x = copy(a); absorb(x, copy(same)); assert.equal(x.pct, 12); absorb(x, copy(more)); assert.equal(x.pct, undefined); const y = copy(a); absorb(y, { ...copy(same), opt: { level: 'easy' } }); assert.equal(y.pct, undefined);
 });
 test('au hasard : trois appareils finissent toujours avec les mêmes progrès, et aucune étape ne se perd', () => {
   let x = 7; const r = (n) => { x = (x * 48271) % 2147483647; return x % n; };
@@ -80,6 +102,11 @@ test('par l’espace privé : chacun reçoit les progrès de l’autre, une fich
   // pendant que l'un joue, l'autre avance : personne n'efface personne
   learn(a, 2, T0 + 3 * day); await one.put(a); learn(b, 3, T0 + 3 * day + 5); await two.put(b); await wait(2700);
   assert.deepEqual(state(a), state(b)); assert.equal(state(a).filter((v) => v).length, 4); const m = writes; await wait(1000); assert.equal(writes, m, 'plus rien ne circule'); assert.ok(m - n <= 5, String(m - n));
+  // une photo trop lourde reste ici, sans qu'on la renvoie sans fin ; et les progrès continuent de passer
+  a.cover = 'x'.repeat(240000); a.coverAt = Date.now(); await one.put(a); await wait(1800); assert.equal(cloud.get('elise').cover, undefined); assert.equal(a.cover.length, 240000); const w = writes; await wait(1200); assert.equal(writes, w, 'plus rien ne circule');
+  learn(b, 5, T0 + 4 * day); await two.put(b); await wait(1800); assert.deepEqual(state(a), state(b)); assert.equal(a.cover.length, 240000);
+  // un appareil resté à l'ancienne version renvoie son ancienne fiche : elle se complète, et les échanges s'arrêtent encore
+  const old = past(ALL, 1, 6); old.u = Date.now() + 5000; cloud.set('elise', copy(old)); tell(); await wait(2600); assert.deepEqual(state(a), state(b)); assert.ok(state(a)[6] > 0 && state(a)[5] > 0); assert.equal(cloud.get('elise').stats.coach.full.su, 2); const v = writes; await wait(1200); assert.equal(writes, v, 'plus rien ne circule');
   // supprimé d'un côté : supprimé partout
   await one.del('elise'); await wait(900); assert.equal(two.all().length, 0); delete globalThis.window;
 });

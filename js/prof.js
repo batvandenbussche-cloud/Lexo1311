@@ -104,6 +104,7 @@ const TERMS = [
   ['majeur|mineur', 'Majeur et mineur sont deux couleurs. On entend souvent le majeur comme lumineux et le mineur comme plus triste.'],
   ['tonalite', 'La tonalité dit autour de quelle note tourne le morceau, et quelles touches noires il utilise le plus.'],
   ['tempo', 'Le tempo est la vitesse du morceau, en battements par minute. À 60, il y a un battement par seconde.'],
+  ['allegro|allegretto|andante|adagio|largo|lento|moderato|presto|vivace', 'Ces mots italiens disent l’allure du morceau. Largo et adagio : lent. Andante : tranquille, comme en marchant. Moderato : modéré. Allegretto et allegro : vif. Presto : très rapide.'],
   ['legato', 'Legato veut dire lié : on lâche une touche seulement quand la suivante est enfoncée.'], ['staccato', 'Staccato veut dire piqué : la note est très courte, comme si la touche brûlait. C’est un point au-dessus ou au-dessous de la note.'],
   ['nuance|nuances|forte|pianissimo|fortissimo|crescendo', 'Les nuances disent la force : p (piano) doucement, f (forte) fort. Crescendo : de plus en plus fort.'],
   ['pedale', 'La pédale de droite laisse sonner les notes. On la change en général à chaque nouvelle harmonie : relève-la quand tu joues le nouvel accord, puis renfonce-la. Apprends d’abord le passage sans pédale.'],
@@ -232,6 +233,9 @@ export function reply(text, ctx) {
     for (const [re, key, label] of [[/\bmetronome\b/, 'metro', 'Métronome'], [/\b(noms? des notes|noms?)\b/, 'names', 'Nom des notes'], [/\b(doigtes?|numeros? des doigts|chiffres)\b/, 'fingers', 'Numéros de doigts'], [/\b(voix|parler|parle)\b/, 'voice', 'Guide parlé']]) if (has(q, re) && (off || has(q, /\b(mets|met|mettre|active|activer|affiche|afficher|montre|remets|allume)\b/))) return { kind: 'do', text: `C’est fait. ${label} : ${off ? 'coupé' : 'activé'}.`, acts: [], run: act('', 'set', [key, !off]) };
   }
   if (has(q, /\b(cable|micro|usb|bluetooth|brancher|branche|connecter)\b/)) return done('Branche le câble dans la prise « USB to Host » du piano, puis dans ta tablette, et allume le piano. Sur iPad, il faut ouvrir Lexo Piano dans l’application gratuite MIDIWeb Browser. Tu peux aussi jouer au micro.', act('Choisir le câble ou le micro', 'source'));
+  // la durée : celle du morceau, ou d'un travail qui n'en finit pas
+  if (ctx.song && has(q, /\b(combien|quelle|quel)\b.*\b(dure|duree|long|longue)\b/) && (has(q, /\b(ce|le|cette|la) (morceau|musique|chanson|partition)\b/) || !words(q.replace(/\b(combien|temps|dure|duree|long|longue)\b/g, ' ')).length)) { const m = Math.max(1, Math.round(ctx.song.duration / 60)); return done(`${ctx.title} dure environ ${m} minute${m > 1 ? 's' : ''}, à sa vraie vitesse.`, ...(ctx.next ? [act(ctx.next, 'next')] : [])); }
+  if (ctx.title && has(q, /\b(trop|tres|super|hyper|vraiment|si|tellement) (long|longue|longtemps)\b|^c est long$/)) return done(ctx.run ? 'Tu peux passer à la suite, ou t’arrêter là : tout est gardé.' : 'Arrête-toi quand tu veux : tout est gardé, et tu reprendras au même endroit. L’allure décide aussi du nombre d’étapes.', ...(ctx.run ? [act('Passer à la suite', 'skip')] : []), act('Changer mon allure', 'way'));
   if (has(q, /\bseances?\b/)) return done(SESSION, ...(ctx.title && !ctx.over ? [act(ctx.going ? 'Reprendre ma séance' : 'Commencer ma séance', 'session')] : []));
   if (has(q, /\b(souvent|toujours|tout le temps|en general|chaque morceau|tous (mes|les) morceaux|reviens?|revient|points? faibles?|defauts?|habitudes?)\b/) && has(q, /\b(rate\w*|bloque\w*|trompe\w*|plante\w*|erreurs?|fautes?|coince\w*|accroche\w*|faibles?|defauts?|habitudes?|revient|du mal|galere)\b/)) return often(ctx);
   if (ctx.title && has(q, /\b(exercices?|entraine\w*|entrainer)\b/) && !what) {
@@ -241,11 +245,15 @@ export function reply(text, ctx) {
   }
   if (ctx.title && has(q, /\b(par coeur|sans aide)\b/) && has(q, /\b(je (le |la )?(sais|connais)|combien|ou j en suis|deja)\b/)) return done(ctx.hearts ? `${ctx.hearts > 1 ? `Tu sais ${ctx.hearts} passages` : 'Tu sais un passage'} par cœur, sur ${ctx.total}. Les autres y viendront : l’aide s’efface un peu plus à chaque révision.` : 'Pas encore. Un passage est su par cœur quand tu l’as joué sans aucune aide, deux jours différents. L’aide s’efface un peu plus à chaque révision.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
   // plus dur, plus facile, une version plus simple, le niveau d'un morceau
-  const g = gauge(text), about = levelReply(g, ctx, { done, talk, act, open, hear, who, hand: hand === 'both' ? null : hand, define: what, mood: (i) => done(MOOD[i][2], ...MOOD[i][1].map((id) => songs.find((s) => s.id === id)).filter(Boolean).map(open)) });
+  const open1 = songs.find((s) => (ctx.rec ? s.id === ctx.rec.id : s.title === ctx.title)), g = gauge(text, songs, open1);
+  // « je veux travailler la main gauche, c'est plus simple » : la main d'abord
+  const oneHand = () => done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
+  if (hand && ctx.title && !how && !what && g.say && has(q, /\b(travaill\w*|jouer?|faire|fais|refaire|reprendre|apprendre|commence\w*|juste|que|seulement|lance|veux|mets)( (juste|que|seulement|avec|par|d abord|la|ma|les|a))* (main (gauche|droite)|deux mains|mains ensemble)\b/)) return oneHand();
+  const about = levelReply(g, ctx, { done, talk, act, open, hear, who, hand: hand === 'both' ? null : hand, define: what, mood: (i) => done(MOOD[i][2], ...MOOD[i][1].map((id) => songs.find((s) => s.id === id)).filter(Boolean).map(open)) });
   if (about) return about;
   // trop dur : on le sait avant de chercher un morceau, sinon « ce morceau est trop dur » en proposerait de plus durs
-  const hard = g.moan || (g.part && ['more', 'top'].includes(g.how)) || has(q, /\b(arrive pas|bloque\w*|coince\w*|galere\w*)\b/), whole = g.moan && !g.part && (g.self || g.piece || (!!g.rest && findSongs(g.rest, songs).some((s) => s.title === ctx.title))), where = has(q, /\b(ou|quel endroit|quels endroits|quelles? mesures?|quels? passages?)\b/);
-  if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
+  const hard = g.moan || (g.part && ['more', 'top'].includes(g.how)) || has(q, /\b(arrive pas|bloque\w*|coince\w*|galere\w*)\b/), whole = g.moan && !g.part && (g.self || g.piece || g.hits.includes(open1)), where = has(q, /\b(ou|quel endroit|quels endroits|quelles? mesures?|quels? passages?)\b/);
+  if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return oneHand();
 
   if (ctx.title && has(q, /\baime (pas|plus) (ce|le) passage\b/)) return done('Tu peux le garder pour plus tard.', ...(ctx.run ? [act('Passer à un autre passage', 'skip', true)] : ctx.next ? [act(ctx.next, 'next')] : []));
 

@@ -21,8 +21,8 @@ export const get = (id) => mem.get(id);
 
 // Garde toujours le morceau en mémoire ; renvoie false si l'appareil refuse de l'enregistrer.
 export async function put(s, { quiet = false } = {}) {
-  if (!quiet) s.u = Date.now();
   const l = mem.get(s.id);
+  if (!quiet) s.u = Math.max(Date.now(), (l?.u || 0) + 1); // toujours après ce qu'on avait, même si l'horloge d'un autre appareil avance
   if (!quiet && l && l !== s && !l.deleted && !s.deleted) absorb(s, l);
   mem.set(s.id, s);
   if (!quiet) push(s);
@@ -56,18 +56,21 @@ export async function restore(text) {
   return n;
 }
 
+// la fiche telle que l'espace privé peut la garder : une pochette trop lourde n'y va pas, une partition trop grosse reste sur l'appareil
+function docOf({ data, ...rest }) {
+  const doc = JSON.parse(JSON.stringify(rest));
+  if (data) doc.b64 = toB64(data);
+  if ((doc.b64?.length || 0) + (doc.cover?.length || 0) > 230000) { delete doc.cover; delete doc.coverAt; }
+  return doc.b64?.length > 230000 ? null : doc;
+}
 // une seule écriture à la fois par morceau, regroupée
 function push(s) {
   if (!col) return;
   clearTimeout(timers.get(s.id));
   timers.set(s.id, setTimeout(() => {
     const job = (queue.get(s.id) || Promise.resolve()).then(async () => {
-      const { data, ...rest } = mem.get(s.id);
-      const doc = JSON.parse(JSON.stringify(rest));
-      if (data) doc.b64 = toB64(data);
-      if ((doc.b64?.length || 0) + (doc.cover?.length || 0) > 230000) delete doc.cover;
-      if (doc.b64?.length > 230000) return; // trop gros : reste sur l'appareil
-      await col.doc(s.id).set(doc);
+      const doc = docOf(mem.get(s.id));
+      if (doc) await col.doc(s.id).set(doc);
     }).catch(() => {});
     queue.set(s.id, job);
   }, 800));
@@ -86,7 +89,7 @@ export async function connect(onChange) {
     for (const x of snap.docs) {
       const text = JSON.stringify(x.data()), { b64, ...rest } = JSON.parse(text), r = { ...rest, id: x.id, ...(b64 ? { data: fromB64(b64) } : {}) }, l = mem.get(x.id), late = (l?.u || 0) > (r.u || 0);
       if (l && !l.deleted && !r.deleted) {
-        const more = absorb(JSON.parse(text), l), got = absorb(l, r);
+        const doc = docOf(l), more = doc && absorb(JSON.parse(text), doc), got = absorb(l, r);
         if (more) { behind.add(l.id); l.u = Math.max(l.u || 0, (r.u || 0) + 1); }
         if (got) { await put(l, { quiet: true }); changed = true; }
       } else if (late) behind.add(l.id);

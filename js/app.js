@@ -97,7 +97,7 @@ const hardness = (r) => info(r)?.d ?? r.ds?.full, played = (r) => ((r.opt.level 
 const ladder = (recs) => recs.map((r) => ({ id: r.id, d: r.pct ? played(r) : hardness(r), pct: r.pct || 0 }));
 async function modelOf(rec) {
   const key = JSON.stringify([rec.opt.level, rec.opt.tracks, rec.u && rec.kind]), had = models.get(rec.id);
-  if (had && had.key === key && had.rec === rec) return had;
+  if (had && had.key === key && had.rec === rec) { had.coach.recall(); return had; }
   const raw = had?.raw || (rec.kind === 'ex' ? await piece(rec.id) : await parse(rec.kind, rec.data));
   const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
   const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
@@ -130,6 +130,9 @@ const save = (rec = S.rec) => { if (!rec || rec.kind === 'gym') return null; if 
 const nextName = (n) => (n.whole ? 'Jouer le morceau en entier' : n.section ? `Passages ${n.section.a + 1} à ${n.section.b + 1} d’un trait` : n.review ? `Réviser le passage ${n.p.i + 1}` : `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`);
 function startNext(n, extra) { if (n.whole) { startWhole(); return; } S.sel = n.p.i; if (n.section) startSection(n.section); else startStep(n.p, n.step, extra); }
 const pct = (m) => Math.round(m.coach.total() * 100);
+// une fiche venue d'un autre appareil, ou d'une ancienne version, n'a pas son pourcentage : recalculé une fois, puis gardé
+const uncounted = (r) => r.pct === undefined && !!r.stats.coach;
+async function recount(l) { let n = 0; for (const r of l) if (uncounted(r)) { try { r.pct = pct(await modelOf(r)); n++; store.put(r, { quiet: true }); } catch { /* affiché sans progrès */ } } return n; }
 
 // --- accueil --------------------------------------------------------------------
 const LEVELS = ['', 'Débutant', 'Facile', 'Intermédiaire', 'Avancé'];
@@ -255,9 +258,8 @@ let homeJob = 0;
 async function home() {
   const job = ++homeJob, recs = records(), at = new Map(recs.map((r) => [r.id, r]));
   const mine = recs.filter((r) => r.kind !== 'ex' || r.used), started = recs.some((r) => r.used), k = kept();
-  // progrès des fiches plus anciennes, qui ne le notaient pas encore
-  for (const r of mine) if (r.pct === undefined && r.stats.coach) { try { r.pct = pct(await modelOf(r)); } catch { /* affiché sans progrès */ } }
   const top = k && !k.over ? at.get(k.id) : started ? recs[0] : at.get('clair-de-lune-b');
+  await recount([top]);
   let ses = null;
   if (started) { try { ses = await planFor(top); } catch { /* la page du morceau dira pourquoi */ } }
   if (job !== homeJob) return;
@@ -292,6 +294,7 @@ async function home() {
   $('mine').replaceChildren(el('ul', { className: 'tiles grid' }, el('li', {}, add), ...mine.map((r) => tile(r, mine.map((x) => x.id)))));
   find();
   drawWeek();
+  if (mine.some(uncounted)) recount(mine).then((n) => { if (n && job === homeJob && !$('home').hidden) home(); });
 }
 function setBg(img, rec) { const src = sceneOf(rec); img.classList.toggle('blur', !src.includes('/scenes/')); if (img.getAttribute('src') !== src) img.src = src; }
 
@@ -472,12 +475,12 @@ $('photo').onchange = async (e) => {
   const f = e.target.files[0], rec = S.rec;
   e.target.value = '';
   if (!f || !rec) return;
-  try { rec.cover = await fromPhoto(f); } catch { ask({ title: 'Je n’arrive pas à lire cette image', text: 'Essaie avec une photo ou une capture d’écran de la pochette.', no: null }); return; }
+  try { rec.cover = await fromPhoto(f); rec.coverAt = Date.now(); } catch { ask({ title: 'Je n’arrive pas à lire cette image', text: 'Essaie avec une photo ou une capture d’écran de la pochette.', no: null }); return; }
   save(rec); songPage(); coverRow();
 };
 function coverRow() { $('cover-now').src = coverOf(S.rec); $('cover-reset').hidden = !S.rec.cover; }
 $('cover-pick').onclick = () => $('photo').click();
-$('cover-reset').onclick = () => { S.rec.cover = null; save(); songPage(); coverRow(); };
+$('cover-reset').onclick = () => { S.rec.cover = null; S.rec.coverAt = Date.now(); save(); songPage(); coverRow(); };
 async function leaveSong() { trip++; S.rec = S.ses = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
 $('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
@@ -1352,10 +1355,11 @@ async function profContext() {
   // sur l'accueil, il parle du dernier morceau travaillé
   // et au milieu d'un petit exercice, du morceau pour lequel on le fait
   const recs = records(), gym = S.rec?.kind === 'gym' && S.back, rec = gym ? gym.rec : S.rec || recs.find((r) => r.used);
+  await recount(recs);
   let m = null;
   try { m = rec && (gym ? gym.model : S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
   // got : jusqu'où la personne est déjà allée, avec la version qu'elle joue
-  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) ?? hardness(r) : hardness(r), pct: r.pct || 0, got: r.pct >= 50 ? played(r) : undefined }));
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) ?? hardness(r) : hardness(r), full: hardness(r), pct: r.pct || 0, got: r.pct >= 50 ? played(r) : undefined }));
   const harder = nextUp(ladder(recs)), kp = rec && kept(rec.id);
   if (!m) return { songs, harder, habits: habitsNow() };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next(), hardest = [...all].sort((a, b) => b.load - a.load)[0];

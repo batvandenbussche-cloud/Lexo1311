@@ -69,3 +69,53 @@ test('plus fluide : le morceau avance à la vitesse choisie, mais s’arrête su
     assert.ok(sum >= 3); assert.equal(e.judged.miss, 0);
   }
 });
+
+// joue une étape entière ; renvoie ce qui a été joué
+const playStep = (r, src = 'midi') => { const s = r.e.steps[r.e.stepIdx]; for (const m of new Set(s.notes.map((n) => n.midi))) r.e.noteOn(m, src, 0, 70); return s; };
+test('sans aide : rien ne s’allume, sauf la première note ; après un blocage, la note revient, elle seule, et on continue', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'both', input: 'midi', veil: 4, range: [0, 16] }), { e } = r;
+  assert.ok(e.lit, 'la toute première note montre où poser les mains'); assert.ok(e.steps[0].notes.every((n) => e.sees(n))); assert.ok(!e.sees(e.steps[1].notes[0]));
+  const s0 = playStep(r); assert.ok(e.sees(s0.notes[0]), 'ce qui est joué réapparaît'); assert.ok(!e.lit);
+  r.run(0.5); playStep(r); r.run(1); assert.ok(!e.lit); r.run(8); assert.ok(e.lit, 'bloqué : la note se montre'); assert.ok(e.sees(e.steps[2].notes[0])); assert.ok(!e.sees(e.steps[3].notes[0]));
+  const at = e.stepIdx; playStep(r); assert.equal(e.stepIdx, at + 1, 'on continue de là'); assert.ok(!e.lit);
+  // deux fausses touches : l'aide revient aussi
+  e.noteOn(30, 'midi'); assert.ok(!e.lit); e.noteOn(31, 'midi'); assert.ok(e.lit); playStep(r);
+  while (!r.res) { if (e.steps[e.stepIdx]) playStep(r); r.run(0.4); }
+  assert.equal(r.res.aided, 2); assert.equal(r.res.log.filter((x) => x.aid).length, 2); assert.equal(r.res.score, Math.round(100 * (r.res.total - 2) / r.res.total));
+});
+test('une note longue se tient : ce n’est pas un blocage', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'midi', veil: 2, range: [0, 64] }), { e } = r;
+  const i = e.steps.findIndex((s, k) => k > 1 && s.t - e.steps[k - 1].t > 0.9); while (e.stepIdx < i) { playStep(r); r.run(0.3); }
+  r.run((e.steps[i].t - e.steps[i - 1].t) / 0.6 + 2); assert.ok(!e.lit);
+});
+test('il ne reste que le début des mesures, puis plus rien', () => {
+  const r = rig('elise', { mode: 'learn', veil: 3 }), { e } = r, m = e.steps[6].m + 1, first = e.mine.find((n) => n.m === m && n.hand === 'R'), later = e.mine.filter((n) => n.m === m && n.hand === 'R').pop();
+  assert.ok(e.sees(first)); assert.ok(!e.sees(later)); e.set({ veil: 4 }); assert.ok(!e.sees(first)); e.set({ veil: 2 }); assert.ok(e.sees(later)); assert.ok(e.sees(first));
+});
+test('seulement certaines notes : les autres ne sont ni attendues ni comptées', () => {
+  const r = rig('elise', { mode: 'learn', input: 'midi' }), { e } = r, only = new Set(e.mine.filter((n) => n.hand === 'R').slice(0, 9).map((n) => n.id));
+  e.set({ only }); e.play(); assert.equal(e.mine.length, 9); while (!r.res) { if (e.steps[e.stepIdx]) playStep(r); r.run(0.2); }
+  assert.equal(r.res.total, 9); assert.equal(r.res.score, 100); e.set({ only: null }); assert.ok(e.mine.length > 100);
+});
+test('taper un rythme : n’importe quelle touche au câble, une seule au micro, et chaque frappe est datée', () => {
+  for (const [src, key] of [['midi', 40], ['touch', 71], ['mic', 64]]) {
+    const r = rig('elise', { mode: 'learn', hands: 'R', input: src, tap: 64, flow: true, rate: 0.5, range: [0, 12] }), { e } = r, times = [];
+    assert.deepEqual(e.expected(), [64]);
+    if (src === 'mic') assert.equal(e.noteOn(40, 'mic'), 'free');
+    while (!r.res) { if (e.steps[e.stepIdx]) { times.push(r.now); assert.equal(e.noteOn(key, src), 'hit'); if (src !== 'mic') assert.equal(e.noteOn(key + 4, src), 'free', 'deux touches ensemble : une frappe'); } r.run(0.3); }
+    assert.equal(r.res.score, 100); assert.equal(r.res.log.length, times.length); r.res.log.forEach((x, i) => assert.ok(Math.abs(x.at - times[i]) < 1e-6));
+  }
+});
+test('force, lâcher et pédale sont gardés au câble', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'midi', range: [0, 8] }), { e } = r;
+  while (!r.res) { const s = e.steps[e.stepIdx]; if (s) { const m = s.notes[0].midi; e.pedal(true); e.pedal(true); e.noteOn(m, 'midi', 0, 60 + e.stepIdx); r.run(0.2); e.noteOff(m); e.pedal(false); } r.run(0.2); }
+  assert.equal(r.res.takes.length, r.res.total); assert.equal(r.res.takes[3].vel, 63); assert.ok(r.res.takes.slice(0, -1).every((t) => Math.abs(t.off - t.at - 0.2) < 0.03)); assert.ok(r.res.pedals.length >= r.res.total * 2 - 2);
+});
+test('une note jouée un peu en avance garde sa vraie heure', () => {
+  const r = rig('elise', { mode: 'learn', input: 'midi' }), { e } = r;
+  const i = e.steps.findIndex((s, k) => k && e.steps[k + 1] && new Set(s.notes.map((n) => n.hand)).size === 2 && e.steps[k + 1].notes.length === 1 && !s.notes.some((q) => q.midi === e.steps[k + 1].notes[0].midi));
+  while (e.stepIdx < i) { playStep(r); r.run(0.3); }
+  const s = e.steps[i], nx = e.steps[i + 1], h = nx.notes[0].hand, t0 = r.now;
+  s.notes.filter((n) => n.hand === h).forEach((n) => e.noteOn(n.midi, 'midi')); r.run(0.2); const t1 = r.now; e.noteOn(nx.notes[0].midi, 'midi'); r.run(0.3); s.notes.filter((n) => n.hand !== h).forEach((n) => e.noteOn(n.midi, 'midi'));
+  const log = e.judged.log; assert.ok(Math.abs(log[i].at - t0) < 1e-6); assert.ok(Math.abs(log[i + 1].at - t1) < 1e-6);
+});

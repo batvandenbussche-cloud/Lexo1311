@@ -9,12 +9,15 @@ const EARLY = 2;   // en rythme, une note jouée jusqu'à deux secondes trop tô
 const LOST = 3;    // après trois temps manqués de suite, le morceau s'arrête et attend
 // une note qui sonne fait vibrer ses harmoniques : au micro, ne pas les prendre pour la note suivante
 const ECHO = [0, 12, 19, 24, 28, 31];
+const HELP = 3.5;  // sans aide : après tant de secondes de blocage, la note revient à l'écran, elle seule
 
 export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
     this.on = on;               // rappels : state, judge, step, wrong, end
-    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, flow: false, input: 'touch', once: false };
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, flow: false, input: 'touch', once: false, only: null, veil: 0, tap: null };
+    // only : les seules notes à jouer (rendez-vous des mains, notes principales). veil : ce que l'écran cache, de 0 (rien) à 4 (tout).
+    // tap : la touche où taper le rythme (au câble et à l'écran, n'importe laquelle convient)
     this.playing = false;
     this.pos = 0;
     this.state = new Map();     // id de note -> 'hit' | 'miss'
@@ -24,7 +27,7 @@ export class Engine {
   load(song) { this.pause(); this.song = song; this.opt.loop = this.opt.range = null; this.refresh(); this.seek(0); }
 
   set(o) {
-    const was = this.playing, structural = ['mode', 'hands', 'loop', 'range', 'accomp'].some((k) => k in o && o[k] !== this.opt[k]);
+    const was = this.playing, structural = ['mode', 'hands', 'loop', 'range', 'accomp', 'only'].some((k) => k in o && o[k] !== this.opt[k]);
     if (structural && was) this.pause();
     if (!structural && was && this.opt.mode !== 'learn' && 'rate' in o) { this.piano.stopAll(); Object.assign(this.opt, o); this.anchor(this.pos); return; }
     Object.assign(this.opt, o);
@@ -40,13 +43,24 @@ export class Engine {
     const last = l && s.measures[l[1]], r = this.opt.range; // range : un fragment, en temps du morceau
     this.endT = l ? s.toSec(last.beat + last.len) : s.duration;
     if (r) { this.startT = s.toSec(r[0]); this.endT = Math.min(s.duration, s.toSec(r[1])); }
-    const mine = (n) => this.opt.hands === 'both' || n.hand === this.opt.hands;
+    const only = this.opt.only, mine = (n) => (this.opt.hands === 'both' || n.hand === this.opt.hands) && (!only || only.has(n.id));
     const inside = (n) => n.t >= this.startT - 0.02 && n.t < this.endT - 0.02;
     this.mine = s.notes.filter((n) => mine(n) && inside(n));
     this.others = s.notes.filter((n) => !mine(n) && inside(n));
     this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp && this.opt.mode !== 'follow' ? this.others : [];
     this.steps = buildSteps(this.mine);
+    // le début de chaque mesure, pour chaque main : les derniers repères avant de jouer de mémoire
+    this.marks = new Set();
+    const seen = new Map();
+    for (const n of this.mine) { const k = `${n.hand}${n.m}`, b = seen.get(k) ?? n.beat; seen.set(k, b); if (n.beat - b < 0.04) this.marks.add(n.id); }
   }
+
+  // sans aide, les touches à jouer ne s'allument plus. Restent la toute première (où poser les mains) et celle où l'on bloque
+  get lit() { return !this.opt.veil || this.aid || !this.judged.steps; }
+  // cette note est-elle écrite à l'écran ? Ce qui est joué réapparaît
+  sees(n) { const v = this.opt.veil; return v < 3 || this.state.has(n.id) || (v === 3 && this.marks.has(n.id)) || (this.lit && !!this.steps[this.stepIdx]?.notes.includes(n)); }
+  // montrer la note où l'on bloque, sans rien recommencer
+  help() { if (!this.playing || this.opt.mode !== 'learn' || this.lit) return false; this.aid = true; this.judged.aided++; this.on.aid?.(); return true; }
 
   seek(t) {
     this.pos = Math.max(this.startT, Math.min(t, this.endT - 0.01));
@@ -58,8 +72,10 @@ export class Engine {
   reset() {
     this.stepIdx = this.steps.findIndex((s) => s.t >= this.pos - 0.02);
     if (this.stepIdx < 0) this.stepIdx = this.steps.length;
+    this.early = this.soon = null;
     this.openStep();
-    this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map(), log: [], hes: 0, halt: 0 };
+    this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map(), log: [], hes: 0, halt: 0, aided: 0 };
+    this.takes = []; this.pedals = [];
     this.waits = []; this.lost = 0; this.held = false; this.lag = 0; this.lastMiss = -1;
   }
 
@@ -69,7 +85,9 @@ export class Engine {
     this.need = new Set(s ? s.notes.map((n) => n.midi).filter((m) => !this.early?.has(m)) : []);
     this.early = new Set();
     this.peek = new Set(); this.ahead = false;
-    this.stepWrong = 0; this.stepDoubt = 0; this.tried = new Map();
+    this.stepWrong = 0; this.stepDoubt = 0; this.tried = new Map(); this.aid = false;
+    // moment où cette étape a été frappée : sa première note, même jouée un peu en avance
+    this.struck = this.soon ?? null; this.soon = this.peekAt = null;
     this.stepAt = this.piano?.time ?? 0;
     // instant de la dernière frappe : ce qui résonne encore d'elle ne compte pas pour la suite
     this.opened = this.heardAt ?? -9;
@@ -135,6 +153,7 @@ export class Engine {
   expected() {
     if (!this.playing) return [];
     if (this.opt.mode === 'learn') {
+      if (this.opt.tap !== null) return this.steps[this.stepIdx] ? [this.opt.tap] : [];
       if (this.opt.input !== 'mic') return [...this.need];
       // au micro, on n'écoute la suite que si la personne semble déjà y être
       const nx = this.sure >= 2 && this.piano.time - this.opened > 0.3 ? this.steps[this.stepIdx + (this.ahead ? 2 : 1)] : null;
@@ -221,6 +240,8 @@ export class Engine {
       this.nextStep(s);
       return;
     }
+    // sans aide : trop longtemps sans la bonne note, elle se montre. Une note longue se tient, ce n'est pas un blocage
+    if (this.opt.veil && s && !this.fresh && now - this.stepAt > HELP + (prev ? (s.t - prev.t) / (this.opt.flow ? r : 0.6) : 0)) this.help();
     const target = s ? s.t : this.endT, was = this.pos;
     const behind = prev && this.pos < prev.t;
     const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
@@ -249,21 +270,35 @@ export class Engine {
 
   // une note arrive (source : 'midi' | 'mic' | 'touch')
   // late : temps passé à vérifier la note quand la pièce est bruyante
-  noteOn(midi, source, late = 0) {
+  // vel : force de la frappe, connue seulement au câble
+  noteOn(midi, source, late = 0, vel = null) {
     let kind = 'free';
     if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source, late);
     else if (this.playing && this.opt.mode === 'play') kind = this.playNote(midi, source, late);
-    if (kind === 'hit') this.recent?.set(midi, this.piano.time);
+    if (kind === 'hit') { this.recent?.set(midi, this.piano.time); this.takes.push({ midi, at: this.piano.time - late, vel, off: null }); }
     this.pressed.set(midi, { kind, until: source === 'mic' ? this.piano.time + 0.25 : 0 });
     return kind;
   }
-  noteOff(midi) { const p = this.pressed.get(midi); if (p) p.until = this.piano.time + (p.kind === 'free' ? 0 : 0.12); }
+  noteOff(midi) {
+    const p = this.pressed.get(midi);
+    if (p) p.until = this.piano.time + (p.kind === 'free' ? 0 : 0.12);
+    for (let i = (this.takes?.length || 0) - 1; i >= 0; i--) if (this.takes[i].midi === midi) { this.takes[i].off ??= this.piano.time; break; }
+  }
+  pedal(on) { const l = this.pedals; if (this.playing && l && l[l.length - 1]?.on !== on) l.push({ on, at: this.piano.time }); }
 
   learnNote(midi, source, late = 0) {
-    const s = this.steps[this.stepIdx];
+    const s = this.steps[this.stepIdx], at = this.piano.time - late;
     if (!s) return 'free';
+    if (this.opt.tap !== null) {
+      // une seule frappe pour toute l'étape ; deux touches enfoncées ensemble n'en font qu'une
+      if (source === 'mic' ? midi !== this.opt.tap : at - this.heardAt < 0.06) return 'free';
+      this.heardAt = this.struck = at; this.need.clear();
+      for (const n of s.notes) this.state.set(n.id, 'hit');
+      this.nextStep(s);
+      return 'hit';
+    }
     if (this.need.delete(midi)) {
-      this.heardAt = this.piano.time - late;
+      this.heardAt = at; this.struck ??= at;
       for (const n of s.notes) if (n.midi === midi) this.state.set(n.id, 'hit');
       if (!this.need.size) this.nextStep(s);
       return 'hit';
@@ -274,17 +309,17 @@ export class Engine {
       // Le micro a pu manquer une note : la personne joue déjà la suite. Une seule note entendue ne suffit pas
       // pour avancer (écho, bruit) : il en faut deux de suite, et alors on la rejoint là où elle est.
       if (this.ahead && this.steps[this.stepIdx + 2]?.notes.some((n) => n.midi === midi)) {
-        this.early = this.peek;
+        this.early = this.peek; this.soon = this.peekAt;
         for (const n of [...s.notes, ...nx.notes]) this.state.set(n.id, 'hit');
         this.nextStep(s); this.sure = -1;
         return this.learnNote(midi, source, late);
       }
-      if (next.length) { this.peek.add(midi); this.heardAt = this.piano.time - late; this.ahead = nx.notes.every((n) => this.peek.has(n.midi)); }
+      if (next.length) { this.peek.add(midi); this.heardAt = at; this.peekAt ??= at; this.ahead = nx.notes.every((n) => this.peek.has(n.midi)); }
       return 'free';
     }
     // jouée un peu en avance : elle compte, si cette main a fini ce qu'elle avait à faire ici
     if (next.length && !this.early.has(midi) && !s.notes.some((n) => this.need.has(n.midi) && n.hand === next[0].hand)) {
-      this.early.add(midi); this.heardAt = this.piano.time;
+      this.early.add(midi); this.heardAt = this.piano.time; this.soon ??= at;
       for (const n of next) this.state.set(n.id, 'hit');
       return 'hit';
     }
@@ -292,6 +327,7 @@ export class Engine {
     this.judged.wrong++;
     this.blame(s, midi);
     this.on.wrong?.(midi, s);
+    if (this.opt.veil && this.stepWrong >= 2) this.help();
     return 'wrong';
   }
 
@@ -307,13 +343,13 @@ export class Engine {
   }
 
   nextStep(s) {
-    const clean = !this.stepWrong, prev = this.steps[this.stepIdx - 1], want = prev ? (s.t - prev.t) / (this.opt.flow ? this.opt.rate : 1) : 0;
+    const clean = !this.stepWrong && !this.aid, prev = this.steps[this.stepIdx - 1], want = prev ? (s.t - prev.t) / (this.opt.flow ? this.opt.rate : 1) : 0;
     const wait = Math.max(0, this.piano.time - this.stepAt - want); // une note longue se tient : ce n'est pas une attente
     const slow = !this.fresh && this.hesitates(wait);
     if (!this.fresh) this.waits.push(Math.min(wait, 6));
     this.fresh = false;
-    if (slow) { this.judged.hes++; if (clean) this.judged.halt++; }
-    this.judged.log.push({ beat: s.notes[0].beat, wrong: Math.min(3, this.stepWrong), doubt: this.stepDoubt, slow, wait, want, hands: [...this.tried], notes: s.notes });
+    if (slow) { this.judged.hes++; if (clean && this.opt.veil < 2) this.judged.halt++; } // de mémoire, chercher un instant est normal
+    this.judged.log.push({ beat: s.notes[0].beat, wrong: Math.min(3, this.stepWrong), doubt: this.stepDoubt, slow, wait, want, hands: [...this.tried], notes: s.notes, at: this.struck, ...(this.aid ? { aid: true } : {}) });
     this.judged.steps++;
     if (clean) this.judged.clean++;
     this.tally(s.m, clean);
@@ -367,6 +403,6 @@ export class Engine {
     const j = this.judged, learn = this.opt.mode === 'learn';
     const total = learn ? j.steps : j.hit + j.miss;
     const d = [...j.deltas].sort((a, b) => a - b);
-    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? (j.clean - j.halt * 0.5) / total : j.hit / (total + Math.max(0, j.wrong - 1) * 0.5))) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per, log: j.log, hes: j.hes };
+    return { mode: this.opt.mode, hands: this.opt.hands, rate: this.opt.rate, total, ok: learn ? j.clean : j.hit, miss: j.miss, wrong: j.wrong, score: total ? Math.round(100 * (learn ? (j.clean - j.halt * 0.5) / total : j.hit / (total + Math.max(0, j.wrong - 1) * 0.5))) : 0, bias: d.length ? d[d.length >> 1] : 0, per: j.per, log: j.log, hes: j.hes, veil: this.opt.veil, aided: j.aided, takes: this.takes, pedals: this.pedals };
   }
 }

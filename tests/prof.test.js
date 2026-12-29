@@ -47,7 +47,7 @@ test('la même hésitation deux fois de suite : on ne reprend que cet endroit, p
   assert.equal(d.push(100, spot, slow).do, 'more');
   assert.equal(d.push(100, spot, slow).do, 'spot'); assert.equal(d.hand, 'L');
   assert.equal(d.push(100, null, slow).do, 'more'); assert.equal(d.push(100, null, ok).do, 'join'); assert.equal(d.push(100, null, ok).do, 'wide'); assert.equal(d.push(100, null, ok).do, 'back');
-  assert.equal(d.push(100, null, ok).do, 'done');
+  assert.equal(d.push(100, null, ok).do, 'dim'); assert.equal(d.push(100, null, ok).do, 'done');
 });
 test('le lendemain, on commence par ce qui accrochait ; ce qui est réglé est retenu', () => {
   const s = load('elise'), c = new Coach(s, { stats: {} }, 'full'), q = c.passages[0], b = s.measures[q.a].beat, spot = { a: b, b: b + 1, at: b + 0.5, hand: 'R', m: q.a, v: 2, why: 'slow', wait: 2 };
@@ -64,6 +64,6 @@ test('en mineur, les notes portent le nom de la partition', () => {
 });
 test('un arrêt net dans un passage qui vient bien est travaillé avant de passer à la suite', () => {
   const s = load('elise'), q = makePassages(s).find((x) => x.R && x.L), a = s.measures[q.a].beat + 1, ok = { pace: 0.9, wait: 1, known: true }, spot = (wait) => ({ a, b: a + 1, at: a + 0.5, hand: 'R', m: q.a, why: 'slow', v: 1.2, wait });
-  const d = new Drill(s, q, 'R'); assert.equal(d.push(100, spot(2.5), ok).do, 'spot'); assert.equal(d.push(100, null, ok).do, 'wide'); assert.equal(d.push(100, null, ok).do, 'back'); assert.equal(d.push(100, spot(2.5), ok).do, 'done');
+  const d = new Drill(s, q, 'R'); assert.equal(d.push(100, spot(2.5), ok).do, 'spot'); assert.equal(d.push(100, null, ok).do, 'wide'); assert.equal(d.push(100, null, ok).do, 'back'); assert.equal(d.push(100, spot(2.5), ok).do, 'dim'); assert.equal(d.push(100, null, ok).do, 'done');
   assert.equal(new Drill(s, q, 'R').push(100, spot(0.9), ok).do, 'done');
 });

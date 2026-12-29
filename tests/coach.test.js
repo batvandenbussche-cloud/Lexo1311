@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSong, nameFr } from '../js/song.js';
 import { CATALOG } from '../js/catalog.js';
 import { piece } from './piece.js';
-import { Coach, Drill, fluency, fragments, makePassages, stepsOf, weakSpot } from '../js/coach.js';
+import { Coach, Drill, VEILS, fluency, fragments, makePassages, pick, stepsOf, weakSpot } from '../js/coach.js';
 import { addFingers } from '../js/fingers.js';
 
 const ode = () => buildSong(piece('ex-ode'));
@@ -33,7 +33,7 @@ test('un passage qui ne passe pas est laissé de côté, puis revient après le 
 test('le guide avance étape par étape puis propose le morceau entier', () => {
   const rec = { stats: {} }, c = new Coach(ode(), rec, 'full'), seen = [];
   for (let i = 0; i < 90; i++) { const n = c.next(); if (n.whole) break; seen.push(n.p.i + n.step); c.finish(n.p, n.step); }
-  assert.deepEqual(seen.slice(0, 7), ['0R', '0L', '0both', '0tempo', '1R', '1L', '1both']);
+  assert.deepEqual(seen.slice(0, 10), ['0R', '0L', '0meet', '0light', '0both', '0tempo', '0alone', '1R', '1L', '1meet']);
   assert.ok(seen.includes('1link')); assert.ok(c.next().whole); assert.equal(c.total(), 1);
   assert.ok(c.next(Date.now() + 5 * 864e5).review);
 });
@@ -57,25 +57,34 @@ test('une étape ratée est démontée en fragments, puis recollée, sans insist
   assert.equal(d.push(40).do, 'again'); assert.equal(d.push(40).do, 'split');
   assert.equal(d.push(50).do, 'again'); assert.equal(d.push(50).do, 'next', 'deux essais ratés : on avance quand même');
   for (let i = 1; i < parts; i++) assert.ok(['next', 'join'].includes(d.push(80).do));
-  assert.equal(d.stage, 'last'); assert.equal(d.push(65).do, 'done');
+  assert.equal(d.stage, 'last'); assert.equal(d.push(65).do, 'again'); assert.equal(d.push(90).do, 'dim'); assert.equal(d.veil, 1); assert.equal(d.push(90).do, 'done');
 });
-test('réussi du premier coup : une seule fois suffit ; trois bons sur cinq ne font jamais recommencer cinq fois', () => {
-  const s = buildSong(piece('carol')), p = makePassages(s).find((x) => x.R && x.L);
-  for (const step of ['R', 'L', 'both']) assert.equal(new Drill(s, p, step).push(75).do, 'done');
-  const t = new Drill(s, p, 'tempo'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(80).do, 'done');
+test('juste deux fois de suite, la seconde sans les touches allumées ; du premier coup et parfait, une fois suffit', () => {
+  const s = buildSong(piece('carol')), p = makePassages(s).find((x) => x.R && x.L), ok = { known: true, pace: 0.8, wait: 0.1 }, slow = { known: false, pace: 0.3, wait: 1 };
+  for (const step of ['R', 'L', 'both']) {
+    assert.equal(new Drill(s, p, step).push(100, null, ok).do, 'done');
+    const d = new Drill(s, p, step); assert.equal(d.push(88, null, ok).do, 'dim'); assert.equal(d.veil, 1); assert.equal(d.push(88, null, ok).do, 'done');
+    // sept notes sur dix ne suffisent plus, et des notes cherchées non plus
+    const e = new Drill(s, p, step); assert.notEqual(e.push(75, null, ok).do, 'done'); assert.notEqual(e.push(100, null, slow).do, 'done');
+    // les touches éteintes, ça ne tient plus : on rallume
+    const f = new Drill(s, p, step); f.push(90, null, ok); assert.equal(f.push(60, null, ok).do, 'relight'); assert.equal(f.veil, 0); assert.equal(f.push(90, null, ok).do, 'dim'); assert.equal(f.push(90, null, ok).do, 'done');
+    // à l'allure rapide, une fois juste suffit
+    assert.equal(new Drill(s, p, step, { way: 2 }).push(88, null, ok).do, 'done');
+  }
+  const t = new Drill(s, p, 'tempo'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(90).do, 'done'); assert.ok(t.rate <= 0.6);
   // même quelqu'un qui rate tout est libéré, et vite
-  for (const id of ['carol', 'elise', 'sonate-clair-3']) { const g = buildSong(piece(id)); for (const q of makePassages(g).slice(0, 12)) for (const step of ['R', 'both', 'tempo']) { const d = new Drill(g, q, step); let n = 1; while (d.push(30, null).do !== 'done') n++; assert.ok(n <= 11, `${id} ${q.i} ${step} : ${n}`); } }
+  for (const id of ['carol', 'elise', 'sonate-clair-3']) { const g = buildSong(piece(id)); for (const q of makePassages(g).slice(0, 12)) for (const step of ['R', 'meet', 'light', 'both', 'tap', 'tempo', 'alone']) { if (['meet', 'light'].includes(step) && !pick(g, q, step).good) continue; const d = new Drill(g, q, step); let n = 1; while (d.push(30, null).do !== 'done') { n++; assert.ok(n <= 11, `${id} ${q.i} ${step} : ${n}`); } } }
 });
 test('une main déjà apprise ailleurs n’est pas redemandée', () => {
-  let saved = 0; for (const { id } of CATALOG) for (const p of makePassages(buildSong(piece(id)))) { if (p.knowR || p.knowL) saved++; assert.ok(stepsOf(p).length >= 1 && stepsOf(p).length <= 7); if (p.knowR) assert.ok(!stepsOf(p).includes('R')); }
+  let saved = 0; for (const { id } of CATALOG) for (const p of makePassages(buildSong(piece(id)))) { if (p.knowR || p.knowL) saved++; assert.ok(stepsOf(p).length >= 1 && stepsOf(p).length <= 11); assert.ok(stepsOf(p, 2).length <= 6); if (p.knowR) assert.ok(!stepsOf(p).includes('R')); }
   assert.ok(saved > 60, String(saved));
 });
 test('le tempo monte quand c’est propre et redescend quand ça coince', () => {
   const s = ode(), p = makePassages(s)[0], d = new Drill(s, p, 'tempo');
-  assert.equal(d.rate, 0.4); assert.equal(d.push(96).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(75).do, 'faster'); assert.equal(d.rate, 0.7); assert.equal(d.push(75).do, 'done');
+  assert.equal(d.rate, 0.4); assert.equal(d.push(96).do, 'faster'); assert.equal(d.rate, 0.5); assert.equal(d.push(75).do, 'almost'); assert.equal(d.rate, 0.5); assert.equal(d.push(88).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(88).do, 'done');
   // si la personne cherche ses notes, le morceau ralentit à sa vitesse, et trois essais suffisent toujours
   const e = new Drill(s, p, 'tempo'); assert.equal(e.push(90, null, { known: false, pace: 0.5, wait: 1 }).do, 'slower'); assert.equal(e.rate, 0.25);
-  assert.equal(e.push(90, null, { known: true, pace: 0.9, wait: 0.1 }).do, 'faster'); assert.equal(e.push(90, null, { known: true, pace: 0.9, wait: 0.1 }).do, 'done');
+  const ok = { known: true, pace: 0.9, wait: 0.1 }; assert.equal(e.push(90, null, ok).do, 'faster'); assert.equal(e.push(90, null, ok).do, 'faster'); assert.equal(e.push(90, null, ok).do, 'done');
   const h = new Drill(s, p, 'tempo'); h.push(80, null, { pace: 0.3 }); h.push(80, null, { pace: 0.3 }); const r = h.push(80, null, { pace: 0.3 }); assert.equal(r.do, 'done'); assert.ok(!r.soft);
   const g = new Drill(s, p, 'tempo', { rate: 0.7, review: true }); assert.equal(g.push(90).do, 'faster'); assert.equal(g.push(90).do, 'done');
 });
@@ -111,7 +120,7 @@ test('le guide trouve l’endroit difficile et la main fautive', () => {
   // seul, puis les deux mains, puis tout le passage
   assert.equal(d.push(Math.min(score, 65), w).do, 'spot'); assert.equal(d.hand, 'L');
   assert.equal(d.push(80).do, 'join'); assert.equal(d.hand, 'both'); assert.equal(d.push(90).do, 'wide'); assert.ok(d.range[1] - d.range[0] > w.b - w.a); assert.equal(d.push(90).do, 'back');
-  assert.equal(d.task, null); assert.equal(d.push(75).do, 'done');
+  assert.equal(d.task, null); assert.equal(d.push(90).do, 'dim'); assert.equal(d.push(90).do, 'done');
 });
 test('un endroit qui résiste ne bloque jamais la séance', () => {
   for (const [id, step] of [['sonate-clair-3', 'R'], ['fantaisie-impromptu', 'both'], ['sonate-clair-3', 'tempo'], ['ex-ode', 'both']]) {
@@ -143,22 +152,72 @@ test('chaque note de chaque morceau a une main, un nom et un doigt, dans les tro
   }
 });
 
-test('un passage appris revient le lendemain, puis de plus en plus tard', () => {
-  const day = 864e5, t0 = new Date(2026, 0, 5, 20).getTime(), rec = { stats: {} }, c = new Coach(ode(), rec, 'full'), p = c.passages[0];
-  for (const s of c.steps(p)) c.finish(p, s, t0);
-  assert.ok(!c.next(t0).review, 'pas le jour même');
-  const gaps = []; let t = t0, last = t0;
-  for (let d = 1; d < 130 && gaps.length < 5; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { gaps.push(Math.round((t - last) / day)); last = t; c.finish(p, 'tempo', t); } }
-  assert.deepEqual(gaps, [1, 3, 7, 14, 30]);
-  // refait trop tôt : le calendrier ne bouge pas ; raté le jour venu : on revient le lendemain
-  const due = c.due(p); c.finish(p, 'tempo', t + day); assert.equal(c.due(p), due);
-  c.finish(p, 'tempo', due + day / 2, false); assert.equal(Math.round((c.due(p) - due) / day), 1);
+const day = 864e5, evening = new Date(2026, 0, 5, 20).getTime();
+test('un passage appris revient le lendemain avec moins d’aide, jusqu’à être su par cœur deux jours différents, puis de plus en plus tard', () => {
+  const t0 = evening, rec = { stats: {} }, c = new Coach(ode(), rec, 'full'), p = c.passages[0];
+  for (const s of c.steps(p)) c.finish(p, s, t0, true, s === 'alone' ? c.veil(p) : null);
+  assert.ok(!c.next(t0).review, 'pas le jour même'); assert.equal(c.get(p).h, 2);
+  const gaps = [], veils = []; let t = t0, last = t0;
+  for (let d = 1; d < 130 && gaps.length < 7; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.next(t).step, 'alone'); gaps.push(Math.round((t - last) / day)); veils.push(c.veil(p)); last = t; assert.equal(c.heart(p), gaps.length > 3); c.finish(p, 'alone', t, true, c.veil(p)); } }
+  assert.deepEqual(gaps, [1, 2, 1, 7, 14, 30, 60]); assert.deepEqual(veils, [3, 4, 4, 4, 4, 4, 4]);
+  // refait trop tôt : le calendrier ne bouge pas ; aidé le jour venu : on revient le lendemain, avec un peu plus d'aide
+  const due = c.due(p); c.finish(p, 'alone', t + day, true, 4); assert.equal(c.due(p), due); c.finish(p, 'tempo', due + 1); assert.equal(c.due(p), due);
+  c.finish(p, 'alone', due + day / 2, false, 3); assert.equal(Math.round((c.due(p) - due) / day), 1); assert.ok(!c.heart(p)); assert.equal(c.veil(p), 4);
 });
-test('trois révisions par jour au plus, puis on avance', () => {
-  const day = 864e5, t0 = new Date(2026, 0, 5, 20).getTime(), c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'), l = c.toLearn();
-  for (const p of l.slice(0, 5)) for (const s of c.steps(p)) c.finish(p, s, t0);
-  let n = 0; while (c.next(t0 + day).review) { c.finish(c.next(t0 + day).p, 'tempo', t0 + day); n++; }
-  assert.equal(n, 3); assert.ok(c.next(t0 + 2 * day).review);
+test('qui bloque trop sans aide retrouve la partition, sans jamais recommencer sans fin', () => {
+  const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0], s = c.song;
+  const d = new Drill(s, p, 'alone', { veil: 4 }); assert.equal(d.veil, 4); assert.equal(d.push(40).do, 'show'); assert.equal(d.veil, 3); assert.equal(d.push(70).do, 'almost'); assert.equal(d.push(90).do, 'done');
+  const e = new Drill(s, p, 'alone', { veil: 2 }); e.push(30); e.push(30); const r = e.push(30); assert.equal(r.do, 'done'); assert.ok(r.soft); assert.equal(r.veil, 1);
+  for (const x of c.steps(p)) if (x !== 'alone') c.finish(p, x, evening); c.finish(p, 'alone', evening, false, 1);
+  assert.ok(c.complete(p), 'le passage reste appris'); assert.equal(c.veil(p), 2, 'demain, au même point'); assert.equal(VEILS.length, 5);
+});
+test('quatre révisions par jour au plus, puis on avance', () => {
+  const t0 = evening, c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'), l = c.toLearn();
+  for (const p of l.slice(0, 6)) for (const s of c.steps(p)) c.finish(p, s, t0);
+  let n = 0; while (n < 20 && c.next(t0 + day).review) { const p = c.next(t0 + day).p; c.finish(p, 'alone', t0 + day, true, c.veil(p)); n++; }
+  assert.equal(n, 4); assert.ok(c.next(t0 + 2 * day).review);
+});
+test('deux passages nouveaux par jour à l’allure tranquille : la guide propose de s’arrêter, sans jamais l’imposer', () => {
+  const c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'), learn = () => { const { p } = c.next(evening); for (const s of c.steps(p)) c.finish(p, s, evening); };
+  learn(); assert.ok(!c.next(evening).enough); learn(); const n = c.next(evening); assert.ok(n.enough); assert.ok(n.p && n.step, 'on peut continuer quand même');
+  c.finish(n.p, n.step, evening); assert.ok(!c.next(evening).enough, 'un passage commencé se termine'); assert.ok(!c.enough(evening + day));
+  const f = new Coach(buildSong(piece('elise')), { stats: {} }, 'full', 2); for (let i = 0; i < 5; i++) { const { p } = f.next(evening); for (const s of f.steps(p)) f.finish(p, s, evening); } assert.ok(!f.next(evening).enough);
+});
+test('les passages les plus durs commencent tôt, sans prendre la place du début', () => {
+  let some = 0;
+  for (const { id } of CATALOG) for (const way of [0, 1]) {
+    const c = new Coach(buildSong(piece(id)), { stats: {} }, 'full', way), l = c.toLearn(); assert.deepEqual([...c.plan].sort((a, b) => a.i - b.i), l, id);
+    if (c.passages.length < 6) { assert.deepEqual(c.plan, l); continue; }
+    const k = way ? 2 : 3; assert.deepEqual(c.plan.slice(0, k), l.slice(0, k)); const hard = l.filter((p) => p.hard === 2 && !l.slice(0, k).includes(p)); if (hard.length) { some++; assert.equal(c.plan[k].hard, 2, id); }
+  }
+  assert.ok(some > 60, String(some));
+});
+test('les rendez-vous et l’essentiel : moins de notes, une main entière, et rien d’injouable', () => {
+  let meet = 0, light = 0;
+  for (const { id } of CATALOG) { const s = buildSong(piece(id)); for (const p of makePassages(s)) {
+    if (!p.R || !p.L) continue; const mine = s.notes.filter((n) => n.m >= p.a && n.m <= p.b), a = pick(s, p, 'meet'), b = pick(s, p, 'light');
+    for (const n of mine) if (a.ids.has(n.id)) assert.ok(mine.some((x) => x.hand !== n.hand && a.ids.has(x.id) && Math.abs(x.beat - n.beat) < 0.09), 'chaque rendez-vous a ses deux mains');
+    if (a.good) { meet++; assert.ok(a.ids.size < mine.length * 0.95); }
+    assert.ok(mine.filter((n) => n.hand === b.full).every((n) => b.ids.has(n.id)), 'une main est entière'); assert.ok(b.ids.size <= mine.length);
+    if (b.good) { light++; const o = mine.filter((n) => n.hand !== b.full); assert.ok(o.filter((n) => b.ids.has(n.id)).length <= o.length * 0.6); }
+    if (p.same === null) { assert.equal(stepsOf(p).includes('meet'), a.good); assert.equal(stepsOf(p).includes('light'), b.good); assert.ok(!stepsOf(p, 2).some((x) => ['meet', 'light', 'tap', 'Rt'].includes(x))); }
+  } }
+  assert.ok(meet > 400 && light > 500, `${meet} ${light}`);
+});
+test('le rythme à taper n’est proposé que là où il est délicat', () => {
+  const has = (id) => makePassages(buildSong(piece(id))).filter((p) => p.tap).length;
+  assert.equal(has('ex-ode'), 0); assert.equal(has('ex-prelude'), 0); assert.ok(has('entertainer') >= 3); assert.ok(has('greensleeves') >= 1); assert.ok(has('clair-de-lune') >= 5);
+});
+test('mettre à jour l’application, ou changer d’allure, ne fait rien perdre', () => {
+  const s = buildSong(piece('elise')), old = { cut: 2, su: 1, 0: { done: { R: 1, L: 1, both: 1, tempo: 1 }, v: { tempo: 0.7 }, t: 2, u: 1000, r: 1, due: 5000 }, 1: { done: { R: 1, L: 1, both: 1, tempo: 1 }, t: 2, u: 1000 } }, l = makePassages(s).filter((p) => p.same === null), third = l[2];
+  old[third.i] = { done: { R: 1, L: 1, both: 1 }, t: 0, u: 1000 };
+  const c = new Coach(s, { stats: { coach: { full: old } } }, 'full'), [a, b, d] = c.toLearn(); assert.deepEqual([a.i, b.i], [0, 1]);
+  for (const way of [2, 1, 0]) {
+    c.way = way;
+    for (const p of [a, b]) { assert.ok(c.complete(p)); assert.equal(c.progress(p), 1); assert.equal(c.veil(p), 2, 'la prochaine révision se joue avec la partition seule'); assert.ok(!c.heart(p)); }
+    assert.ok(c.isDone(d, 'light')); assert.ok(!c.isDone(d, 'tempo')); assert.ok(!c.complete(d));
+  }
+  assert.equal(c.due(a), 5000); assert.equal(c.next(evening).p, a); assert.equal(c.next(evening).step, 'alone');
 });
 test('quatre passages appris se jouent d’un trait avant le morceau entier, dans tous les morceaux', () => {
   for (const { id } of CATALOG) {
@@ -189,10 +248,10 @@ test('des notes justes mais cherchées une à une ne suffisent pas pour passer a
       if (step !== 'R') wait = 1.4;
       const d = new Drill(s, p, step); let n = 0, r, log;
       do { log = seeker(s, d, wait); r = d.push(100, null, fluency(log, step === 'both')); wait *= 0.78; n++; } while (r.do !== 'done');
-      assert.ok(n >= 2 && n <= 14, `${id} ${step} : ${n}`); assert.ok(!r.soft); runs += n;
+      assert.ok(n >= 3 && n <= 14, `${id} ${step} : ${n}`); assert.ok(!r.soft); runs += n;
       c.finish(p, step); c.learnFrom(p, step, { score: 100, tries: n, hes: 0, log }, false);
     }
-    const v = c.rate(p, 'tempo'); assert.ok(v >= 0.25 && v <= 0.6, `${id} : ${v}`); assert.ok(new Drill(s, p, 'tempo', { rate: v }).goal <= v + 0.301);
+    const v = c.rate(p, 'tempo'); assert.ok(v >= 0.25 && v <= 0.6, `${id} : ${v}`); assert.ok(new Drill(s, p, 'tempo', { rate: v }).goal <= v + 0.201);
   }
   // qui les sait déjà ne joue qu'une fois
   const s = buildSong(piece('elise')), d = new Drill(s, makePassages(s)[0], 'R'); assert.equal(d.push(100, null, fluency(seeker(s, d, 0.2))).do, 'done');

@@ -11,7 +11,7 @@ const make = (id, way = 0) => ({ id, coach: new Coach(song(id), { stats: {} }, '
 const know = (c, p, now) => { for (const x of c.steps(p)) c.finish(p, x, now, true, x === 'alone' ? 2 : null); };
 // fait la séance jusqu'au bout : chaque chose prend sec secondes ; do_ est appelé pour chacune
 function live(s, now, sec, act = () => {}) { const l = []; for (let k = 0; k < 200; k++) { const it = s.next(now); if (!it) return l; l.push(it); s.tick(typeof sec === 'function' ? sec(it) : sec); s.mark(it, act(it) || {}); } throw new Error('sans fin'); }
-const doing = (songs, now) => (it) => { const c = songs.find((x) => x.id === it.id)?.coach; if (!it.p || it.kind !== 'step') return; const was = c.complete(it.p); c.finish(it.p, it.step, now, true, it.step === 'alone' ? c.veil(it.p) : null); return { learned: !was && c.complete(it.p), held: !!it.review }; };
+const doing = (songs, now) => (it) => { const c = songs.find((x) => x.id === it.id)?.coach; if (!it.p || it.kind !== 'step') return; const was = c.complete(it.p); c.finish(it.p, it.step, now, true, it.step === 'alone' ? c.veil(it.p, now) : null); return { learned: !was && c.complete(it.p), held: !!it.review }; };
 
 test('première séance : pas d’échauffement sans rien savoir, dix minutes de nouveau, puis on écoute le morceau', () => {
   const a = make('elise'), s = new Session([a], null, { now: T0 }), l = live(s, T0, 60, doing([a], T0));
@@ -53,4 +53,10 @@ test('en Tranquille, un débutant avance chaque jour sans que les séances débo
   const a = make('menuet-sol'), max = []; let day = 0;
   for (; day < 60 && a.coach.total() < 0.999; day++) { const now = T0 + day * DAY, s = new Session([a], null, { now }); live(s, now, 75, doing([a], now)); max.push(s.total); }
   assert.ok(a.coach.total() > 0.999, String(a.coach.total())); assert.ok(day >= 4 && day <= 25, String(day)); assert.ok(max.every((x) => x <= 1200), max.join(' '));
+});
+
+test('le bilan dit ce qui tient et ce qui reviendra, sans jamais « 0 sur 1 »', () => {
+  const p = { i: 0 }, say = (...l) => { const x = new Session([make('elise')], null, { now: T0 }); for (const [held, extra] of l) x.mark({ part: 'mix', kind: 'step', id: 'elise', p, step: 'alone', ...(extra ? { again: true } : { review: true }) }, { held }); return x.summary(); };
+  assert.equal(say([true]), 'Un passage rejoué sans aide.'); assert.equal(say([true, true]), 'Un passage rejoué sans aide.', 'tiré au sort : il compte aussi'); assert.equal(say([false]), 'Un passage reviendra demain.'); assert.equal(say([false], [false]), '2 passages reviendront demain.');
+  assert.equal(say([true], [false]), '1 passage sur 2 rejoué sans aide. L’autre reviendra demain.'); assert.equal(say([true], [true], [false], [false]), '2 passages sur 4 rejoués sans aide. Les autres reviendront demain.'); assert.equal(say(), 'Tu as joué, c’est ce qui compte.');
 });

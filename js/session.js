@@ -115,9 +115,10 @@ export class Session {
   }
   // ce qui a été fait, en phrases courtes
   summary() {
-    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => d.review), held = seen.filter((d) => d.held).length, out = [];
+    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => d.review || (d.part === 'mix' && d.kind === 'step')), held = seen.filter((d) => d.held).length, left = seen.length - held, out = [];
     if (learned) out.push(learned > 1 ? `${learned} passages appris.` : 'Un passage appris.');
-    if (seen.length) out.push(held === seen.length ? (held > 1 ? `${held} passages rejoués sans aide.` : 'Un passage rejoué sans aide.') : `${held} passage${s(held)} sur ${seen.length} rejoué${s(held)} sans aide : ${seen.length - held > 1 ? 'les autres reviendront' : 'l’autre reviendra'} demain.`);
+    if (held) out.push(left ? `${held} passage${s(held)} sur ${seen.length} rejoué${s(held)} sans aide.` : held > 1 ? `${held} passages rejoués sans aide.` : 'Un passage rejoué sans aide.');
+    if (left) out.push(`${held ? (left > 1 ? 'Les autres reviendront' : 'L’autre reviendra') : left > 1 ? `${left} passages reviendront` : 'Un passage reviendra'} demain.`);
     if (!learned && this.did('new')) out.push('Le passage en cours avance, tu le reprendras demain.');
     if (!out.length) out.push('Tu as joué, c’est ce qui compte.');
     return out.join(' ');

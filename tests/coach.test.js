@@ -158,23 +158,23 @@ test('un passage appris revient le lendemain avec moins d’aide, jusqu’à êt
   for (const s of c.steps(p)) c.finish(p, s, t0, true, s === 'alone' ? c.veil(p) : null);
   assert.ok(!c.next(t0).review, 'pas le jour même'); assert.equal(c.get(p).h, 2);
   const gaps = [], veils = []; let t = t0, last = t0;
-  for (let d = 1; d < 130 && gaps.length < 7; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.next(t).step, 'alone'); gaps.push(Math.round((t - last) / day)); veils.push(c.veil(p)); last = t; assert.equal(c.heart(p), gaps.length > 3); c.finish(p, 'alone', t, true, c.veil(p)); } }
+  for (let d = 1; d < 130 && gaps.length < 7; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.next(t).step, 'alone'); gaps.push(Math.round((t - last) / day)); veils.push(c.veil(p, t)); last = t; assert.equal(c.heart(p), gaps.length > 3); c.finish(p, 'alone', t, true, c.veil(p, t)); } }
   assert.deepEqual(gaps, [1, 2, 1, 7, 14, 30, 60]); assert.deepEqual(veils, [3, 4, 4, 4, 4, 4, 4]);
   // refait trop tôt : le calendrier ne bouge pas ; aidé le jour venu : on revient le lendemain, avec un peu plus d'aide
   const due = c.due(p); c.finish(p, 'alone', t + day, true, 4); assert.equal(c.due(p), due); c.finish(p, 'tempo', due + 1); assert.equal(c.due(p), due);
-  c.finish(p, 'alone', due + day / 2, false, 3); assert.equal(Math.round((c.due(p) - due) / day), 1); assert.ok(!c.heart(p)); assert.equal(c.veil(p), 4);
+  c.finish(p, 'alone', due + day / 2, false, 3); assert.equal(Math.round((c.due(p) - due) / day), 1); assert.ok(!c.heart(p)); assert.equal(c.veil(p, due + day / 2), 3); assert.equal(c.veil(p, c.due(p)), 4);
 });
 test('qui bloque trop sans aide retrouve la partition, sans jamais recommencer sans fin', () => {
   const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0], s = c.song;
   const d = new Drill(s, p, 'alone', { veil: 4 }); assert.equal(d.veil, 4); assert.equal(d.push(40).do, 'show'); assert.equal(d.veil, 3); assert.equal(d.push(70).do, 'almost'); assert.equal(d.push(90).do, 'done');
   const e = new Drill(s, p, 'alone', { veil: 2 }); e.push(30); e.push(30); const r = e.push(30); assert.equal(r.do, 'done'); assert.ok(r.soft); assert.equal(r.veil, 1);
   for (const x of c.steps(p)) if (x !== 'alone') c.finish(p, x, evening); c.finish(p, 'alone', evening, false, 1);
-  assert.ok(c.complete(p), 'le passage reste appris'); assert.equal(c.veil(p), 2, 'demain, au même point'); assert.equal(VEILS.length, 5);
+  assert.ok(c.complete(p), 'le passage reste appris'); assert.equal(c.veil(p, evening + day), 2, 'demain, au même point'); assert.equal(VEILS.length, 5);
 });
 test('quatre révisions par jour au plus, puis on avance', () => {
   const t0 = evening, c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'), l = c.toLearn();
   for (const p of l.slice(0, 6)) for (const s of c.steps(p)) c.finish(p, s, t0);
-  let n = 0; while (n < 20 && c.next(t0 + day).review) { const p = c.next(t0 + day).p; c.finish(p, 'alone', t0 + day, true, c.veil(p)); n++; }
+  let n = 0; while (n < 20 && c.next(t0 + day).review) { const p = c.next(t0 + day).p; c.finish(p, 'alone', t0 + day, true, c.veil(p, t0 + day)); n++; }
   assert.equal(n, 4); assert.ok(c.next(t0 + 2 * day).review);
 });
 test('deux passages nouveaux par jour à l’allure tranquille : la guide propose de s’arrêter, sans jamais l’imposer', () => {
@@ -270,12 +270,12 @@ test('sans écoute : un passage qui tient revient de moins en moins souvent, et 
   const s = buildSong(piece('ex-ode')), day = 864e5, t0 = new Date(2026, 4, 4, 18).getTime(), c = new Coach(s, { stats: {} }, 'full', 1); c.cap = () => 2;
   const p = c.toLearn()[0]; for (const x of c.steps(p)) c.finish(p, x, t0, true, x === 'alone' ? c.veil(p) : null);
   let t = t0, last = t0; const gaps = [];
-  for (let d = 1; d < 90 && gaps.length < 6; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.veil(p), 2); gaps.push(Math.round((t - last) / day)); last = t; c.finish(p, 'alone', t, true, 2); } }
+  for (let d = 1; d < 90 && gaps.length < 6; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.veil(p, t), 2); gaps.push(Math.round((t - last) / day)); last = t; c.finish(p, 'alone', t, true, 2); } }
   assert.deepEqual(gaps, [1, 2, 4, 7, 14, 30]); assert.ok(!c.heart(p), 'jamais dit su par cœur');
   // raté : il revient demain, et l'écart repart du début
   t = c.due(p) + day / 2; c.finish(p, 'alone', t, false, 2); assert.equal(Math.ceil((c.due(p) - t) / day), 1); t = c.due(p) + day / 2; c.finish(p, 'alone', t, true, 2); assert.equal(Math.ceil((c.due(p) - t) / day), 2);
   // de retour au câble, on reprend là où on en était : un cran d'aide en moins
-  c.cap = () => 4; assert.equal(c.veil(p), 3);
+  c.cap = () => 4; assert.equal(c.veil(p, c.due(p)), 3);
 });
 
 test('un long silence de la partition n’a rien à apprendre ni à réviser', () => {
@@ -291,14 +291,14 @@ test('un long silence de la partition n’a rien à apprendre ni à réviser', (
 
 test('rejouer un passage avant son jour n’éloigne pas ses révisions, et le rater le ramène demain', () => {
   const t0 = evening, make = () => { const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0]; for (const s of c.steps(p)) c.finish(p, s, t0, true, s === 'alone' ? c.veil(p) : null); return { c, p }; };
-  const gaps = (extra) => { const { c, p } = make(), out = []; let last = t0; for (let d = 1; d < 130; d++) { const t = t0 + d * day; if (c.reviews(t).includes(p)) { out.push(Math.round((t - last) / day)); last = t; assert.equal(c.finish(p, 'alone', t, true, c.veil(p)), true); } else if (extra(d)) assert.equal(c.finish(p, 'alone', t, true, c.veil(p)), true); } return out; };
-  const calm = gaps(() => false); assert.deepEqual(calm.slice(0, 7), [1, 2, 1, 7, 14, 30, 60]); assert.deepEqual(gaps(() => true).slice(0, 6), [1, 2, 7, 14, 30, 60], 'rejoué tous les jours : les écarts ne sautent pas de palier');
+  const gaps = (extra) => { const { c, p } = make(), out = []; let last = t0; for (let d = 1; d < 130; d++) { const t = t0 + d * day; if (c.reviews(t).includes(p)) { out.push(Math.round((t - last) / day)); last = t; assert.equal(c.finish(p, 'alone', t, true, c.veil(p, t)), true); } else if (extra(d)) { const h = c.get(p).h; assert.equal(c.veil(p, t), h, 'avant l’heure : la même aide'); assert.equal(c.finish(p, 'alone', t, true, h), true); } } return out; };
+  const calm = gaps(() => false); assert.deepEqual(calm.slice(0, 7), [1, 2, 1, 7, 14, 30, 60]); assert.deepEqual(gaps(() => true), calm, 'rejoué tous les jours : exactement le même calendrier');
   // su par cœur, puis oublié avant l'heure : il revient demain, sans prendre la place d'une révision du jour
-  const { c, p } = make(); let t = t0; for (let d = 1; !c.heart(p); d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) c.finish(p, 'alone', t, true, c.veil(p)); }
-  t += 3 * day; const n = c.rec.stats.review; assert.ok(c.due(p) > t); assert.equal(c.finish(p, 'alone', t, true, 2), false); assert.equal(Math.ceil((c.due(p) - t) / day), 1); assert.equal(c.veil(p), 3); assert.ok(!c.heart(p)); assert.deepEqual(c.rec.stats.review, n);
+  const { c, p } = make(); let t = t0; for (let d = 1; !c.heart(p); d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) c.finish(p, 'alone', t, true, c.veil(p, t)); }
+  t += 3 * day; const n = c.rec.stats.review; assert.ok(c.due(p) > t); assert.equal(c.finish(p, 'alone', t, true, 2), false); assert.equal(Math.ceil((c.due(p) - t) / day), 1); assert.equal(c.veil(p, c.due(p)), 3); assert.ok(!c.heart(p)); assert.deepEqual(c.rec.stats.review, n);
 });
 test('tenu ou pas : l’application et la guide disent la même chose', () => {
   const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0]; for (const s of c.steps(p)) c.finish(p, s, evening, true, s === 'alone' ? 2 : null);
-  const t = evening + day, d = new Drill(c.song, p, 'alone', { veil: c.veil(p) }); assert.equal(d.push(40).do, 'show'); const r = d.push(95); assert.equal(r.do, 'done'); assert.ok(!r.soft);
+  const t = evening + day, d = new Drill(c.song, p, 'alone', { veil: c.veil(p, t) }); assert.equal(d.push(40).do, 'show'); const r = d.push(95); assert.equal(r.do, 'done'); assert.ok(!r.soft);
   assert.equal(c.finish(p, 'alone', t, true, r.veil), false, 'joué avec plus d’aide que prévu : pas encore tenu'); assert.equal(Math.ceil((c.due(p) - t) / day), 1);
 });

@@ -452,10 +452,11 @@ export class Coach {
   plays(p) { return !!(p.R || p.L); }
   toLearn() { return this.passages.filter((p) => p.same === null && this.plays(p)); }
   stepFor(p) { return this.steps(p).find((s) => !this.isDone(p, s)) || 'alone'; }
-  // ce que l'écran cachera la prochaine fois qu'on le joue sans aide : un cran de plus que ce qui a déjà tenu
+  // ce que l'écran cachera la prochaine fois qu'on le joue sans aide. Le jour venu, un cran de plus que ce qui a déjà tenu ;
+  // avant l'heure, la même aide que la dernière fois : rien ne presse
   // most : ce que la façon de jouer permet de cacher, au plus
   get most() { return this.cap?.() ?? 4; }
-  veil(p) { const h = this.get(p).h; return Math.min(this.most, h === undefined ? 2 : Math.max(1, Math.min(4, h + 1))); }
+  veil(p, now = Date.now()) { const h = this.get(p).h, more = this.complete(p) && now < this.due(p) ? 0 : 1; return Math.min(this.most, h === undefined ? 2 : Math.max(1, Math.min(4, h + more))); }
   // su par cœur : joué sans rien à l'écran, deux jours différents
   heart(p) { return (this.get(p).k || 0) > 1; }
   hearts() { return this.toLearn().filter((p) => this.heart(p)).length; }
@@ -542,14 +543,14 @@ export class Coach {
       return easy;
     }
     if (step !== 'alone') return easy;
-    const held = easy && veil !== null && veil >= this.veil(p);
+    const held = easy && veil !== null && veil >= this.veil(p, now);
     if (held) {
       g.h = Math.max(g.h || 0, veil);
-      // su par cœur : deux jours différents. Ensuite, seules les révisions du jour venu éloignent la suivante
-      if (veil >= 4 && g.kd !== day && (due || !this.heart(p))) { g.k = (g.k || 0) + 1; g.kd = day; }
+      if (!due) return true; // refait trop tôt, et il tient : le calendrier ne bouge pas
+      // su par cœur : deux jours différents
+      if (veil >= 4 && g.kd !== day) { g.k = (g.k || 0) + 1; g.kd = day; }
     }
-    if (!due && held) return true; // refait trop tôt, et il tient : le calendrier ne bouge pas
-    if (!held) { g.h = Math.max(0, Math.min(this.veil(p) - 1, veil ?? 0)); g.k = 0; delete g.s; } else if (this.most < 4) g.s = (g.s || 0) + 1;
+    if (!held) { g.h = Math.max(0, Math.min(g.h ?? 1, veil ?? 0)); g.k = 0; delete g.s; } else if (this.most < 4) g.s = (g.s || 0) + 1;
     g.due = morning(now, !held ? 1 : g.k > 1 ? GAPS[Math.min(GAPS.length - 1, g.k - 2)] : this.most < 4 ? AWAY[Math.min(AWAY.length, g.s) - 1] : g.h === 3 ? 2 : 1);
     if (due) { const seen = this.rec.stats.review; this.rec.stats.review = { day, n: (seen?.day === day ? seen.n : 0) + 1 }; }
     return held;

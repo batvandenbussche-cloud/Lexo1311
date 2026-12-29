@@ -78,6 +78,17 @@ test('micro : reconnaît un accord et refuse le demi-ton voisin', () => {
   for (const m of [40, 52, 60, 69, 76, 88]) { assert.equal(hear([m], [m]).size, 1, `note ${m}`); assert.equal(hear([m + 1], [m]).size, 0, `voisine de ${m}`); }
 });
 
+test('micro : pas d’erreur d’octave, bon nom de note, et une voix n’est pas une touche', () => {
+  const sr = 44100, N = sr * 1.4, zero = () => new Float32Array(N).map((_, i) => ((i * 7919) % 1000 / 1000 - 0.5) * 0.0006);
+  const key = (m) => { const o = zero(), f = 440 * 2 ** ((m - 69) / 12); for (let i = sr * 0.7 | 0; i < N; i++) { const t = i / sr - 0.7; for (let h = 1; h < 9 && f * h < 9000; h++) o[i] += 0.06 * Math.min(1, t * 200) * Math.exp(-t * (1 + h * 0.6)) * Math.sin(2 * Math.PI * f * h * Math.sqrt(1 + 0.0003 * h * h) * t) / h; } return o; };
+  const run = (pcm, wanted) => { const d = new Detector(sr), hits = [], heard = []; for (let t = 0.4; t < 1.38; t += 0.02) { const e = Math.round(t * sr), r = d.process(pcm.subarray(e - BUFFER, e), t, wanted); hits.push(...r.hits); if (r.heard !== null) heard.push(r.heard); } return { hits, heard }; };
+  for (const m of [45, 52, 55, 60, 64]) { const p = key(m); assert.equal(run(p, [m]).hits[0], m); assert.equal(run(p, [m + 12]).hits.length, 0, `octave de ${m}`); assert.equal(run(p, [m + 19]).hits.length, 0, `quinte de ${m}`); assert.equal(run(p, []).heard[0], m, `nom de ${m}`); }
+  // une voix : la hauteur glisse (une seule méprise tolérée, là où elle se fige un instant)
+  const v = zero(); let ph = 0;
+  for (let i = sr * 0.5 | 0; i < N; i++) { const t = i / sr - 0.5; ph += 2 * Math.PI * (190 + 60 * Math.sin(t * 9)) / sr; for (let h = 1; h < 14; h++) v[i] += 0.05 * Math.abs(Math.sin(t * 7)) * Math.sin(ph * h) / h; }
+  assert.ok(run(v, []).heard.length <= 1, 'voix');
+});
+
 test('la sauvegarde contient tout et ne remplace jamais une version plus récente', async () => {
   const store = await import('../js/store.js');
   await store.put({ id: 'a', title: 'A', data: new Uint8Array([1, 2, 250]).buffer, stats: { whole: 0.5 }, opt: {} });

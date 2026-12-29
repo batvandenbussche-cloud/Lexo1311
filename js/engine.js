@@ -240,10 +240,11 @@ export class Engine {
   }
 
   // une note arrive (source : 'midi' | 'mic' | 'touch')
-  noteOn(midi, source) {
+  // late : temps passé à vérifier la note quand la pièce est bruyante
+  noteOn(midi, source, late = 0) {
     let kind = 'free';
     if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source);
-    else if (this.playing && this.opt.mode === 'play') kind = this.playNote(midi, source);
+    else if (this.playing && this.opt.mode === 'play') kind = this.playNote(midi, source, late);
     if (kind === 'hit') this.recent?.set(midi, this.piano.time);
     this.pressed.set(midi, { kind, until: source === 'mic' ? this.piano.time + 0.25 : 0 });
     return kind;
@@ -306,8 +307,8 @@ export class Engine {
     if (nx && !this.need.size) this.nextStep(nx);
   }
 
-  playNote(midi, source) {
-    const r = this.opt.rate, p = this.pos - LATENCY[source] * r, w = WINDOW[source] * r;
+  playNote(midi, source, late = 0) {
+    const r = this.opt.rate, p = this.pos - (LATENCY[source] + late) * r, w = WINDOW[source] * r;
     let best = null;
     if (!this.counting && !this.held) for (const n of this.mine) {
       if (n.t > p + w) break;

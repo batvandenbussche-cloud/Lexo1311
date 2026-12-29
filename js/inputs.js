@@ -71,7 +71,7 @@ export class MicInput {
     else if (now - this.okAt > 500) { this.revive(); return; }
     const r = this.det.process(this.buf, this.piano.time, this.expected());
     this.level = r.level;
-    for (const m of r.hits) this.onNote(m);
+    for (const m of r.hits) this.onNote(m, r.late);
     if (r.heard !== null) this.onHeard(r.heard);
   }
 

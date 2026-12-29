@@ -697,10 +697,19 @@ $('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout
 
 // --- entrées : micro, câble, écran, ou sans écoute ------------------------------------------
 const touch = new Map();
-let lastGood = -9, heardT = 0, checking = false;
-const mic = new MicInput(piano, () => eng.expected(), (m) => { lastGood = piano.time; clearTimeout(heardT); eng.noteOn(m, 'mic'); }, (m) => {
+let lastGood = -9, heardT = 0, checking = false, chatter = [], warned = -99;
+const mic = new MicInput(piano, () => eng.expected(), (m, late) => { lastGood = piano.time; clearTimeout(heardT); eng.noteOn(m, 'mic', late); }, (m) => {
   if (checking) { heardIt(m); return; }
   if (!eng.playing || eng.opt.mode !== 'learn' || piano.time - lastGood < 0.5) return;
+  // beaucoup de notes entendues d'affilée sans une seule bonne : c'est la pièce, pas la personne
+  const now = piano.time;
+  chatter = [...chatter.filter((t) => now - t < 6 && t > lastGood), now];
+  if (mic.det.busy || chatter.length > 3) {
+    if (now - warned > 90 && chatter.length > 6) { warned = now; say('Il y a du bruit autour. Je n’écoute que le piano : rapproche l’appareil.', 4500); }
+    return;
+  }
+  // la bonne note, à l'octave près : le micro peut s'y tromper, on ne contredit pas
+  if ([...eng.need].some((n) => n % 12 === m % 12)) return;
   clearTimeout(heardT);
   heardT = setTimeout(() => { if (!eng.playing) return; eng.doubt(m); say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
 });

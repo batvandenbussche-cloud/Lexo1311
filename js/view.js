@@ -312,14 +312,15 @@ export class View {
       for (let d = c.ref - 2; d >= lo; d -= 2) ledger(d);
       for (let d = c.ref + 10; d <= hi; d += 2) ledger(d);
       if (c.head !== 'whole') {
-        const tip = c.beam ? c.beam.tip : c.up ? Math.max(hi + 7, c.ref + 4) : Math.min(lo - 7, c.ref + 4);
+        // les voisines de barre, si elles sont écrites. Seule de son groupe, une note reprend son crochet
+        const bl = c.beam?.list, bi = bl ? bl.indexOf(c) : 0, seen = (k) => (k && this.shown(eng, k).length ? k : null), pv = bl && seen(bl[bi - 1]), nx = bl && seen(bl[bi + 1]), joined = !!(pv || nx);
+        const tip = joined ? c.beam.tip : c.up ? Math.max(hi + 7, c.ref + 4) : Math.min(lo - 7, c.ref + 4);
         const sx = c.up ? x + sp * 1.12 : x + sp * 0.06;
         line(Y(c.up ? lo : hi), Y(tip), sx);
-        if (c.flags && !c.beam) { g.fillStyle = C.ink; text(c.flags > 1 ? (c.up ? G.up16 : G.dn16) : c.up ? G.up8 : G.dn8, sx - sp * 0.06, Y(tip)); }
-        if (c.beam) {
-          // chaque note tire la barre jusqu'à la suivante, si elle est écrite
+        if (c.flags && !joined) { g.fillStyle = C.ink; text(c.flags > 1 ? (c.up ? G.up16 : G.dn16) : c.up ? G.up8 : G.dn8, sx - sp * 0.06, Y(tip)); }
+        if (joined) {
+          // chaque note tire la barre jusqu'à la suivante
           g.fillStyle = C.ink;
-          const bl = c.beam.list, i = bl.indexOf(c), seen = (k) => (k && this.shown(eng, k).length ? k : null), pv = seen(bl[i - 1]), nx = seen(bl[i + 1]);
           const dir = c.up ? 1 : -1, bx = (k) => X(k.beat, k.m) + sp * (c.up ? 1.12 : 0.06), yy = Y(tip);
           for (let lv = 0; lv < c.flags; lv++) {
             const y = yy + dir * lv * sp * 0.75 - (c.up ? 0 : sp * 0.5);

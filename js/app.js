@@ -47,8 +47,10 @@ function el(tag, props = {}, ...kids) { const e = document.createElement(tag); O
 const S = { rec: null, model: null, sel: 0, run: null, ses: null, item: null };
 
 // --- messages ---------------------------------------------------------------
+// un nombre reste avec son signe, et « joue-la » ne se coupe pas en deux : caractères invisibles, ajoutés seulement à l'affichage
+const tie = (t) => String(t || '').replace(/ (?=[:;?!»%])/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/(\d) (?=(min|s|h)\b)/g, '$1\u00a0').replace(/(\p{L})-(?=\p{L})/gu, '$1-\u2060');
 let sayT;
-function say(t, ms = 2600) { const s = $('say'); s.textContent = t; s.style.top = `${(view.look === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); else guide(t); }
+function say(t, ms = 2600) { const s = $('say'); s.textContent = tie(t); s.style.top = `${(view.look === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); else guide(t); }
 // les consignes sont dites à voix haute, jamais pendant que l'on joue : le micro entendrait la voix
 function guide(t) { if (settings.voice && S.run && !S.run.concert && !S.run.free && !eng.playing) speak(t); }
 // fait f après ms, et après la fin de la phrase
@@ -197,7 +199,7 @@ function drawHabit() {
   const h = habitsNow()[0];
   $('habit').hidden = !h;
   if (!h) return;
-  $('habit-line').textContent = tellHabit(h);
+  $('habit-line').textContent = tie(tellHabit(h));
   $('habit-go').onclick = async () => { ready(); const r = records().find((x) => x.used); if (r) { await openSong(r, true); startGym(h); } };
 }
 // à quelle allure apprendre : demandé une fois, avant la première séance, puis réglable
@@ -410,7 +412,7 @@ function songPage() {
     b.onclick = () => startStep(p, s);
     return el('li', { className: done ? 'done' : s === now && !full ? 'now' : '' }, b);
   }));
-  const mine = !n.whole && c.root(p).i === n.p.i, set = (t, on, why) => { $('go').textContent = t; $('go').onclick = on; $('go-why').textContent = why; };
+  const mine = !n.whole && c.root(p).i === n.p.i, set = (t, on, why) => { $('go').textContent = t; $('go').onclick = on; $('go-why').textContent = tie(why); };
   if (n.whole) set('Jouer le morceau en entier', () => startWhole(), 'Du début à la fin. Je t’attends à chaque note.');
   else if (full && n.section && S.sel >= n.section.a && S.sel <= n.section.b) set(nextName(n), () => startNext(n), 'Tu connais chacun de ces passages. Les jouer à la suite prépare le morceau entier.');
   else if (full && n.review && !mine) set(nextName(n), () => startNext(n), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
@@ -581,7 +583,7 @@ function startGym(h, lead = '') {
   S.back = { rec: S.rec, model: back, sel: S.sel }; S.rec = rec;
   S.model = { key: 'gym', rec, raw: x.raw, song, tracks: x.hands, level: 'full', coach: new Coach(song, rec, 'full', 2) };
   const drill = new Drill(song, p, x.hand, { way: 2 });
-  enter({ gym: h, p, from: p, step: x.hand, mode: 'learn', hands: x.hand, drill, flow: false, range: drill.range, rate: 1, title: x.title, look: S.back.rec, lead, tip: `Un petit exercice, fait pour toi. ${habitTip(h)}` });
+  enter({ gym: h, p, from: p, step: x.hand, mode: 'learn', hands: x.hand, drill, flow: false, range: drill.range, rate: 1, title: innerWidth < 600 ? x.short : x.title, look: S.back.rec, lead, tip: `Un petit exercice, fait pour toi. ${habitTip(h)}` });
 }
 const habitTip = (h) => tellHabit(h).split('. ').pop();
 function leaveGym() { if (S.rec?.kind !== 'gym') return; const { rec, model, sel } = S.back; S.rec = rec; S.model = model; S.sel = sel; S.back = null; }
@@ -687,7 +689,7 @@ function showDrill() {
     $('drill-line').textContent = `Fragment ${d.k + 1} sur ${d.parts.length}, ${a === b ? `mesure ${a}` : `mesures ${a} à ${b}`}`;
     d.parts.forEach((_, i) => dots.push(i < d.k ? 'ok' : i === d.k ? 'now' : '')); dots.push('');
   } else {
-    $('drill-line').textContent = d.only ? 'Seulement les notes en couleur' : d.veil ? 'Sans les touches allumées' : d.stage === 'last' ? 'Tout le passage, d’un trait' : d.here ? 'On répète le passage' : 'Le passage en entier';
+    $('drill-line').textContent = d.only ? 'Seulement les notes en couleur' : d.veil ? 'Sans les touches allumées' : d.stage === 'last' ? 'Tout le passage, d’un trait' : run.gym ? 'L’exercice en entier' : d.here ? 'On répète le passage' : 'Le passage en entier';
     if (d.stage === 'last') d.parts.forEach(() => dots.push('ok'));
     else for (let i = 1; i < Math.max(2, d.here + 1); i++) dots.push(i <= d.here ? 'ok' : '');
     if (d.stage === 'last' || d.here) dots.push('now'); else dots.unshift('now');
@@ -1012,8 +1014,8 @@ const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.
 
 function result({ title, line, acts = [], score, auto = 0, more = null }) {
   clearTimeout(S.auto);
-  $('r-title').textContent = title; $('r-line').textContent = line; $('r-line').hidden = !line;
-  $('r-more').hidden = !more; if (more) { $('r-tip').textContent = more.text; drawForces($('r-graph'), more.dots); }
+  $('r-title').textContent = tie(title); $('r-line').textContent = tie(line); $('r-line').hidden = !line;
+  $('r-more').hidden = !more; if (more) { $('r-tip').textContent = tie(more.text); drawForces($('r-graph'), more.dots); }
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
   $('r-medal').dataset.t = `${v} %`; $('r-medal').style.setProperty('--p', `${v}%`);
@@ -1045,7 +1047,7 @@ function drawForces(box, dots) {
 function showRhythm(cmp, next) {
   const x = extract(cmp), d = $('rhythm'), rows = [$('rh-mine'), $('rh-good')], full = Math.max(...['got', 'want'].map((k) => x.cells.reduce((a, c) => a + c[k], 0)));
   clearTimeout(S.auto);
-  $('rh-line').textContent = cmp.focus.text;
+  $('rh-line').textContent = tie(cmp.focus.text);
   rows.forEach((row, k) => {
     const key = k ? 'want' : 'got', wide = x.cells.reduce((a, c) => a + c[key], 0);
     row.replaceChildren(...x.cells.map((c) => { const i = el('i', { className: `${c.hand === 'L' ? 'l' : 'r'}${c.bad ? ' bad' : ''}` }, el('b', { textContent: c.name })); i.style.flexGrow = Math.max(0.04, c[key] / full); return i; }));
@@ -1360,8 +1362,8 @@ function loop() {
   const at = eng.pos; eng.pos += eng.lag || 0; view.draw(eng); eng.pos = at;
   if (S.run?.concert) { if (scrub === null) $('seek').value = eng.pos; $('seek').style.setProperty('--p', `${100 * eng.pos / eng.song.duration}%`); const t = mmss(eng.pos); if ($('t-now').textContent !== t) $('t-now').textContent = t; }
   if (S.run?.free && (stripDirty || stripPos !== eng.pos)) { drawStrip(); stripPos = eng.pos; stripDirty = false; }
-  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.ses ? `${S.ses.part.name} : ` : ''}${S.run?.gym ? 'exercice, mesure' : S.run?.p ? `${S.ses ? 'p' : 'P'}assage ${S.run.p.i + 1}, mesure` : S.ses ? 'mesure' : 'Mesure'} ${m + 1}${S.run?.p && !S.run.gym ? '' : ` sur ${s.measures.length}`}`;
-  if (w !== lastWhere) $('where').textContent = lastWhere = w;
+  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.ses && innerWidth >= 600 ? `${S.ses.part.name} : ` : ''}${S.run?.gym ? 'exercice, mesure' : S.run?.p ? `passage ${S.run.p.i + 1}, mesure` : 'mesure'} ${m + 1}${S.run?.p && (!S.run.gym || innerWidth < 600) ? '' : ` sur ${s.measures.length}`}`;
+  if (w !== lastWhere) { lastWhere = w; $('where').textContent = w[0].toUpperCase() + w.slice(1); }
 }
 
 // --- démarrage --------------------------------------------------------------------------------------

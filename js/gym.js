@@ -62,9 +62,10 @@ const MAKE = {
     return sheet([r(0, 1, 2, 3), r(4, 3, 2, 1), r(0, 2), r(0, 1, 2, 3), r(4, 2), r(4, 3, 2, 1), r(0, 2, 4, 2), r(0)], 'R', [l(4, 3, 2, 1), l(0, 1, 2, 3), l(0, 1, 2, 3), l(0, 4), l(0, 2, 4, 2), l(0, 4), l(0, 4), l(0)]);
   },
 };
+const SHORT = { leap: 'Grand saut', pair: 'Notes doubles', black: 'Touches noires', both: 'Deux mains' }; // pour un petit écran
 const TITLE = { leap: 'Viser un grand saut', chord: 'Poser un accord', pair: 'Deux notes d’un coup', thumb: 'Passer le pouce', black: 'Les touches noires', both: 'Les deux mains ensemble' };
 // kind : le geste. Rend { title, raw, hands, hand } ; raw se construit comme n'importe quel morceau, avec ces mains
 export function exercise(kind, hand, { song, spot } = {}) {
   const h = kind === 'both' ? 'both' : hand || 'R';
-  return { title: TITLE[kind], hand: h, hands: ['R', 'L'], raw: MAKE[kind](h === 'both' ? 'R' : h, kind === 'leap' || kind === 'chord' ? gesture(song, spot, h) : null) };
+  return { title: TITLE[kind], short: SHORT[kind] || TITLE[kind], hand: h, hands: ['R', 'L'], raw: MAKE[kind](h === 'both' ? 'R' : h, kind === 'leap' || kind === 'chord' ? gesture(song, spot, h) : null) };
 }

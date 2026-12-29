@@ -389,6 +389,8 @@ export class Drill {
 }
 // une fois su de mémoire deux jours différents, un passage revient de plus en plus tard
 const GAPS = [7, 14, 30, 60], MAX_REVIEWS = 4;
+// passages nouveaux appris ce jour-là, dans les données d'un morceau
+export const learntIn = (data, now = Date.now()) => (data?.n?.[0] === new Date(now).toDateString() ? data.n[1] : 0);
 const morning = (t, days) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
 const CUT = 2;
 const round5 = (v) => Math.round(v * 20) / 20;
@@ -412,6 +414,7 @@ export class Coach {
     this.plan = this.order();
     this.rec = rec;
   }
+  setWay(way) { this.way = way; this.plan = this.order(); }
   // Les endroits durs demandent plus de jours que les autres : on n'attend pas la fin pour les commencer. Un morceau court s'apprend dans l'ordre
   order() {
     const l = this.toLearn(), every = this.way ? 2 : 3;
@@ -474,8 +477,8 @@ export class Coach {
   }
   begun(p) { return Object.keys(this.data[this.root(p).i]?.done || {}).length > 0; }
   // assez de nouveau pour aujourd'hui ? Un passage dur compte double
-  learnt(now = Date.now()) { const n = this.data.n; return n?.[0] === new Date(now).toDateString() ? n[1] : 0; }
-  enough(now = Date.now()) { return this.learnt(now) >= DAILY[this.way]; }
+  learnt(now = Date.now()) { return learntIn(this.data, now); }
+  enough(now = Date.now()) { return this.learnt(now) + (this.elsewhere?.(now) || 0) >= DAILY[this.way]; }
   // ce qui reste à apprendre, dans l'ordre. Un passage mis de côté revient après le suivant, puis après deux autres
   open() {
     const todo = this.plan.filter((x) => !this.complete(x)), aside = (p) => this.data[p.i]?.l, turn = this.data.k || 0;

@@ -273,9 +273,10 @@ export class Engine {
   // vel : force de la frappe, connue seulement au câble
   noteOn(midi, source, late = 0, vel = null) {
     let kind = 'free';
+    this.got = null;
     if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source, late);
     else if (this.playing && this.opt.mode === 'play') kind = this.playNote(midi, source, late);
-    if (kind === 'hit') { this.recent?.set(midi, this.piano.time); this.takes.push({ midi, at: this.piano.time - late, vel, off: null }); }
+    if (kind === 'hit') { this.recent?.set(midi, this.piano.time); if (this.got) this.takes.push({ midi, at: this.piano.time - late, vel, off: null, n: this.got }); }
     this.pressed.set(midi, { kind, until: source === 'mic' ? this.piano.time + 0.25 : 0 });
     return kind;
   }
@@ -299,7 +300,7 @@ export class Engine {
     }
     if (this.need.delete(midi)) {
       this.heardAt = at; this.struck ??= at;
-      for (const n of s.notes) if (n.midi === midi) this.state.set(n.id, 'hit');
+      for (const n of s.notes) if (n.midi === midi) { this.state.set(n.id, 'hit'); this.got = n; }
       if (!this.need.size) this.nextStep(s);
       return 'hit';
     }
@@ -320,7 +321,7 @@ export class Engine {
     // jouée un peu en avance : elle compte, si cette main a fini ce qu'elle avait à faire ici
     if (next.length && !this.early.has(midi) && !s.notes.some((n) => this.need.has(n.midi) && n.hand === next[0].hand)) {
       this.early.add(midi); this.heardAt = this.piano.time; this.soon ??= at;
-      for (const n of next) this.state.set(n.id, 'hit');
+      for (const n of next) { this.state.set(n.id, 'hit'); this.got = n; }
       return 'hit';
     }
     this.stepWrong++;
@@ -368,12 +369,12 @@ export class Engine {
       if (n.midi !== midi || n.t < p - w || n.t < this.from - 0.02 || this.state.has(n.id)) continue;
       if (!best || Math.abs(n.t - p) < Math.abs(best.t - p)) best = n;
     }
-    if (best) { this.lost = 0; this.mark(best, 'hit', (p - best.t) / r); return 'hit'; }
+    if (best) { this.got = best; this.lost = 0; this.mark(best, 'hit', (p - best.t) / r); return 'hit'; }
     // trop tôt, pendant le décompte, ou après une pause : la note compte, et le morceau reprend à cet endroit
     const next = this.upNext().find((n) => n.midi === midi);
     if (next) {
       const wait = this.counting || this.held;
-      this.jump(next.t);
+      this.got = next; this.jump(next.t);
       this.mark(next, 'hit', wait ? 0 : Math.max(-0.25, (p - next.t) / r));
       return 'hit';
     }

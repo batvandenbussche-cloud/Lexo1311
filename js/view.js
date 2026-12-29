@@ -3,7 +3,7 @@ import { beatUnit, nameFr, spell } from './song.js';
 import { backdrop } from './cover.js';
 
 export const C = {
-  paper: '#ffffff', ink: '#17131a', rule: '#b3adb5', lane: '#e4dfe3', night: '#121014', soft: '#716a75',
+  paper: '#ffffff', ink: '#17131a', wait: '#8b8490', rule: '#b3adb5', lane: '#e4dfe3', night: '#121014', soft: '#716a75',
   R: '#ff6f8b', Rb: '#ee4468', Rs: '#d42a50', L: '#5cb3ff', Lb: '#3a90f5', Ls: '#1f5fd0', hit: '#4be3a0', hitS: '#1b8f57', miss: '#a79bad', wrong: '#ffa02e',
 };
 const BLACK = [1, 3, 6, 8, 10], isBlack = (m) => BLACK.includes(m % 12);
@@ -15,7 +15,7 @@ const SHARPS = { t: [38, 35, 39, 36, 33, 37, 34], b: [24, 21, 25, 22, 19, 23, 20
 const FLATS = { t: [34, 37, 33, 36, 32, 35, 31], b: [20, 23, 19, 22, 18, 21, 17] };
 
 export class View {
-  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.names = true; this.fingers = false; this.labels = false; this.hands = 'both'; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.mode = 'both'; this.veil = 0; this.names = true; this.fingers = false; this.labels = false; this.hands = 'both'; this.halos = new Map(); this.sparks = []; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   setScene(img) { if (img !== this.img) { this.img = img; this.night = null; } this.sparks = []; }
 
@@ -33,10 +33,12 @@ export class View {
     this.layout();
   }
 
+  // sans aide, plus de notes qui tombent : la partition seule, et le clavier pour montrer une note si l'on bloque
+  get look() { return this.veil >= 2 ? 'sheet' : this.mode; }
   // ne montre que les touches utiles au passage travaillé : elles sont plus grandes
   setFocus(notes) { this.focus = notes?.length ? notes : null; this.layout(); }
   // change d'extrait en faisant glisser le clavier
-  frame(notes, hands) { const old = this.cam; this.hands = hands; this.setFocus(notes); if (old && this.w && this.mode !== 'sheet') { this.cam = old; this.placeKeys(); } }
+  frame(notes, hands) { const old = this.cam; this.hands = hands; this.setFocus(notes); if (old && this.w && this.look !== 'sheet') { this.cam = old; this.placeKeys(); } }
   // en travail : une étiquette « nom + doigt » par note à jouer
   // les étiquettes grandissent avec les touches
   get big() { return Math.max(1, Math.min(1.7, this.kw / 32)); }
@@ -50,11 +52,13 @@ export class View {
   // hauteur d'un instant au-dessus du clavier. En « attends-moi », chaque note a la même place, même si elles vont vite :
   // le nom et le doigt restent lisibles, et les prochaines notes sont toujours visibles.
   scale(eng, H) {
-    const st = eng.steps || [], rate = eng.opt.rate || 1, row = this.tags ? Math.round(9 + 19 * this.big) : 26;
-    if (this.sc?.st !== st || this.sc.H !== H || this.sc.row !== row || this.sc.rate !== rate || this.sc.mode !== eng.opt.mode) {
+    const st = eng.steps || [], rate = eng.opt.rate || 1, row = this.tags ? Math.round(9 + 19 * this.big) : 26, tap = this.taps(eng);
+    if (this.sc?.st !== st || this.sc.H !== H || this.sc.row !== row || this.sc.rate !== rate || this.sc.mode !== eng.opt.mode || this.sc.tap !== tap) {
       const fast = this.tight(st.map((s) => s.t)), base = H / 2.8;
-      this.sc = { st, H, row, rate, mode: eng.opt.mode, knots: null };
-      if (this.tags && eng.opt.mode === 'learn' && st.length) {
+      this.sc = { st, H, row, rate, mode: eng.opt.mode, tap, knots: null };
+      // le rythme à taper : une note deux fois plus longue prend deux fois plus de place
+      if (tap) this.pps = Math.max(H / 4, Math.min(H / 1.1, 24 / fast));
+      else if (this.tags && eng.opt.mode === 'learn' && st.length) {
         let y = 0;
         this.sc.knots = st.map((s, i) => { if (i) y += Math.max(row * (this.tags && st[i - 1].notes.length > 3 && this.kw < 30 ? 1.75 : 1), Math.min(row * 2.4, (s.t - st[i - 1].t) * base)); return [s.t, y]; });
         this.pps = base;
@@ -79,6 +83,7 @@ export class View {
     const i = k.findIndex((q) => q[1] > y);
     return k[i - 1][0] + (y - k[i - 1][1]) / (k[i][1] - k[i - 1][1]) * (k[i][0] - k[i - 1][0]);
   }
+  taps(eng) { return eng.opt.mode === 'learn' && (eng.opt.tap ?? null) !== null; }
   slide(pos, dy) { return this.timeAt(this.height(pos) + dy); }
 
   // étendue visée, en touches blanches : ce qu'on joue, et une touche de marge de chaque côté
@@ -122,9 +127,9 @@ export class View {
     this.placeKeys();
     // hauteur stable, même quand le clavier zoome
     const per = w / Math.min(24, this.goal[1] - this.goal[0]);
-    this.kh = this.bare || (this.mode === 'sheet' && h < 380) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
+    this.kh = this.bare || (this.look === 'sheet' && h < 380 && !this.veil) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
     this.ky = h - this.kh;
-    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.5 : this.tags && h < 700 ? 0.42 : 0.34));
+    this.sh = this.look === 'keys' ? 0 : this.look === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.5 : this.tags && h < 700 ? 0.42 : 0.34));
 
     // portée : l'espace vertical dépend de la tessiture réelle
     const e = this.ext, top = Math.max(3, e.tTop), gap = Math.max(5.5, e.tBot + e.bTop + 1.5), bot = Math.max(2.5, e.bBot);
@@ -233,20 +238,22 @@ export class View {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = C.night; g.fillRect(0, 0, this.w, this.h);
-    if (this.mode !== 'sheet') this.drawFall(eng);
-    if (this.mode !== 'keys') this.drawSheet(eng);
+    if (this.look !== 'sheet') this.drawFall(eng);
+    if (this.look !== 'keys') this.drawSheet(eng);
     if (this.kh) this.drawKeys(eng);
     if (eng.counting) {
       const s = this.song, m = s.measures[s.measureAt(s.toBeat(eng.from))], len = eng.mlen(m), u = len / eng.count;
       const n = Math.min(eng.count, Math.max(1, Math.floor((eng.pos - (eng.from - len)) / u) + 1));
       g.font = '700 92px Gabarito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const y = this.mode === 'sheet' ? this.sh / 2 : (this.sh + this.ky) / 2;
+      const y = this.look === 'sheet' ? this.sh / 2 : (this.sh + this.ky) / 2;
       g.fillStyle = '#fbf7ef'; g.beginPath(); g.arc(this.w / 2, y, 70, 0, 7); g.fill();
       g.fillStyle = C.ink; g.fillText(n, this.w / 2, y + 6);
     }
   }
 
-  active(eng, n) { return (eng.opt.hands === 'both' || n.hand === eng.opt.hands) && n.t >= eng.startT - 0.02 && n.t < eng.endT - 0.02; }
+  active(eng, n) { return (eng.opt.hands === 'both' || n.hand === eng.opt.hands) && n.t >= eng.startT - 0.02 && n.t < eng.endT - 0.02 && (!eng.opt.only || eng.opt.only.has(n.id)); }
+  // notes d'un accord écrites à l'écran. De mémoire, il ne reste que les repères, et ce qui vient d'être joué
+  shown(eng, c) { return !(eng.opt.veil >= 3) || eng.opt.mode === 'listen' ? c.notes : c.notes.filter((n) => this.active(eng, n) && eng.sees(n)); }
 
   drawSheet(eng) {
     const { g, w, sp, song: s } = this, beat = s.toBeat(eng.pos), off = this.cursor - this.headX(beat), X = (b, i) => off + this.noteX(b, i);
@@ -281,22 +288,25 @@ export class View {
       }
     }
 
-    const expected = eng.playing && eng.opt.mode === 'learn' ? eng.steps[eng.stepIdx] : null;
+    // la note à jouer est entourée, sauf quand l'aide s'efface
+    const expected = eng.playing && eng.opt.mode === 'learn' && eng.lit !== false ? eng.steps[eng.stepIdx] : null, pale = !!eng.opt.only;
     for (const c of this.chords) {
       const x = X(c.beat, c.m);
       if (x > w + 60) break;
       if (x < -this.ppb * 4 - 60) continue;
+      const ns = this.shown(eng, c);
+      if (!ns.length) continue;
       const y0 = c.staff === 'R' ? this.yT : this.yB, Y = (d) => y0 - (d - c.ref) * sp / 2;
-      const on = this.active(eng, c.notes[0]);
-      g.globalAlpha = on ? 1 : 0.28;
+      const dim = (n) => (this.active(eng, n) ? 1 : pale ? 0.45 : 0.28), on = Math.max(...ns.map(dim));
       // durée tenue
-      for (const n of c.notes) {
-        const st = eng.state.get(n.id);
-        n.col = st === 'hit' ? C.hitS : st === 'miss' ? C.miss : c.hand === 'R' ? C.Rs : C.Ls;
-        if (n.dur > 0.4) { g.globalAlpha *= 0.22; g.fillStyle = n.col; g.fillRect(x + sp * 0.6, Y(n.d) - sp * 0.22, Math.max(0, n.dur * this.ppb - sp), sp * 0.44); g.globalAlpha = on ? 1 : 0.28; }
-        if (expected && expected.notes.includes(n) && st !== 'hit') { g.fillStyle = '#ffe07a'; g.beginPath(); g.arc(x + sp * 0.6, Y(n.d), sp * 1.15, 0, 7); g.fill(); }
+      for (const n of ns) {
+        const st = eng.state.get(n.id), a = dim(n);
+        n.col = st === 'hit' ? C.hitS : st === 'miss' ? C.miss : pale && a < 1 ? C.wait : c.hand === 'R' ? C.Rs : C.Ls;
+        if (n.dur > 0.4) { g.globalAlpha = a * 0.22; g.fillStyle = n.col; g.fillRect(x + sp * 0.6, Y(n.d) - sp * 0.22, Math.max(0, n.dur * this.ppb - sp), sp * 0.44); }
+        if (expected && st !== 'hit' && expected.notes.includes(n)) { g.globalAlpha = 1; g.fillStyle = '#ffe07a'; g.beginPath(); g.arc(x + sp * 0.6, Y(n.d), sp * 1.15, 0, 7); g.fill(); }
       }
-      const lo = c.notes[0].d, hi = c.notes[c.notes.length - 1].d;
+      g.globalAlpha = on;
+      const lo = ns[0].d, hi = ns[ns.length - 1].d;
       g.strokeStyle = C.ink; g.lineWidth = Math.max(0.9, sp * 0.13);
       const ledger = (d) => { g.beginPath(); g.moveTo(x - sp * 0.4, Y(d)); g.lineTo(x + sp * 1.6, Y(d)); g.stroke(); };
       for (let d = c.ref - 2; d >= lo; d -= 2) ledger(d);
@@ -306,22 +316,22 @@ export class View {
         const sx = c.up ? x + sp * 1.12 : x + sp * 0.06;
         line(Y(c.up ? lo : hi), Y(tip), sx);
         if (c.flags && !c.beam) { g.fillStyle = C.ink; text(c.flags > 1 ? (c.up ? G.up16 : G.dn16) : c.up ? G.up8 : G.dn8, sx - sp * 0.06, Y(tip)); }
-        if (c.beam && c.beam.list[0] === c) {
+        if (c.beam) {
+          // chaque note tire la barre jusqu'à la suivante, si elle est écrite
           g.fillStyle = C.ink;
-          const bl = c.beam.list, dir = c.up ? 1 : -1, bx = (k) => X(k.beat, k.m) + sp * (c.up ? 1.12 : 0.06), yy = Y(tip);
-          for (let lv = 0; lv < 3; lv++) for (let i = 0; i < bl.length; i++) {
-            if (bl[i].flags <= lv) continue;
+          const bl = c.beam.list, i = bl.indexOf(c), seen = (k) => (k && this.shown(eng, k).length ? k : null), pv = seen(bl[i - 1]), nx = seen(bl[i + 1]);
+          const dir = c.up ? 1 : -1, bx = (k) => X(k.beat, k.m) + sp * (c.up ? 1.12 : 0.06), yy = Y(tip);
+          for (let lv = 0; lv < c.flags; lv++) {
             const y = yy + dir * lv * sp * 0.75 - (c.up ? 0 : sp * 0.5);
-            const nx = bl[i + 1];
-            if (nx && nx.flags > lv) g.fillRect(bx(bl[i]) - 0.6, y, bx(nx) - bx(bl[i]) + 1.2, sp * 0.5);
-            else if (!(bl[i - 1] && bl[i - 1].flags > lv)) g.fillRect(bx(bl[i]) - (i ? sp : 0), y, sp, sp * 0.5);
+            if (nx && nx.flags > lv) g.fillRect(bx(c) - 0.6, y, bx(nx) - bx(c) + 1.2, sp * 0.5);
+            else if (!(pv && pv.flags > lv)) g.fillRect(bx(c) - (pv ? sp : 0), y, sp, sp * 0.5);
           }
         }
       }
       if (c.first) { g.save(); g.textAlign = 'left'; g.fillStyle = c.hand === 'L' ? C.Ls : C.Rs; g.font = 'italic 700 14px Figtree, sans-serif'; g.fillText(c.hand === 'L' ? 'm.g.' : 'm.d.', x + sp * 1.7, this.yN); g.restore(); }
-      for (const n of c.notes) {
+      for (const n of ns) {
         const nx = x + (n.shift ? (c.up ? 1.12 : -1.12) * sp : 0);
-        g.fillStyle = n.col;
+        g.globalAlpha = dim(n); g.fillStyle = n.col;
         text(G[c.head], nx, Y(n.d));
         if (c.dot) text(G.dot, x + sp * 1.5, Y(n.d) - (n.d % 2 === 0 ? sp * 0.5 : 0));
         if (n.acc !== null) { g.fillStyle = C.ink; text(n.acc === 0 ? G.nat : n.acc === 1 ? G.sharp : n.acc === -1 ? G.flat : n.acc > 0 ? G.dsharp : G.dflat, x - sp * (1.2 + n.accCol * 1.05), Y(n.d)); }
@@ -401,6 +411,8 @@ export class View {
     }
 
     g.textAlign = 'center';
+    if (this.taps(eng)) { this.drawTaps(eng, Y, tMax); this.drawSparks(lit, dt, y1); g.restore(); this.lit = lit; return; }
+    const pale = !!eng.opt.only;
     for (const pass of [false, true]) for (const n of s.notes) {
       if (n.t > tMax) break;
       const k = this.keys.get(n.midi);
@@ -408,12 +420,12 @@ export class View {
       // note à note : ce qui est joué disparaît, on ne voit que ce qui reste à jouer
       if (eng.opt.mode === 'learn' && eng.state.get(n.id) === 'hit') continue;
       const st = eng.state.get(n.id), on = this.active(eng, n), now2 = eng.playing && n.t <= eng.pos && st !== 'miss' && eng.opt.mode !== 'learn';
-      const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
+      const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : pale && !on ? C.wait : k.black ? C[n.hand + 'b'] : C[n.hand];
       const b = Y(n.t), t = Math.min(Y(n.end) + 3, b - 12), x = k.x + (k.black ? 0 : k.w * 0.07), bw = k.black ? k.w : k.w * 0.86, r = Math.min(10, bw / 2.4);
       // note courte à jouer : la tête ovale suffit
       if (this.tags && on && !st && b - t < 30 * this.big) continue;
       if (on && st !== 'miss') for (const [e, a] of [[7, 0.1], [3, 0.2]]) { g.globalAlpha = now2 ? a * 2 : a; g.fillStyle = c; g.beginPath(); g.roundRect(x - e, t - e, bw + 2 * e, b - t + 2 * e, r + e); g.fill(); }
-      g.globalAlpha = on ? 1 : 0.28;
+      g.globalAlpha = on ? 1 : pale ? 0.38 : 0.28;
       g.fillStyle = c; g.beginPath(); g.roundRect(x, t, bw, b - t, r); g.fill();
       if (on) {
         // reflet : la note paraît éclairée de l'intérieur
@@ -439,9 +451,23 @@ export class View {
     this.lit = lit;
   }
 
+  // le rythme seul : une barre par note, toutes sur la même touche, aussi longues que les notes de la partition
+  drawTaps(eng, Y, tMax) {
+    const { g } = this, k = this.keys.get(eng.opt.tap), st = eng.steps;
+    if (!k) return;
+    const bw = Math.max(44, Math.min(96, k.w * 1.6)), x = Math.max(4, Math.min(this.w - bw - 4, k.x + k.w / 2 - bw / 2));
+    for (let i = Math.max(0, eng.stepIdx); i < st.length && st[i].t < tMax; i++) {
+      const s = st[i], next = st[i + 1]?.t ?? Infinity, end = Math.min(next, Math.max(...s.notes.map((n) => n.end)));
+      const b = Y(s.t) - 2, t = Math.min(b - 14, Y(Math.max(end, s.t + 0.05)) + 2), hand = s.notes[0].hand, cur = i === eng.stepIdx;
+      for (const [e, a] of [[7, 0.1], [3, 0.2]]) { g.globalAlpha = a; g.fillStyle = C[hand]; g.beginPath(); g.roundRect(x - e, t - e, bw + 2 * e, b - t + 2 * e, 12 + e); g.fill(); }
+      g.globalAlpha = 1; g.fillStyle = C[hand]; g.beginPath(); g.roundRect(x, t, bw, b - t, 10); g.fill();
+      if (cur) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
+    }
+  }
+
   // le nom et le doigt sont écrits dans la note ; une note trop fine s'arrondit en petite tête ovale autour du texte
   drawTags(eng, Y, y0, tMax) {
-    const { g, w } = this, st = eng.steps, now = eng.opt.mode === 'learn' ? eng.stepIdx : -1;
+    const { g, w } = this, st = eng.steps, now = eng.opt.mode === 'learn' && eng.lit !== false ? eng.stepIdx : -1;
     let i = st.findIndex((s) => s.t > eng.pos - 0.25);
     if (i < 0) return;
     let last = i; while (st[last + 1] && st[last + 1].t < tMax) last++;
@@ -483,12 +509,13 @@ export class View {
     const put = (t, x, y) => { g.strokeText(t, x, y); g.fillText(t, x, y); };
     for (const [k, c] of this.chords.entries()) {
       const y = c.hand === 'R' ? this.rowR : this.rowL;
-      if (!y || !this.active(eng, c.notes[0])) continue;
+      const ns = y ? this.shown(eng, c).filter((n) => this.active(eng, n)) : [];
+      if (!ns.length) continue;
       const x = X(c.beat, c.m) + sp * 0.6;
       if (x > w + 30) break;
       if (x < x0) continue;
       let nx = Infinity; for (let j = k + 1; j < this.chords.length; j++) if (this.chords[j].hand === c.hand && this.chords[j].beat > c.beat + 0.03) { nx = X(this.chords[j].beat, this.chords[j].m) + sp * 0.6; break; }
-      const o = [...c.notes].sort((a, b) => a.midi - b.midi), done = eng.state.get(o[0].id) === 'hit';
+      const o = ns.sort((a, b) => a.midi - b.midi), done = eng.state.get(o[0].id) === 'hit';
       const names = o.map(nameFr).join(' '), digits = o.map((n) => n.f || '').join(' '), line = y + (this.names ? 15 : 0);
       g.globalAlpha = done ? 0.4 : 1;
       if (this.names) {
@@ -526,10 +553,14 @@ export class View {
 
   drawKeys(eng) {
     const { g, w, kh, ky } = this, wait = new Map();
-    if (eng.opt.mode === 'learn') { const s = eng.steps?.[eng.stepIdx]; if (s) for (const n of s.notes) if (!eng.playing || eng.need.has(n.midi)) wait.set(n.midi, n); }
+    if (eng.opt.mode === 'learn' && eng.lit !== false) {
+      const s = eng.steps?.[eng.stepIdx];
+      if (s && this.taps(eng)) wait.set(eng.opt.tap, { ...spell(eng.opt.tap), midi: eng.opt.tap, hand: s.notes[0].hand });
+      else if (s) for (const n of s.notes) if (!eng.playing || eng.need.has(n.midi)) wait.set(n.midi, n);
+    }
     // en rythme, le morceau attend la personne : montrer la touche où reprendre
     if (eng.held) for (const n of eng.upNext()) wait.set(n.midi, n);
-    const lit = this.mode === 'sheet' ? this.lights(eng) : this.lit || new Map();
+    const lit = this.look === 'sheet' ? this.lights(eng) : this.lit || new Map();
     const col = (m, black) => {
       const l = lit.get(m), n = wait.get(m);
       if (l) return l.c;
@@ -564,7 +595,7 @@ export class View {
       g.fillStyle = C.night; g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, 7); g.fill();
       g.fillStyle = '#fff'; g.font = `800 ${r * 1.3}px Figtree, sans-serif`; g.textBaseline = 'middle'; g.fillText(n.f, k.x + k.w / 2, cy + 1); g.textBaseline = 'alphabetic';
     }
-    if (this.names && !(this.tags && this.mode !== 'sheet')) for (const [m, n] of wait) {
+    if (this.names && !(this.tags && this.look !== 'sheet')) for (const [m, n] of wait) {
       const k = this.keys.get(m);
       if (!k || (!k.black && this.kw >= 20)) continue;
       if (k.w >= 30) { g.fillStyle = C.night; g.font = '800 16px Figtree, sans-serif'; g.fillText(nameFr(n), k.x + k.w / 2, ky + kh * 0.62 - 14); continue; }

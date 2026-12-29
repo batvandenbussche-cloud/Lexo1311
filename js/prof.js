@@ -8,7 +8,7 @@ const sec = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')} s`;
 
 // --- pourquoi ça accroche -----------------------------------------------------------------------
 // notes jouées ensemble par une main, dans l'ordre
-function groups(song, hand, a, b) {
+export function groups(song, hand, a, b) {
   const out = [];
   for (const n of song.notes) {
     if (n.hand !== hand || n.beat < a - 0.02) continue;
@@ -23,7 +23,7 @@ const one = (song, n) => nameFr(n.step ? n : spell(n.midi, song.measures[n.m].fi
 const name = (song, g, hand) => one(song, g.notes.reduce((x, y) => ((hand === 'R' ? y.midi > x.midi : y.midi < x.midi) ? y : x)));
 
 // ce qui rend le passage d'une note à la suivante difficile, avec un poids
-function trouble(song, hand, p, c) {
+export function trouble(song, hand, p, c) {
   const out = [], leap = Math.max(c.lo - p.hi, p.lo - c.hi, p.notes.length === 1 && c.notes.length === 1 ? Math.abs(c.lo - p.lo) : 0);
   const x = { hand, from: name(song, p, hand), to: name(song, c, hand), beat: c.beat };
   if (leap >= 9) out.push({ kind: 'leap', w: 2 + leap / 12, ...x });

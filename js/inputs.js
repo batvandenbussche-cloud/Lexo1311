@@ -7,7 +7,7 @@ export const midiSupported = () => typeof navigator.requestMIDIAccess === 'funct
 const GHOST = /network|session|réseau|virtual|virtuel|through|midiweb/i;
 
 export class MidiInput {
-  constructor(onOn, onOff, onChange) { Object.assign(this, { onOn, onOff, onChange, names: [] }); }
+  constructor(onOn, onOff, onChange, onPedal) { Object.assign(this, { onOn, onOff, onChange, onPedal, names: [] }); }
   async start() {
     this.access ??= await navigator.requestMIDIAccess();
     const wire = () => {
@@ -37,6 +37,7 @@ export class MidiInput {
       const n = data[i], v = data[i + 1]; i += 2;
       if (v === undefined) return;
       if (c === 9 && v > 0) this.onOn(n, v); else if (c === 8 || c === 9) this.onOff(n);
+      else if (c === 11 && n === 64) this.onPedal?.(v >= 40); // pédale de droite
     }
   }
 }

@@ -212,7 +212,27 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     const u = pulse(m);
     for (let b = 0; b < m.len - 0.05; b += u) clicks.push({ t: toSec(m.beat + b), gap: toSec(m.beat + b + u) - toSec(m.beat + b), split: u === 1.5 ? 3 : 2, accent: b === 0 });
   }
-  return { notes, measures, clicks, pulse, toSec, toBeat, measureAt, duration: toSec(end.beat + end.len), bpm };
+  const nuanced = shape(notes, measures);
+  return { notes, measures, clicks, pulse, toSec, toBeat, measureAt, duration: toSec(end.beat + end.len), bpm, nuanced };
+}
+
+// Beaucoup de fichiers donnent la même force à toutes les notes : à l'écoute, c'est mécanique. On fait alors chanter la mélodie au-dessus
+// de l'accompagnement, un peu plus fort quand elle monte. Rend vrai si le fichier avait déjà ses nuances, et n'y touche pas
+function shape(notes, measures) {
+  const count = new Map();
+  for (const n of notes) count.set(n.vel, (count.get(n.vel) || 0) + 1);
+  if (count.size > 3 && Math.max(...count.values()) < notes.length * 0.8) return true;
+  const usual = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || 80, R = notes.filter((n) => n.hand === 'R'), sung = [];
+  const over = (n, k, d) => { for (let i = k + d; R[i] && Math.abs(R[i].beat - n.beat) < 8 && Math.abs(i - k) < 24; i += d) if (R[i].midi > n.midi && (d < 0 ? R[i].beat + R[i].dur > n.beat + 0.05 : R[i].beat - n.beat < 0.04)) return true; return false; };
+  R.forEach((n, k) => { if (!over(n, k, -1) && !over(n, k, 1)) sung.push(n); });
+  const lead = new Set(sung), alone = new Set(measures.filter((m) => !notes.some((n) => n.hand === 'R' && n.beat < m.beat + m.len - 0.02 && n.beat + n.dur > m.beat + 0.05)).map((m) => m.i));
+  const accent = (n) => { const m = measures[n.m], q = n.beat - m.beat, u = beatUnit(m); return q < 0.04 ? 4 : Math.abs(q / u - Math.round(q / u)) < 0.04 ? 1 : -2; };
+  const hill = new Map(sung.map((n, i) => { const l = sung.slice(Math.max(0, i - 8), i + 9), mid = l.reduce((a, x) => a + x.midi, 0) / l.length; return [n, Math.max(-9, Math.min(9, (n.midi - mid) * 0.9))]; }));
+  for (const n of notes) {
+    const written = Math.max(-14, Math.min(14, (n.vel - usual) * 0.5)); // les rares accents du fichier restent
+    n.vel = Math.round(Math.max(30, Math.min(112, (lead.has(n) ? 82 + hill.get(n) : n.hand === 'R' ? 64 : alone.has(n.m) ? 74 : 58) + accent(n) + written)));
+  }
+  return false;
 }
 
 // tempo principal : celui qui dure le plus longtemps

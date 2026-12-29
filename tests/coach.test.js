@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSong, nameFr } from '../js/song.js';
 import { CATALOG } from '../js/catalog.js';
 import { piece } from './piece.js';
-import { Coach, Drill, fragments, makePassages, weakSpot } from '../js/coach.js';
+import { Coach, Drill, fragments, makePassages, stepsOf, weakSpot } from '../js/coach.js';
 import { addFingers } from '../js/fingers.js';
 
 const ode = () => buildSong(piece('ex-ode'));
@@ -11,20 +11,36 @@ test('les passages couvrent tout le morceau et les répétitions sont repérées
   const s = ode(), ps = makePassages(s);
   assert.equal(ps[0].a, 0); assert.equal(ps.at(-1).b, s.measures.length - 1);
   ps.forEach((p, i) => i && assert.equal(p.a, ps[i - 1].b + 1));
-  assert.equal(ps.length, 4); assert.equal(ps[3].same, 1, 'la dernière phrase reprend la deuxième');
+  // une reprise est reconnue même si elle ne tombe pas sur le début d'un passage
+  const e = buildSong(piece('elise')), q = makePassages(e); assert.ok(q.filter((p) => p.same !== null).length >= 6);
+  for (const x of q) if (x.same !== null) { const o = q[x.same]; assert.ok(o.same === null && o.a + x.off + x.b - x.a <= o.b); }
+});
+test('les passages sont de vraies phrases, pas des miettes', () => {
+  const all = [];
+  for (const { id } of CATALOG) { const s = buildSong(piece(id)), ps = makePassages(s); assert.equal(ps.reduce((t, p) => t + p.b - p.a + 1, 0), s.measures.length); all.push(...ps.filter((p) => p.same === null).map((p) => p.sec)); }
+  all.sort((a, b) => a - b); const mid = all[all.length >> 1]; assert.ok(mid > 12 && mid < 20, String(mid)); assert.ok(all[Math.floor(all.length * 0.1)] > 7);
+  assert.ok(makePassages(buildSong(piece('carol'))).length <= 5);
+});
+test('un passage qui ne passe pas est laissé de côté, puis revient après le suivant', () => {
+  const c = new Coach(buildSong(piece('carol')), { stats: {} }, 'full'), learn = (p) => c.steps(p).forEach((s) => c.finish(p, s)), a = c.next().p;
+  assert.equal(c.putAside(a, 'R'), true); const b = c.next(); assert.notEqual(b.p, a); assert.ok(!b.back);
+  learn(b.p); let n = c.next(); assert.equal(n.p, a); assert.ok(n.back); assert.equal(n.step, 'R', 'on reprend où ça coinçait');
+  assert.equal(c.putAside(a, 'R'), true); n = c.next(); assert.notEqual(n.p, a); learn(n.p); assert.notEqual(c.next().p, a, 'la deuxième fois, il attend plus longtemps'); learn(c.next().p);
+  // plus rien d'autre à apprendre : il ne bloque pas la suite
+  n = c.next(); assert.equal(n.p, a); assert.equal(c.putAside(a, 'R'), false); assert.ok(c.isDone(a, 'R'));
+  for (let i = 0; i < 20 && !c.next().whole; i++) { const x = c.next(); c.finish(x.p, x.step); } assert.ok(c.next().whole);
 });
 test('le guide avance étape par étape puis propose le morceau entier', () => {
   const rec = { stats: {} }, c = new Coach(ode(), rec, 'full'), seen = [];
   for (let i = 0; i < 90; i++) { const n = c.next(); if (n.whole) break; seen.push(n.p.i + n.step); c.finish(n.p, n.step); }
-  assert.deepEqual(seen.slice(0, 7), ['0listen', '0R', '0Rt', '0L', '0both', '0tempo', '1listen']);
+  assert.deepEqual(seen.slice(0, 7), ['0R', '0L', '0both', '0tempo', '1R', '1L', '1both']);
   assert.ok(seen.includes('1link')); assert.ok(c.next().whole); assert.equal(c.total(), 1);
   assert.ok(c.next(Date.now() + 5 * 864e5).review);
 });
-test('les progrès enregistrés avant la nouvelle méthode sont gardés', () => {
-  const old = { listen: 1, R: 1, L: 1, both: 1, tempo: 1, link: 1 }, song = ode();
-  const c = new Coach(song, { stats: { coach: { full: { 0: { done: { ...old }, t: 2, u: Date.now() }, 1: { done: { listen: 1, R: 1, L: 1, both: 1 }, t: 1, u: Date.now() } } } } }, 'full');
-  assert.ok(c.complete(c.passages[0])); assert.equal(c.next().p.i, 1); assert.equal(c.next().step, 'tempo');
-  assert.equal(c.rate(c.passages[1], 'tempo'), 0.6);
+test('les progrès d’un ancien découpage sont mis à l’abri, pas mélangés', () => {
+  const old = { 0: { done: { R: 1 }, t: 0, u: 1 } }, rec = { stats: { coach: { full: old } } }, c = new Coach(ode(), rec, 'full');
+  assert.equal(c.total(), 0); assert.equal(rec.stats.coach.avant.full, old);
+  c.finish(c.passages[0], 'R'); assert.ok(new Coach(ode(), rec, 'full').isDone(c.passages[0], 'R'));
 });
 test('les fragments couvrent le passage et vont jusqu’à la note suivante', () => {
   const s = buildSong(piece('sonate-clair-3'));
@@ -35,21 +51,29 @@ test('les fragments couvrent le passage et vont jusqu’à la note suivante', ()
     assert.ok(plan.length <= 8, `passage ${p.i} : ${plan.length} fragments`);
   }
 });
-test('une étape ratée est démontée en fragments, puis recollée', () => {
-  const s = buildSong(piece('sonate-clair-3')), d = new Drill(s, makePassages(s)[0], 'R');
-  assert.equal(d.push(40).do, 'split');
-  const parts = d.parts.length;
-  assert.equal(d.push(50).do, 'again'); assert.equal(d.push(50).do, 'again'); assert.equal(d.push(50).do, 'model');
-  assert.equal(d.push(90).do, 'more'); assert.equal(d.push(90).do, 'next');
-  for (let i = 1; i < parts; i++) assert.ok(['next', 'join'].includes(d.push(100).do));
-  assert.equal(d.stage, 'last'); assert.equal(d.push(90).do, 'done');
+test('une étape ratée est démontée en fragments, puis recollée, sans insister', () => {
+  const s = buildSong(piece('sonate-clair-3')), d = new Drill(s, makePassages(s)[0], 'R'), parts = d.parts.length;
+  assert.ok(parts >= 2 && parts <= 3);
+  assert.equal(d.push(40).do, 'again'); assert.equal(d.push(40).do, 'split');
+  assert.equal(d.push(50).do, 'again'); assert.equal(d.push(50).do, 'next', 'deux essais ratés : on avance quand même');
+  for (let i = 1; i < parts; i++) assert.ok(['next', 'join'].includes(d.push(80).do));
+  assert.equal(d.stage, 'last'); assert.equal(d.push(65).do, 'done');
+});
+test('réussi du premier coup : une seule fois suffit ; trois bons sur cinq ne font jamais recommencer cinq fois', () => {
+  const s = buildSong(piece('carol')), p = makePassages(s).find((x) => x.R && x.L);
+  for (const step of ['R', 'L', 'both']) assert.equal(new Drill(s, p, step).push(75).do, 'done');
+  const t = new Drill(s, p, 'tempo'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(80).do, 'done');
+  // même quelqu'un qui rate tout est libéré, et vite
+  for (const id of ['carol', 'elise', 'sonate-clair-3']) { const g = buildSong(piece(id)); for (const q of makePassages(g).slice(0, 12)) for (const step of ['R', 'both', 'tempo']) { const d = new Drill(g, q, step); let n = 1; while (d.push(30, null).do !== 'done') n++; assert.ok(n <= 11, `${id} ${q.i} ${step} : ${n}`); } }
+});
+test('une main déjà apprise ailleurs n’est pas redemandée', () => {
+  let saved = 0; for (const { id } of CATALOG) for (const p of makePassages(buildSong(piece(id)))) { if (p.knowR || p.knowL) saved++; assert.ok(stepsOf(p).length >= 1 && stepsOf(p).length <= 7); if (p.knowR) assert.ok(!stepsOf(p).includes('R')); }
+  assert.ok(saved > 60, String(saved));
 });
 test('le tempo monte quand c’est propre et redescend quand ça coince', () => {
   const s = ode(), d = new Drill(s, makePassages(s)[0], 'tempo');
-  assert.equal(d.rate, 0.4); assert.equal(d.push(85).do, 'faster'); assert.equal(d.rate, 0.5);
-  d.push(20); assert.equal(d.push(20).do, 'slower'); assert.equal(d.rate, 0.4);
-  let n = 0, r; do { r = d.push(100); n++; } while (r.do !== 'done' && n < 20);
-  assert.equal(r.do, 'done'); assert.equal(d.rate, 0.8);
+  assert.equal(d.rate, 0.6); d.push(20); assert.equal(d.rate, 0.45); assert.equal(d.push(75).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(75).do, 'done');
+  const e = new Drill(s, makePassages(s)[0], 'tempo'); assert.equal(e.push(85).do, 'faster'); assert.equal(e.rate, 0.8); assert.equal(e.push(85).do, 'done');
 });
 test('les doigtés suivent les gammes habituelles', () => {
   const line = (ms, hand) => { const notes = ms.map((midi, i) => ({ midi, hand, beat: i * 0.5, t: i * 0.25, end: i * 0.25 + 0.2 })); addFingers({ notes }); return notes.map((n) => n.f).join(''); };
@@ -80,24 +104,23 @@ test('le guide trouve l’endroit difficile et la main fautive', () => {
   const { log, score } = played(s, d, bad), w = weakSpot(s, log);
   assert.ok(w); assert.equal(w.m, p.b); assert.equal(w.hand, 'L'); assert.equal(w.why, 'notes'); assert.ok(w.b - w.a < 3, `${w.b - w.a} temps`);
   assert.equal(weakSpot(s, played(s, d, () => false).log), null);
-  // seul, puis les deux mains, puis avec ce qui précède, puis tout le passage
-  assert.equal(d.push(score, w).do, 'spot'); assert.equal(d.hand, 'L'); assert.equal(d.mode, 'learn');
-  assert.equal(d.push(100).do, 'more'); assert.equal(d.push(100).do, 'join'); assert.equal(d.hand, 'both');
-  const from = d.range[0]; assert.equal(d.push(90).do, 'before'); assert.ok(d.range[0] < from);
-  assert.equal(d.push(90).do, 'back'); assert.equal(d.task, null); assert.equal(d.push(95).do, 'done');
+  // seul, puis les deux mains, puis tout le passage
+  assert.equal(d.push(Math.min(score, 65), w).do, 'spot'); assert.equal(d.hand, 'L'); assert.equal(d.mode, 'learn');
+  assert.equal(d.push(80).do, 'join'); assert.equal(d.hand, 'both'); assert.equal(d.push(90).do, 'back');
+  assert.equal(d.task, null); assert.equal(d.push(75).do, 'done');
 });
 test('un endroit qui résiste ne bloque jamais la séance', () => {
   for (const [id, step] of [['sonate-clair-3', 'R'], ['fantaisie-impromptu', 'both'], ['sonate-clair-3', 'tempo'], ['ex-ode', 'both']]) {
     const s = buildSong(piece(id)), p = makePassages(s).find((x) => x.R && x.L), d = new Drill(s, p, step), hard = s.notes.filter((n) => n.m === p.a && d.hands !== (n.hand === 'R' ? 'L' : 'R'))[3];
     let n = 0, r, luck = 0;
     // l'élève rate cet endroit neuf fois sur dix au début, puis de moins en moins
-    do { const t = played(s, d, (x) => x === hard && (luck = (luck * 7 + 3) % 10) >= Math.min(8, n / 8)); r = d.push(t.score, weakSpot(s, t.log)); n++; } while (r.do !== 'done' && n < 150);
+    do { const t = played(s, d, (x) => x === hard && (luck = (luck * 7 + 3) % 10) >= Math.min(8, n / 8)); r = d.push(t.score, weakSpot(s, t.log)); n++; } while (r.do !== 'done' && n < 14);
     assert.equal(r.do, 'done', `${id} ${step} : ${n} essais`);
   }
 });
 test('une main jouée sans hésiter dispense de l’étape en rythme, les endroits difficiles sont retenus puis oubliés', () => {
   const s = buildSong(piece('sonate-clair-3')), rec = { stats: {} }, c = new Coach(s, rec, 'full'), p = c.passages[0], log = [{ want: 0.1, wait: 0.1 }, { want: 0.1, wait: 0.1 }];
-  c.finish(p, 'R'); assert.equal(c.learnFrom(p, 'R', { score: 100, tries: 1, hes: 0, log }).skipped, 'Rt'); assert.ok(c.isDone(p, 'Rt'));
+  p.hard = 2; c.finish(p, 'R'); assert.equal(c.learnFrom(p, 'R', { score: 100, tries: 1, hes: 0, log }).skipped, 'Rt'); assert.ok(c.isDone(p, 'Rt'));
   c.finish(p, 'L'); assert.ok(!c.learnFrom(p, 'L', { score: 90, tries: 3, hes: 2, log }).skipped); assert.ok(!c.isDone(p, 'Lt'));
   const spot = { a: 4, b: 5, v: 2, hand: 'L', m: 1 };
   c.remember(p, spot, [0, 8]); c.remember(p, spot, [0, 8]);

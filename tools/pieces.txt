@@ -53,3 +53,12 @@ carol|Carol of the Bells|Mykola Leontovytch|3|folk|0|168|
 etude-noires|Étude « Touches noires »|Frédéric Chopin|4|etude-noires.mid|0|d100|
 canon|Canon en ré|Johann Pachelbel|3|canon.mid|1|56|
 lacrimosa|Lacrimosa|Wolfgang Amadeus Mozart|3|folk|1.5|66|
+bella-ciao|Bella ciao|Traditionnel italien|2|folk|0|112|
+korobeiniki|Korobeïniki|Traditionnel russe|2|folk|0|138|
+cucaracha|La Cucaracha|Traditionnel mexicain|2|folk|0|126|
+saints|When the Saints Go Marching In|Traditionnel américain|2|folk|0|176|
+vive-le-vent|Vive le vent (Jingle Bells)|James Pierpont|2|folk|0|184|
+cancan|French cancan|Jacques Offenbach|2|folk|0|132|
+scarborough|Scarborough Fair|Traditionnel anglais|2|folk|1|116|
+danube|Le Beau Danube bleu|Johann Strauss fils|2|danube.mid|bar|156|
+carmen|Carmen, prélude|Georges Bizet|4|carmen.mid|0|116|

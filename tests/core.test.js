@@ -55,7 +55,7 @@ test('mode attente : attend, signale l’erreur, avance sur la bonne note', () =
   assert.equal(end().total, e.steps.length);
   assert.equal(end().ok, e.steps.length - 1);
 });
-test('mode rythme : 100 % si tout est joué, 0 % sinon, et l’autre main est jouée par l’appli', () => {
+test('mode rythme : 100 % si tout est joué, on attend si rien ne vient, et l’autre main est jouée par l’appli', () => {
   const a = setup('play', { hands: 'R' });
   a.e.play();
   const mine = [...a.e.mine];
@@ -63,7 +63,7 @@ test('mode rythme : 100 % si tout est joué, 0 % sinon, et l’autre main est jo
   assert.equal(a.end().score, 100); assert.equal(a.end().wrong, 0);
   assert.equal(a.piano.count, a.e.others.length);
   const b = setup('play', { hands: 'R' }); b.e.play(); b.run(45);
-  assert.equal(b.end().score, 0); assert.equal(b.end().miss, b.e.mine.length);
+  assert.equal(b.end(), null); assert.ok(b.e.held); assert.equal(b.e.result().score, 0);
 });
 test('boucle : rejoue le passage sans en sortir', () => {
   const { e, run } = setup('listen', { loop: [1, 2] });

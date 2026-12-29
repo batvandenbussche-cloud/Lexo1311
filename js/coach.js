@@ -4,25 +4,39 @@ const signature = (song, m) => `${m.num}/${m.den}|` + song.notes.filter((n) => n
 
 export function makePassages(song) {
   const sig = song.measures.map((m) => signature(song, m)), n = sig.length;
-  const steps = new Set(song.notes.map((x) => Math.round(x.t * 25))).size;
-  const len = steps / n > 14 ? 2 : 4;
-  const out = [];
-  const same = (i, p) => { const l = p.b - p.a + 1; if (i + l > n) return false; for (let k = 0; k < l; k++) if (sig[i + k] !== sig[p.a + k]) return false; return true; };
-  const known = (i) => out.find((p) => p.same === null && p.b < i && same(i, p));
-  for (let i = 0; i < n;) {
-    const twin = known(i);
-    let b;
-    if (twin) b = i + twin.b - twin.a;
-    else {
-      b = Math.min(n - 1, i + len - 1);
-      for (let k = i + 1; k <= b; k++) {
-        const m = song.measures[k], p = song.measures[k - 1];
-        // on coupe aux changements de mesure ou de tonalité, et avant une reprise déjà connue
-        if (m.num !== p.num || m.den !== p.den || m.fifths !== p.fifths || (k - i >= 2 && known(k))) { b = k - 1; break; }
-      }
-      if (n - 1 - b === 1 && b - i < 4) b = n - 1; // pas de mesure orpheline à la fin
+  // une quinzaine de secondes par passage : assez pour une vraie phrase, sans dépasser ce qu'on retient d'un coup
+  const steps = new Set(song.notes.map((x) => Math.round(x.t * 25))).size / n, sec = song.duration / n;
+  const len = [2, 4, 8, 16].reduce((a, l) => (l * steps > 130 ? a : Math.abs(Math.log(l * sec / 15)) < Math.abs(Math.log(a * sec / 15)) ? l : a), 2);
+  const min = Math.max(2, len / 2), out = [];
+  // une reprise : le plus long bout identique à un passage déjà découpé
+  const twinAt = (i) => {
+    let best = null;
+    for (const p of out) if (p.same === null) for (let o = 0; p.a + o <= p.b; o++) {
+      let l = 0; while (i + l < n && p.a + o + l <= p.b && sig[i + l] === sig[p.a + o + l]) l++;
+      if (l >= Math.min(min, 4) && l >= min && (!best || l > best.l)) best = { p, off: o, l };
     }
-    out.push({ i: out.length, a: i, b, same: twin ? twin.i : null });
+    return best;
+  };
+  // une phrase se termine quand la mélodie se pose, et une nouvelle commence souvent comme la précédente
+  const tune = (i, whole) => { const m = song.measures[i]; return song.notes.filter((x) => x.m === i && x.hand === 'R').map((x) => `${whole ? x.midi : ''}@${Math.round((x.beat - m.beat) * 12)}`).join(' '); };
+  const breath = (c) => { // c : première mesure du passage suivant
+    const m = song.measures[c - 1], last = song.notes.filter((x) => x.m === c - 1 && x.hand === 'R').pop();
+    return last ? Math.min(1, (m.beat + m.len - last.beat) / m.len) : 1;
+  };
+  const cut = (i) => {
+    let best = Math.min(n, i + len), top = -9;
+    for (let c = i + min; c <= Math.min(n, i + len + min); c++) {
+      const l = c - i, m = song.measures[c], p = song.measures[c - 1];
+      const change = m && (m.num !== p.num || m.den !== p.den || m.fifths !== p.fifths), again = m && twinAt(c);
+      const v = breath(c) + (m && tune(c, true) && tune(c, true) === tune(i, true) ? 1 : m && tune(c) === tune(i) ? 0.4 : 0) + (l % 4 === 0 ? 0.5 : l % 2 === 0 ? 0.2 : 0) + (change ? 2 : 0) + (again ? 1.5 : 0) + (c === n ? 1 : 0) - Math.abs(l - len) / len * 2;
+      if (v > top + 1e-6) { top = v; best = c; }
+      if (change) break;
+    }
+    return n - best < min && !twinAt(best) && n - i <= len * 2 ? n : best; // pas de petit bout orphelin à la fin
+  };
+  for (let i = 0; i < n;) {
+    const twin = twinAt(i), b = (twin ? i + twin.l : cut(i)) - 1;
+    out.push({ i: out.length, a: i, b, same: twin ? twin.p.i : null, off: twin ? twin.off : 0 });
     i = b + 1;
   }
   for (const p of out) {
@@ -30,6 +44,11 @@ export function makePassages(song) {
     p.R = has('R'); p.L = has('L');
     p.nR = onsets(song, p, 'R'); p.nL = onsets(song, p, 'L');
   }
+  // une main identique, note pour note, à celle d'un passage déjà appris
+  const line = (i, h) => { const m = song.measures[i]; return `${m.num}/${m.den}|` + song.notes.filter((x) => x.m === i && x.hand === h).map((x) => `${x.midi}@${Math.round((x.beat - m.beat) * 24)}`).sort().join(' '); };
+  const lines = { R: sig.map((_, i) => line(i, 'R')), L: sig.map((_, i) => line(i, 'L')) };
+  for (const p of out) for (const h of ['R', 'L']) p[`know${h}`] = p.R && p.L && out.some((q) => q.i < p.i && q.same === null && q.b - q.a >= p.b - p.a && lines[h].slice(p.a, p.b + 1).every((x, k) => x === lines[h][q.a + k]));
+  for (const p of out) p.few = out.length < 6;
   // difficulté : notes à la seconde, plus un peu pour les accords et les sauts
   for (const p of out) {
     const inP = song.notes.filter((x) => x.m >= p.a && x.m <= p.b), z = song.measures[p.b];
@@ -45,29 +64,30 @@ const onsets = (song, p, h) => new Set(song.notes.filter((x) => (h === 'both' ||
 export const STEPS = {
   listen: { name: 'Écouter', go: 'Écouter le passage', why: 'Pour l’avoir dans l’oreille avant de jouer.', tip: 'Écoute et suis des yeux. Rien à jouer.' },
   R: { name: 'Main droite, note à note', short: 'Main droite', hand: 'R', go: 'Apprendre la main droite', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main droite, notes roses. Prends ton temps, je t’attends.' },
-  Rt: { name: 'Main droite, en rythme', short: 'Droite en rythme', hand: 'R', timed: true, go: 'Main droite en rythme', why: 'Lentement, avec le métronome.', tip: 'Main droite seule, en rythme. Une mesure de décompte, puis c’est à toi.' },
+  Rt: { name: 'Main droite, en rythme', short: 'Droite en rythme', hand: 'R', timed: true, go: 'Main droite en rythme', why: 'Lentement, avec le métronome.', tip: 'Main droite seule, en rythme. Joue dès que tu es prêt.' },
   L: { name: 'Main gauche, note à note', short: 'Main gauche', hand: 'L', go: 'Apprendre la main gauche', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main gauche, notes bleues. Prends ton temps, je t’attends.' },
-  Lt: { name: 'Main gauche, en rythme', short: 'Gauche en rythme', hand: 'L', timed: true, go: 'Main gauche en rythme', why: 'Lentement, avec le métronome.', tip: 'Main gauche seule, en rythme. Une mesure de décompte, puis c’est à toi.' },
-  both: { name: 'Les deux mains', go: 'Assembler les deux mains', why: 'Lentement, fragment par fragment.', tip: 'Les deux mains ensemble. Je t’attends à chaque note.' },
-  tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars lentement et j’accélère quand c’est propre.', tip: 'Les deux mains en rythme. J’accélère quand c’est propre.' },
+  Lt: { name: 'Main gauche, en rythme', short: 'Gauche en rythme', hand: 'L', timed: true, go: 'Main gauche en rythme', why: 'Lentement, avec le métronome.', tip: 'Main gauche seule, en rythme. Joue dès que tu es prêt.' },
+  both: { name: 'Les deux mains', go: 'Assembler les deux mains', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Les deux mains ensemble. Je t’attends à chaque note.' },
+  tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars lentement et j’accélère quand c’est propre.', tip: 'En rythme maintenant. Joue dès que tu es prêt.' },
   link: { name: 'Enchaîner', timed: true, go: 'Enchaîner avec le passage d’avant', why: 'Pour ne pas t’arrêter entre les deux.', tip: 'On relie ce passage au précédent, en rythme.' },
   section: { name: 'Jouer quatre passages d’un trait', timed: true, go: 'Jouer ces passages d’un trait', why: 'Un palier avant le morceau entier.' },
 };
 export const GOAL = { Rt: 0.7, Lt: 0.7, tempo: 0.8, link: 0.8, section: 0.7, whole: 1 };
-const FROM = { Rt: 0.5, Lt: 0.5, tempo: 0.4, link: 0.7, whole: 0.7 };
+const FROM = { Rt: 0.6, Lt: 0.6, tempo: 0.6, link: 0.7, whole: 0.7 };
+const PASS = 70; // sept notes sur dix : on avance. Les révisions feront le reste
 
 export function stepsOf(p) {
-  const s = ['listen'], two = p.R && p.L;
-  // une main très simple n'a pas besoin de son étape en rythme
-  if (p.R) { s.push('R'); if (two && (p.nR ?? 99) > 8) s.push('Rt'); }
-  if (p.L) { s.push('L'); if (two && (p.nL ?? 99) > 8) s.push('Lt'); }
+  const s = [], two = p.R && p.L, hard = two && p.hard === 2;
+  // une main déjà apprise ailleurs, note pour note, n'est pas à refaire ; le rythme d'une main seule ne sert qu'aux endroits durs
+  if (p.R && !p.knowR) { s.push('R'); if (hard) s.push('Rt'); }
+  if (p.L && !p.knowL) { s.push('L'); if (hard) s.push('Lt'); }
   if (two) s.push('both');
-  if (p.R || p.L) s.push('tempo');
-  if (p.i > 0) s.push('link');
+  if (p.R || p.L) s.push('tempo'); else s.push('listen');
+  if (p.i > 0 && p.few) s.push('link'); // un long morceau se relie par paliers de quatre passages
   return s;
 }
 
-// Petits morceaux à maîtriser un par un, puis à coller : 1, 2, 1+2, 3, 4, 3+4, tout.
+// Trois petits morceaux au plus, puis tout d'un trait.
 export function fragments(song, p, hands) {
   const mine = song.notes.filter((n) => (hands === 'both' || n.hand === hands) && n.m >= p.a && n.m <= p.b), units = [];
   const count = (a, b) => new Set(mine.filter((n) => n.beat >= a - 0.02 && n.beat < b - 0.02).map((n) => Math.round(n.t * 25))).size;
@@ -80,15 +100,13 @@ export function fragments(song, p, hands) {
   }
   // un silence ou deux notes isolées se rattachent au fragment voisin
   for (let i = 0; i < units.length;) { if (units.length > 1 && count(...units[i]) < 3) { if (i) { units[i - 1][1] = units[i][1]; units.splice(i, 1); } else { units[1][0] = units[0][0]; units.shift(); } } else i++; }
-  // six fragments au plus : au-delà, on réunit les deux voisins les plus courts
-  while (units.length > 6) { let k = 0; for (let i = 1; i < units.length - 1; i++) if (units[i + 1][1] - units[i][0] < units[k + 1][1] - units[k][0] - 0.01) k = i; units[k][1] = units[k + 1][1]; units.splice(k + 1, 1); }
+  // trois fragments au plus : au-delà, on réunit les deux voisins les plus courts
+  while (units.length > 3) { let k = 0; for (let i = 1; i < units.length - 1; i++) if (units[i + 1][1] - units[i][0] < units[k + 1][1] - units[k][0] - 0.01) k = i; units[k][1] = units[k + 1][1]; units.splice(k + 1, 1); }
   const n = units.length, end = units[n - 1][1], whole = [units[0][0], end];
   if (n < 2) return { units, plan: [whole] };
   // chaque fragment va jusqu'à la première note du suivant : c'est là que ça accroche
-  const upTo = (b) => (b < end - 0.01 ? b + 0.06 : end), f = (i, k) => [units[i][0], upTo(units[k][1])], plan = [];
-  for (let i = 0; i < n; i += 2) { plan.push(f(i, i)); if (i + 1 < n) { plan.push(f(i + 1, i + 1)); if (n > 2) plan.push(f(i, i + 1)); } }
-  if (n > 4) plan.push(f(0, 3));
-  plan.push(whole);
+  const upTo = (b) => (b < end - 0.01 ? b + 0.06 : end);
+  const plan = [...units.map(([a, b]) => [a, upTo(b)]), whole];
   return { units, plan };
 }
 
@@ -132,8 +150,8 @@ export function weakSpot(song, log) {
   return { a: on[a].beat, b: on[z].beat + 0.06, v: best.v, share: best.v / total, hand, m: m.i, note: (top.notes.find((x) => x.hand === hand) || top.notes[0]), why: sum.wrong > 0 ? 'notes' : sum.slow > 0 ? 'slow' : 'time' };
 }
 
-// Séance sur une étape. On essaie le passage entier. Si un endroit précis accroche, on le reprend seul, puis avec
-// ce qui le précède, avant de rejouer le tout. Si tout résiste, on démonte le passage en fragments.
+// Séance sur une étape. On essaie le passage entier : s'il passe, c'est fini. Sinon on reprend une fois l'endroit qui accroche,
+// ou de petits fragments, puis le tout. Rien n'est demandé plus de deux ou trois fois : on passe au passage suivant, et on y revient après.
 // push(score, spot) dit quoi faire ensuite, sans que la personne ait à toucher l'écran.
 export class Drill {
   constructor(song, p, step, { rate, zoom, spot } = {}) {
@@ -143,96 +161,73 @@ export class Drill {
     this.units = units;
     this.whole = plan[plan.length - 1]; this.parts = plan.slice(0, -1);
     this.goal = GOAL[step] || 1; this.rate = this.timed ? rate ?? FROM[step] : 1; this.start = this.rate;
-    this.stage = 'try'; this.k = -1; this.good = 0; this.bad = 0; this.tries = 0; this.scores = [];
-    this.side = []; this.seen = new Map(); // détours sur un endroit difficile
-    if (spot) this.detour(spot, true);
+    this.stage = 'try'; this.k = -1; this.here = 0; this.tries = 0; this.scores = [];
+    this.side = []; this.fixed = false; // un seul détour par séance
+    if (spot) this.detour(spot);
     else if (zoom && this.parts.length) this.split();
   }
   get task() { return this.side[0] || null; }
   get range() { return this.task ? this.task.range : this.stage === 'parts' ? this.parts[this.k] : this.whole; }
   get hand() { return this.task ? this.task.hand : this.hands; }
   get mode() { return this.task || !this.timed ? 'learn' : 'play'; }
-  get need() { return this.stage === 'parts' ? 2 : 1; }
-  split() { this.stage = 'parts'; this.k = 0; this.good = this.bad = this.here = 0; }
+  split() { this.stage = 'parts'; this.k = 0; this.here = 0; }
   skip() {
-    if (this.task) { this.side = this.side.filter((t) => t.id !== this.task.id); return; }
-    if (this.stage === 'parts') { this.k++; this.good = this.bad = this.here = 0; if (this.k >= this.parts.length) { this.stage = 'last'; } }
+    if (this.task) { this.side = []; return; }
+    if (this.stage === 'parts') { this.k++; this.here = 0; if (this.k >= this.parts.length) this.stage = 'last'; }
   }
 
-  // quitter le passage pour l'endroit qui accroche : lui seul (la main fautive d'abord), puis la partie d'avant avec lui
-  detour(spot, force) {
-    if (!spot || !this.p) return false;
-    const key = Math.round(spot.a), times = this.seen.get(key) || 0, all = [...this.seen.values()].reduce((a, b) => a + b, 0);
-    if (!force && (times >= 2 || all >= 5)) return false;
-    this.seen.set(key, times + 1);
-    const { song, p } = this, id = all, hand = this.hands === 'both' ? spot.hand : this.hands, range = [spot.a, spot.b];
-    const mk = (kind, r, h) => ({ id, kind, range: r, hand: h, m: spot.m, good: 0, bad: 0, tries: 0 });
-    this.side = [mk('spot', range, hand)];
-    if (this.hands === 'both' && hand !== 'both') this.side.push(mk('join', range, 'both'));
-    // un peu d'élan : la mesure d'avant, même si elle appartient au passage précédent
-    const m = song.measures[song.measureAt(spot.a)], from = song.measures[Math.max(0, m.i - (spot.a - m.beat < m.len * 0.4 ? 1 : 0))].beat, first = song.measures[p.a].beat;
-    const start = Math.max(from, p.a > 0 ? song.measures[p.a - 1].beat : first);
-    if (spot.a - start > 0.45) this.side.push(mk('before', [start, spot.b], this.hands));
+  // quitter le passage pour l'endroit qui accroche : la main fautive seule, puis les deux
+  detour(spot) {
+    if (!spot || !this.p || this.fixed) return false;
+    this.fixed = true;
+    const hand = this.hands === 'both' ? spot.hand : this.hands, range = [spot.a, spot.b], mk = (kind, h) => ({ kind, range, hand: h, m: spot.m, tries: 0 });
+    this.side = [mk('spot', hand)];
+    if (this.hands === 'both' && hand !== 'both') this.side.push(mk('join', 'both'));
     return true;
   }
   pushSide(score) {
     const t = this.task;
     t.tries++;
-    if (score >= 85) {
-      t.good++; t.bad = 0;
-      if (t.good < (t.kind === 'spot' && t.tries < 5 ? 2 : 1)) return { do: 'more' };
-      this.side.shift();
-      return { do: this.task ? this.task.kind : 'back' };
-    }
-    t.good = 0; t.bad++;
-    if (t.tries >= 9) { this.skip(); return { do: 'leave' }; } // on ne s'acharne pas
-    return t.bad % 3 === 0 ? { do: 'model' } : { do: 'again' };
+    if (score >= PASS) { this.side.shift(); return { do: this.task ? 'join' : 'back' }; }
+    if (t.tries >= 3) { this.skip(); return { do: 'leave' }; } // on ne s'acharne pas
+    return t.tries === 2 ? { do: 'model' } : { do: 'again' };
   }
 
   push(score, spot) {
     this.tries++; this.scores.push(score);
     if (this.task) return this.pushSide(score);
     if (this.timed) return this.pushTimed(score, spot);
-    const pass = score >= (this.stage === 'parts' ? 85 : this.stage === 'last' ? 75 : 85);
-    if (this.stage !== 'parts') {
-      // réussi, sauf un endroit nettement raté : on le répare avant d'avancer (une seule fois)
-      if (pass) return spot?.v >= 2 && !this.seen.has(Math.round(spot.a)) && this.detour(spot) ? { do: 'spot', spot } : { do: 'done', score };
-      // le reste tient : inutile de tout démonter pour un seul endroit
-      if (score >= 55 && this.detour(spot)) return { do: 'spot', spot };
-      if (!this.parts.length) { this.bad++; return this.bad % 3 === 0 ? { do: 'model' } : { do: 'again' }; }
-      const back = this.stage === 'last';
-      this.split();
-      return { do: 'split', back };
-    }
     this.here++;
-    if (pass) {
-      this.bad = 0; this.good++;
-      if (this.here > 4) this.good = this.need; // après cinq essais, une fois propre suffit : on ne reste pas bloqué
-      if (this.good < this.need && score < 100) return { do: 'more', left: this.need - this.good };
-      if (this.good < this.need && this.tries < 3) return { do: 'more', left: this.need - this.good };
+    if (this.stage === 'parts') {
+      if (score < PASS && this.here < 2) return { do: 'again' };
       this.skip();
       return { do: this.stage === 'last' ? 'join' : 'next' };
     }
-    this.good = 0; this.bad++;
-    const [a, b] = this.range;
-    if (this.bad >= 2 && spot && spot.b - spot.a < (b - a) * 0.75 && this.detour(spot)) return { do: 'spot', spot };
-    return this.bad % 3 === 0 ? { do: 'model' } : { do: 'again' };
+    if (score >= (this.stage === 'last' ? 60 : PASS)) return { do: 'done', score };
+    if (this.stage === 'last') return { do: 'done', score, soft: true };
+    if (score >= 40 && this.detour(spot)) return { do: 'spot', spot };
+    if (this.here < 2) return { do: 'again' };
+    if (!this.parts.length) return this.here < 3 ? { do: 'model' } : { do: 'done', score, soft: true };
+    this.split();
+    return { do: 'split' };
   }
   pushTimed(score, spot) {
-    if (score >= 80) {
-      this.bad = 0;
+    if (score >= PASS) {
       if (this.rate >= this.goal - 0.001) return { do: 'done', score };
-      this.rate = Math.min(this.goal, round5(this.rate + (score >= 95 ? 0.15 : 0.1)));
+      this.rate = Math.min(this.goal, round5(this.rate + (score >= 90 ? 0.4 : 0.2)));
       return { do: 'faster' };
     }
+    if (++this.here >= 4) return { do: 'done', score, soft: true };
     if (score >= 40 && this.detour(spot)) return { do: 'spot', spot };
-    this.bad++;
-    if (this.bad >= 2 && this.rate > 0.3) { this.bad = 0; this.drops = (this.drops || 0) + 1; this.rate = Math.max(0.3, round5(this.rate - 0.1)); return { do: 'slower', stuck: this.drops >= 2 }; }
-    return { do: 'again' };
+    if (this.rate <= 0.3) return { do: 'again' };
+    this.rate = Math.max(0.3, round5(this.rate - 0.15));
+    this.goal = Math.max(this.rate, Math.min(this.goal, round5(this.rate + 0.15))); // la vitesse finale viendra aux révisions
+    return { do: 'slower' };
   }
 }
 const GAPS = [1, 3, 7, 14, 30, 60], MAX_REVIEWS = 3;
 const morning = (t, days) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
+const CUT = 2;
 const round5 = (v) => Math.round(v * 20) / 20;
 
 export class Coach {
@@ -240,7 +235,9 @@ export class Coach {
     this.song = song;
     this.passages = makePassages(song);
     const c = (rec.stats.coach ??= {});
-    this.data = (c[level] ??= {});
+    // cut : façon de découper. Les progrès d'un ancien découpage ne correspondent plus aux nouveaux passages
+    if (c[level]?.cut !== CUT) { if (c[level]) (c.avant ??= {})[level] = c[level]; c[level] = { cut: CUT }; }
+    this.data = c[level];
     this.rec = rec;
   }
   root(p) { return p.same === null ? p : this.passages[p.same]; }
@@ -283,8 +280,21 @@ export class Coach {
     if (old) return { p: old, step: 'tempo', review: true };
     const s = this.sections().find((x) => !this.sectionDone(x) && this.sectionReady(x));
     if (s) return { p: this.passages[s.b], step: 'section', section: s };
-    const p = this.toLearn().find((x) => !this.complete(x));
-    return p ? { p, step: this.stepFor(p) } : { whole: true };
+    return this.open()[0] || { whole: true };
+  }
+  // ce qui reste à apprendre, dans l'ordre. Un passage mis de côté revient après le suivant, puis après deux autres
+  open() {
+    const todo = this.toLearn().filter((x) => !this.complete(x)), aside = (p) => this.data[p.i]?.l, turn = this.data.k || 0;
+    const back = todo.filter((p) => aside(p) && turn - aside(p)[1] >= aside(p)[0]), fresh = todo.filter((p) => !aside(p)), rest = todo.filter((p) => aside(p) && !back.includes(p));
+    return [...back, ...fresh, ...rest].map((p) => ({ p, step: this.stepFor(p), ...(aside(p) ? { back: true } : {}) }));
+  }
+  // ça ne passe vraiment pas : on va au suivant, et on y reviendra. Rend faux s'il n'y a rien d'autre à faire, ou après trois retours :
+  // l'étape est alors comptée, et la révision du lendemain prendra le relais
+  putAside(p, step, now = Date.now()) {
+    const g = this.get(p), others = this.toLearn().some((x) => x !== this.root(p) && !this.complete(x)), n = (g.l?.[0] || 0) + 1;
+    if (!others || n > 3 || this.complete(p)) { this.finish(p, step, now, false); return false; }
+    this.data.k = (this.data.k || 0) + 1; g.l = [n, this.data.k]; g.u = now;
+    return true;
   }
 
   // enregistre une étape réussie ; easy : du premier ou du deuxième coup
@@ -292,6 +302,7 @@ export class Coach {
     const g = this.get(p), was = this.complete(p), due = was && now >= this.due(p);
     g.u = now; g.done[step] = 1;
     if (step === 'tempo') g.t = 2;
+    if (!was && this.complete(p)) { this.data.k = (this.data.k || 0) + 1; delete g.l; }
     if (!was && this.complete(p)) { g.r = 0; g.due = morning(now, GAPS[0]); } else if (due && step === 'tempo') {
       g.r = easy ? Math.min(GAPS.length - 1, (g.r ?? 1) + 1) : 0;
       g.due = morning(now, GAPS[g.r]);
@@ -314,12 +325,12 @@ export class Coach {
 
   // mémoire des endroits difficiles : elle s'efface à mesure que ça passe
   remember(p, spot, range) {
-    const g = this.get(p), base = this.song.measures[p.a].beat, w = (g.w ??= {});
+    const g = this.get(p), from = p.a - (p.off || 0), base = this.song.measures[p.a].beat - this.song.measures[this.root(p).a + (p.off || 0)].beat + this.song.measures[this.root(p).a].beat, w = (g.w ??= {});
     for (const [k, x] of Object.entries(w)) { const b = base + +k; if (b >= range[0] - 0.1 && b < range[1]) { x[0] = Math.round(x[0] * 50) / 100; if (x[0] < 0.5) delete w[k]; } }
     if (spot && spot.v >= 1) {
       const at = Math.round((spot.a - base) * 4) / 4;
       const k = Object.keys(w).find((q) => Math.abs(q - at) < 1.01) ?? at, old = w[k]?.[0] || 0;
-      w[k] = [Math.min(6, Math.round((old + spot.v) * 100) / 100), spot.hand, Math.round((spot.b - spot.a) * 100) / 100, spot.m - p.a, Date.now()];
+      w[k] = [Math.min(6, Math.round((old + spot.v) * 100) / 100), spot.hand, Math.round((spot.b - spot.a) * 100) / 100, spot.m - from, Date.now()];
     }
     if (!Object.keys(w).length) delete g.w;
   }
@@ -342,9 +353,9 @@ export class Coach {
   }
   // minutes restantes, à la louche : chaque étape demande plusieurs reprises
   minutes(p, step) {
-    if (step === 'section') { const s = this.sections().find((x) => this.passages[x.b] === p); return s ? Math.max(1, Math.round(this.passages.slice(s.a, s.b + 1).reduce((t, x) => t + x.sec, 0) / GOAL.section * 3 / 60)) : 1; }
+    if (step === 'section') { const s = this.sections().find((x) => this.passages[x.b] === p); return s ? Math.max(1, Math.round(this.passages.slice(s.a, s.b + 1).reduce((t, x) => t + x.sec, 0) / GOAL.section * 2 / 60)) : 1; }
     const n = step === 'R' || step === 'Rt' ? p.nR : step === 'L' || step === 'Lt' ? p.nL : p.nR + p.nL;
-    const s = step === 'listen' ? p.sec : STEPS[step].timed ? (p.sec / 0.6 + 4) * 5 : n * 1.1 * 5;
+    const s = step === 'listen' ? p.sec : STEPS[step].timed ? (p.sec / 0.6 + 4) * 3 : n * 1.1 * 2.5;
     return Math.max(1, Math.round(s / 60));
   }
   // les trois choses à faire aujourd'hui
@@ -353,7 +364,7 @@ export class Coach {
     if (n.whole) return [n];
     const out = [n];
     if (n.review) { const more = this.reviews(now)[1]; if (more) out.push({ p: more, step: 'tempo', review: true }); }
-    if (n.review || n.section) { const p = this.toLearn().find((x) => !this.complete(x)); if (p) out.push({ p, step: this.stepFor(p) }); }
+    if (n.review || n.section) { const o = this.open()[0]; if (o) out.push(o); }
     for (const last = out[out.length - 1], left = last.review || last.section ? [] : this.steps(last.p).filter((s) => !this.isDone(last.p, s) && s !== last.step); left.length && out.length < 3;) out.push({ p: last.p, step: left.shift() });
     return out;
   }

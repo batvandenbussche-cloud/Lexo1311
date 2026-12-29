@@ -322,5 +322,59 @@
 "a": "Peintre espagnol",
 "d": "c. 1630",
 "id": 111428
+},
+"bella-ciao": {
+"t": "Poppy Field (Giverny)",
+"a": "Claude Monet",
+"d": "1890–91",
+"id": 4783
+},
+"korobeiniki": {
+"t": "The Bewitched Mill",
+"a": "Franz Marc",
+"d": "1913",
+"id": 9021
+},
+"cucaracha": {
+"t": "A Mexican Vaquero",
+"a": "Frederic Remington",
+"d": "1890",
+"id": 97907
+},
+"saints": {
+"t": "Painting with Green Center",
+"a": "Vasily Kandinsky",
+"d": "1913",
+"id": 8987
+},
+"vive-le-vent": {
+"t": "Sandvika, Norway",
+"a": "Claude Monet",
+"d": "1895",
+"id": 86998
+},
+"cancan": {
+"t": "At the Moulin Rouge",
+"a": "Henri de Toulouse-Lautrec",
+"d": "1892–95",
+"id": 61128
+},
+"scarborough": {
+"t": "Woman in a Garden",
+"a": "Berthe Morisot",
+"d": "1882–83",
+"id": 153798
+},
+"danube": {
+"t": "Branch of the Seine near Giverny (Mist)",
+"a": "Claude Monet",
+"d": "1897",
+"id": 16564
+},
+"carmen": {
+"t": "Bullfight",
+"a": "Édouard Manet",
+"d": "1865–66",
+"id": 25812
 }
 }

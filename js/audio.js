@@ -110,7 +110,7 @@ export class Piano {
   click(when, force) {
     if (!this.ctx) return;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = Math.max(when, this.ctx.currentTime);
-    o.frequency.value = force === 1 ? 1760 : force > 0.4 ? 1175 : 880;
+    o.frequency.value = force === 1 ? 1812 : force > 0.4 ? 1209 : 906; // entre deux touches : le micro ne les confond pas avec une note
     g.gain.setValueAtTime(0.35 * force, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     o.connect(g).connect(this.out);

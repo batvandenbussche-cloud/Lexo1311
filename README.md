@@ -2,10 +2,11 @@
 
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
-- **Choisir** parmi 54 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
+- **Choisir** parmi 63 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
-- **Être guidé** : le morceau est découpé en passages et en fragments (écouter, chaque main note à note puis en rythme, deux mains, tempo qui monte par paliers, enchaîner). Le guide repère l'endroit précis qui accroche (fausses notes, hésitations, rythme) et la main fautive, le fait retravailler, repart d'un peu avant, puis décide de la suite
+- **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les deux, puis en rythme. Sept notes sur dix suffisent pour avancer ; un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
+- **Garder les mains sur le piano** : une voix donne les consignes et les exercices s'enchaînent sans toucher l'écran
 - **Lire le nom et le doigt** dans chaque note à jouer. 26 morceaux reprennent les doigtés imprimés de leur édition ; les autres sont calculés
 - **Retenir** : chaque passage appris revient le lendemain, puis après 3, 7, 14, 30 et 60 jours (trois révisions par jour au plus). Tous les quatre passages, on les joue d'un trait avant le morceau entier
 - **Voir ses progrès** : une case se remplit par passage appris
@@ -36,9 +37,10 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/fingers.js`, `js/finger-weights.js` | doigtés proposés, réglés sur les doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
-| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |
+| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |
 | `js/store.js` | sauvegarde |
 | `js/view.js` | portée, touches qui tombent, clavier |
+| `js/voice.js` | la voix qui guide (celle de l'appareil) |
 | `js/app.js` | interface |
 
 ## Crédits
@@ -50,5 +52,5 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 - L'hiver de Vivaldi (cordes) : réduit pour piano dans `tools/arrange.mjs` à partir de l'édition Mutopia, CC BY-SA 3.0. Carol of the Bells : arrangement libre écrit pour l'application, dans le même fichier
 - Canon de Pachelbel (trois violons et basse) : réduit pour piano dans `tools/arrange.mjs`, édition Mutopia de Michael Fischer v. Mollard, CC BY 4.0
 - Lacrimosa de Mozart : arrangement d'après la réduction pour chœur et piano d'Oliver Ditson & Co. (Boston, XIXe siècle, domaine public, Internet Archive), dans `tools/arrange.mjs`
-- Airs traditionnels : arrangements écrits pour l'application (`tools/folk.mjs`)
+- Airs traditionnels, Jingle Bells (Pierpont) et French cancan (Offenbach) : arrangements écrits pour l'application (`tools/folk.mjs`, `tools/hits.mjs`)
 - Pochettes : peintures du domaine public, [Art Institute of Chicago](https://www.artic.edu)

@@ -32,6 +32,7 @@ function makeFFT(n) {
 const SIZES = [4096, 8192, 16384];
 export const BUFFER = 16384;
 const HARM = 6;
+const BAND = (i) => Math.floor(Math.log2(Math.max(1, i)) * 3);
 
 export class Detector {
   constructor(rate) {
@@ -41,7 +42,8 @@ export class Detector {
     this.pool = [];
     this.lastHit = new Float64Array(128).fill(-9);
     this.seen = new Float64Array(128).fill(-9);
-    this.floor = 1e-4;        // bruit de fond estimé
+    // bruit de fond, tiers d'octave par tiers d'octave : une pièce ronfle dans le grave, un ventilateur souffle dans l'aigu
+    this.noise = SIZES.map((n) => new Float32Array(BAND(n / 2) + 1));
     this.level = 0;
     this.lastHeard = -9;
   }
@@ -59,6 +61,21 @@ export class Detector {
     return best >= spec[bi - 1] && best >= spec[bi + 1] ? best : 0;
   }
 
+  // Entre les notes, le spectre montre le bruit : on garde un niveau bas de chaque bande. Il descend vite et monte lentement.
+  listen(spec, k) {
+    const n = this.noise[k], half = SIZES[k] / 2, tmp = [];
+    for (let i = 4; i < half;) {
+      const b = BAND(i); let e = i; while (e < half && BAND(e) === b) e++;
+      const step = Math.max(1, Math.floor((e - i) / 24)); tmp.length = 0;
+      for (let j = i; j < e; j += step) tmp.push(spec[j]);
+      tmp.sort((x, y) => x - y);
+      const q = tmp[Math.floor(tmp.length * 0.3)];
+      n[b] = n[b] === 0 ? q : q < n[b] ? n[b] * 0.8 + q * 0.2 : n[b] * 0.985 + Math.min(q, n[b] * 4) * 0.015;
+      i = e;
+    }
+  }
+  hush(k, f) { return Math.max(3e-6, this.noise[k][BAND(Math.round(f * SIZES[k] / this.rate))] || 0); }
+
   // amplitude (et montée récente) d'une fréquence
   rise(now, old, k, f) {
     const p = this.peak(now.spec[k], SIZES[k], f);
@@ -69,33 +86,36 @@ export class Detector {
     return Math.max(0, p - o);
   }
 
-  analyse(m, now, old) {
-    const k = this.band(m), f0 = hz(m), B = m > 80 ? 0.0012 : 0.0003;
+  analyse(m, now, old, k = this.band(m)) {
+    const f0 = hz(m), B = m > 80 ? 0.0012 : 0.0003;
     const n = Math.min(HARM, Math.floor(Math.min(6000, this.rate / 2.2) / f0) || 1);
-    const amp = [], up = [];
+    const amp = [], up = [], bg = [];
     for (let h = 1; h <= n; h++) {
       const f = f0 * h * Math.sqrt(1 + B * h * h);
       amp.push(this.peak(now.spec[k], SIZES[k], f));
       up.push(this.rise(now, old, k, f));
+      bg.push(this.hush(k, f));
     }
-    return { k, f0, n, amp, up };
+    return { k, f0, n, amp, up, bg };
   }
 
   // known : notes déjà expliquées (attendues ou tout juste jouées)
-  attack(m, now, old, known) {
-    const a = this.analyse(m, now, old), thr = Math.max(this.floor * (m >= 72 ? 2.5 : 3.5), now.max * (m >= 72 ? 0.006 : 0.012));
+  attack(m, now, old, known, band) {
+    const a = this.analyse(m, now, old, band), rel = now.max * (m >= 72 ? 0.006 : 0.012), thr = a.bg.map((b) => Math.max(b * 4.2, rel));
     // les notes aiguës ont peu d'harmoniques audibles
-    const need = m >= 84 ? 1 : m >= 72 || a.n < 4 ? 2 : 3;
+    // et une note douce ou lointaine n'en montre qu'une ou deux, mais nettes
+    const clear = a.up[0] > a.bg[0] * 9 && a.up[0] > a.amp[0] * 0.45 && a.up[0] > now.max * 0.12;
+    const need = m >= 84 ? 1 : (m >= 72 || a.n < 4 ? 2 : 3) - (clear ? 1 : 0);
     let ok = 0, sumUp = 0, sumAmp = 0;
     for (let h = 0; h < Math.min(a.n, 5); h++) {
       sumUp += a.up[h]; sumAmp += a.amp[h];
-      if (a.amp[h] > thr && a.up[h] > a.amp[h] * 0.2) ok++;
+      if (a.amp[h] > thr[h] && a.up[h] > a.amp[h] * 0.2) ok++;
     }
     if (ok < need || sumUp < sumAmp * 0.25) return 0;
     // la fondamentale doit bouger, sauf dans le grave où les micros l'entendent mal
-    if (m >= 50 && !(a.amp[0] > thr && a.up[0] > a.amp[0] * 0.15)) return 0;
+    if (m >= 50 && !(a.amp[0] > thr[0] && a.up[0] > a.amp[0] * 0.15)) return 0;
     if (m >= 50 && m < 84 && a.up[0] < 0.06 * Math.max(...a.up.slice(1), 0) && !known.has(m + 12)) return 0;
-    if (m < 50 && !(a.up[0] > thr || a.up[2] > thr)) return 0;
+    if (m < 50 && !(a.up[0] > thr[0] || a.up[2] > thr[2])) return 0;
     // une voisine (demi-ton, ton) explique-t-elle mieux ce qu'on entend ?
     for (const d of [-1, 1, -2, 2]) {
       const o = m + d;
@@ -141,17 +161,14 @@ export class Detector {
     for (let i = buf.length - 2048; i < buf.length; i++) e += buf[i] * buf[i];
     snap.max = max;
     this.level = Math.sqrt(e / 2048);
-    // bruit : médiane approchée d'une zone sans beaucoup d'harmoniques, suivie lentement
-    let q = 0, c = 0;
-    for (let i = 60; i < 400; i += 3) { q += Math.min(s0[i], this.floor * 4); c++; }
-    this.floor = Math.min(0.004, Math.max(2e-5, this.floor * 0.98 + (q / c) * 0.02));
+    snap.spec.forEach((s, i) => this.listen(s, i));
 
     const hist = this.hist;
     hist.push(snap);
     while (hist.length > 2 && t - hist[0].t > 0.26) this.pool.push(hist.shift());
     const hits = [];
     let heard = null;
-    if (hist.length < 5 || this.level < 0.0008) return { hits, heard, level: this.level };
+    if (hist.length < 5 || this.level < 4e-5) return { hits, heard, level: this.level };
 
     // référence : l'instant d'avant l'attaque
     const back = [0.09, 0.13, 0.2];
@@ -162,7 +179,9 @@ export class Detector {
     const known = new Set([...set, ...recent]);
     for (const m of set) {
       if (t - this.lastHit[m] < 0.16) continue;
-      if (this.attack(m, snap, ref[this.band(m)], known)) {
+      const k = this.band(m);
+      // une fenêtre plus longue sort mieux une note aiguë douce du bruit
+      if (this.attack(m, snap, ref[k], known) || (k < 1 && this.attack(m, snap, ref[1], known, 1))) {
         if (t - this.seen[m] < 0.045) hits.push(m);
         this.seen[m] = t;
       }
@@ -177,7 +196,7 @@ export class Detector {
         const s = this.attack(m, snap, ref[this.band(m)], new Set());
         if (s > best) { best = s; heard = m; }
       }
-      if (best < this.floor * 12) heard = null;
+      if (heard !== null && best < this.hush(this.band(heard), hz(heard)) * 14) heard = null;
       if (heard !== null) this.lastHeard = t;
     }
     return { hits, heard, level: this.level };

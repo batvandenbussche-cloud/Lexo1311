@@ -38,6 +38,8 @@ export class View {
   // change d'extrait en faisant glisser le clavier
   frame(notes, hands) { const old = this.cam; this.hands = hands; this.setFocus(notes); if (old && this.w && this.mode !== 'sheet') { this.cam = old; this.placeKeys(); } }
   // en travail : une étiquette « nom + doigt » par note à jouer
+  // les étiquettes grandissent avec les touches
+  get big() { return Math.max(1, Math.min(1.7, this.kw / 32)); }
   get tags() { return this.labels && (this.names || this.fingers); }
   // pareil, mais le clavier glisse et zoome en douceur
   glide(notes) { if (notes.length && this.w) { this.focus = notes; this.aim(); } }
@@ -48,7 +50,7 @@ export class View {
   // hauteur d'un instant au-dessus du clavier. En « attends-moi », chaque note a la même place, même si elles vont vite :
   // le nom et le doigt restent lisibles, et les prochaines notes sont toujours visibles.
   scale(eng, H) {
-    const st = eng.steps || [], rate = eng.opt.rate || 1, row = this.tags ? 28 : 26;
+    const st = eng.steps || [], rate = eng.opt.rate || 1, row = this.tags ? Math.round(9 + 19 * this.big) : 26;
     if (this.sc?.st !== st || this.sc.H !== H || this.sc.row !== row || this.sc.rate !== rate || this.sc.mode !== eng.opt.mode) {
       const fast = this.tight(st.map((s) => s.t)), base = H / 2.8;
       this.sc = { st, H, row, rate, mode: eng.opt.mode, knots: null };
@@ -79,15 +81,26 @@ export class View {
   }
   slide(pos, dy) { return this.timeAt(this.height(pos) + dy); }
 
-  // étendue visée, en touches blanches, arrondie à des repères pratiques
+  // étendue visée, en touches blanches : ce qu'on joue, et une touche de marge de chaque côté
   aim() {
     let lo = Infinity, hi = 0;
     for (const n of this.focus || this.song.notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
-    lo -= 1; hi += 1;
-    while (hi - lo < 16) { if (lo > 24) lo--; hi++; }
-    while (isBlack(lo) || ![0, 5].includes(lo % 12)) lo--;
-    while (isBlack(hi) || ![4, 11].includes(hi % 12)) hi++;
-    this.goal = [white(Math.max(21, lo)), white(Math.min(108, hi)) + 1];
+    this.goal = this.span(lo, hi);
+  }
+  span(lo, hi) {
+    const min = this.w < 600 ? 10 : 14, first = white(21), last = white(108) + 1;
+    let a = white(lo) - 1, b = white(hi) + 2;
+    for (let i = 0; b - a < min; i++) if (i % 2) a--; else b++;
+    if (a < first) { b = Math.min(last, b + first - a); a = first; }
+    if (b > last) { a = Math.max(first, a - b + last); b = last; }
+    return [a, b];
+  }
+  // le clavier suit la musique : il ne bouge que si les prochaines notes sortent du cadre, ou s'il peut nettement s'agrandir
+  follow(notes) {
+    if (!notes.length || !this.w) return;
+    const m = notes.map((n) => n.midi), g = this.span(Math.min(...m), Math.max(...m)), [a, b] = this.goal;
+    if (white(Math.min(...m)) >= a && white(Math.max(...m)) < b && g[1] - g[0] > (b - a) * 0.72) return;
+    this.focus = notes; this.goal = g;
   }
 
   placeKeys() {
@@ -111,7 +124,7 @@ export class View {
     const per = w / Math.min(24, this.goal[1] - this.goal[0]);
     this.kh = this.bare || (this.mode === 'sheet' && h < 380) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
     this.ky = h - this.kh;
-    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.52 : this.tags && h < 700 ? 0.46 : 0.42));
+    this.sh = this.mode === 'keys' ? 0 : this.mode === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.5 : this.tags && h < 700 ? 0.42 : 0.34));
 
     // portée : l'espace vertical dépend de la tessiture réelle
     const e = this.ext, top = Math.max(3, e.tTop), gap = Math.max(5.5, e.tBot + e.bTop + 1.5), bot = Math.max(2.5, e.bBot);
@@ -396,7 +409,7 @@ export class View {
       const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
       const b = Y(n.t), t = Math.min(Y(n.end) + 3, b - 12), x = k.x + (k.black ? 0 : k.w * 0.07), bw = k.black ? k.w : k.w * 0.86, r = Math.min(10, bw / 2.4);
       // note courte à jouer : la tête ovale suffit
-      if (this.tags && on && !st && b - t < 30 * Math.max(1, Math.min(1.35, this.kw / 34))) continue;
+      if (this.tags && on && !st && b - t < 30 * this.big) continue;
       if (on && st !== 'miss') for (const [e, a] of [[7, 0.1], [3, 0.2]]) { g.globalAlpha = now2 ? a * 2 : a; g.fillStyle = c; g.beginPath(); g.roundRect(x - e, t - e, bw + 2 * e, b - t + 2 * e, r + e); g.fill(); }
       g.globalAlpha = on ? 1 : 0.28;
       g.fillStyle = c; g.beginPath(); g.roundRect(x, t, bw, b - t, r); g.fill();
@@ -430,7 +443,7 @@ export class View {
     let i = st.findIndex((s) => s.t > eng.pos - 0.25);
     if (i < 0) return;
     let last = i; while (st[last + 1] && st[last + 1].t < tMax) last++;
-    const z = Math.max(1, Math.min(1.35, this.kw / 34)), fz = Math.round(12 * z), h = Math.round(18 * z), font = (k) => { g.font = `${k} ${fz}px Figtree, sans-serif`; };
+    const z = this.big, fz = Math.round(12 * z), h = Math.round(18 * z), font = (k) => { g.font = `${k} ${fz}px Figtree, sans-serif`; };
     g.textAlign = 'left'; g.textBaseline = 'middle';
     for (; last >= i; last--) {
       const s = st[last], b = Y(s.t), room = st[last + 1] ? b - Y(st[last + 1].t) : 99, cur = last === now;

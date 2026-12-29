@@ -5,6 +5,7 @@ import { parseMidi } from '../js/midi-file.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
 import { FOLK } from './folk.mjs';
+import { HITS } from './hits.mjs';
 import { winter, largo, carol, canon, lacrimosa } from './arrange.mjs';
 const ARRANGE = { hiver: winter, 'hiver-largo': largo, canon };
 const src = process.argv[2], root = new URL('..', import.meta.url).pathname;
@@ -21,12 +22,13 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   if (!line || line[0] === '#') continue;
   const [id, title, by, lv, file, ped, tempo] = line.split('|');
   let raw, credit = null, bars = null, V = [], F = [];
-  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : FOLK[id];
+  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : HITS[id] || FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);
     const b = fs.readFileSync(src + '/' + f[0]);
     raw = parseMidi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    if (id === 'carmen') { for (const t of raw.tracks) t.notes = t.notes.filter((n) => n.beat < 239.9); for (const k of ['timesigs', 'keysigs']) raw[k] = raw[k].filter((x) => x.beat < 239.9); } // sans le motif du destin, lent, qui suit
     if (ARRANGE[id]) raw = ARRANGE[id](raw);
     credit = meta[f[0]]; bars = allBars[f[0]]; V = voices[f[0]] || []; F = printed[f[0]] || [];
     if (!credit) throw new Error('licence inconnue : ' + f[0]);

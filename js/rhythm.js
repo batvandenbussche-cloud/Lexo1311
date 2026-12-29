@@ -84,7 +84,9 @@ export function extract(cmp) {
   const f = cmp?.focus;
   if (!f) return null;
   let a = f.k, z = f.k + (f.type === 'long' || f.type === 'short' ? 0 : 1);
-  for (let k = 0; k < AROUND; k++) { if (cmp.gaps[a - 1] && cmp.gaps[a - 1].i === cmp.gaps[a].i - 1 && cmp.gaps[a - 1].kind !== 'stop') a--; if (cmp.gaps[z + 1] && cmp.gaps[z + 1].i === cmp.gaps[z].i + 1 && cmp.gaps[z + 1].kind !== 'stop') z++; }
+  // on s'arrête là où la personne a cherché une note : ce temps-là n'est pas du rythme
+  const ok = (g, i) => g?.sure && g.i === i && g.kind !== 'stop';
+  for (let k = 0; k < AROUND; k++) { if (ok(cmp.gaps[a - 1], cmp.gaps[a].i - 1)) a--; if (ok(cmp.gaps[z + 1], cmp.gaps[z].i + 1)) z++; }
   const l = cmp.gaps.slice(a, z + 1), pace = sum(l, 'got') / sum(l, 'want');
   return { list: l, pace, cells: l.map((g) => ({ name: nameFr(lead(g.a)), hand: lead(g.a).hand, want: g.want * pace, got: g.got, bad: g.kind === 'long' || g.kind === 'short' })) };
 }

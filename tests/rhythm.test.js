@@ -51,3 +51,9 @@ test('dans tous les morceaux : jouer ce qui est écrit donne un rythme juste, et
   }
   assert.ok(said > 40, String(said));
 });
+
+test('l’extrait s’arrête là où une note a été cherchée : la bonne version reste à l’allure de la personne', () => {
+  // un rythme pointé joué deux fois plus lentement, aplati une fois, puis douze secondes à chercher une note, deux notes plus loin
+  const s = tune(rep([0.75, 0.25], 10)), c = compare(s, play(s, (i, w) => (i === 8 ? 0.5 : i === 9 ? 0.5 : i === 11 ? 12 : w * 2), (i) => (i === 12 ? { wrong: 1 } : {})));
+  assert.ok(c.focus); const x = extract(c); assert.ok(x.list.every((g) => g.sure)); assert.ok(Math.abs(x.pace - 2) < 0.3, `allure ${x.pace.toFixed(2)}`); assert.ok(x.cells.every((q) => q.got < 3));
+});

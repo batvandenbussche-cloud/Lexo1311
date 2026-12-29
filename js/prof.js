@@ -273,7 +273,9 @@ export function reply(text, ctx) {
   if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
 
   // un peu plus dur que ce qu'on sait déjà jouer, ou à son niveau
-  if (has(q, /\b(un peu plus (dur|difficile)|plus (dur|difficile)s?|a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/) && !what) {
+  // … mais « la main gauche est plus dure » n'est pas une demande de morceau
+  const compared = has(q.replace(/\best ce qu\w*/g, ' '), /\b(est|sont|etait|devient|deviennent|trouve|de plus en plus|mains?|mesures?|passages?|endroits?|rythme|pourquoi|comment|que les autres)\b/);
+  if (has(q, /\b(plus (durs?|dures?|difficiles?)|a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/) && !compared && !what) {
     const l = (ctx.harder || []).map((x) => songs.find((s) => s.id === x.id)).filter(Boolean);
     if (l.length) return done('Juste un peu au-dessus de ce que tu sais déjà jouer :', ...l.slice(0, 3).map(open));
     const at = songs.find((s) => s.title === ctx.title), k = at?.d, up = k === undefined ? [] : songs.filter((s) => s.d > k).sort((a, b) => a.d - b.d).slice(0, 3);
@@ -310,7 +312,7 @@ export function reply(text, ctx) {
   if (tip && (how || !has(q, /\b(refaire|retravailler)\b/)) && !what) return talk(tip[1], ...(ctx.weak?.length ? [spotAct(ctx.weak[0])] : []));
   if (what && has(q, /\b(un|le|les|des) passages?\b/) && !has(q, /\bpouce\b/)) return talk('Un passage, c’est une phrase de la musique, quelques mesures qui vont ensemble. On apprend un passage à la fois, puis on les relie.');
   // trop dur : où ça accroche, et le droit de le laisser pour plus tard
-  const hard = has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont) (vraiment |tres |super |hyper )?(durs?|dures?|difficiles?|compliques?)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b/);
+  const hard = has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont|devient|deviennent|trouve) (vraiment |tres |super |hyper |plus |de plus en plus )?(durs?|dures?|difficiles?|compliques?)|de plus en plus (dur|difficile)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b/);
   if (hard && ctx.run && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
   if (hard && ctx.title && !ctx.weak?.length) return done('Sur la page du morceau, tu peux choisir une version plus simple. Tu peux aussi apprendre plus tranquillement.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
   if (hard || has(q, /\b(refaire|retravailler|travailler|accroche\w*|trompe\w*|erreur|erreurs|faute|fautes|rate\w*|du mal|mal joue|joue mal|probleme|problemes|ameliorer|dois je faire|je fais quoi|faire maintenant|hesite\w*|(comprends? pas|explique moi|comment (jouer|faire|apprendre|travailler)) (ce|le|un) passage)\b/)) { const l = report(ctx); return hard && ctx.run ? { ...l, acts: [...l.acts.slice(0, 2), act('Passer à un autre passage', 'skip', true)] } : l; }

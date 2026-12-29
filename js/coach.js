@@ -527,30 +527,32 @@ export class Coach {
     return true;
   }
 
-  // enregistre une étape réussie. easy : sans peiner. veil : ce que l'écran cachait, quand le passage est joué sans aide
+  // enregistre une étape réussie. easy : sans peiner. veil : ce que l'écran cachait, quand le passage est joué sans aide.
+  // Rend vrai si le passage tient : joué avec aussi peu d'aide que prévu
   finish(p, step, now = Date.now(), easy = true, veil = null) {
     const g = this.get(p), was = this.complete(p), due = was && now >= this.due(p), day = new Date(now).toDateString();
     g.u = now; g.done[step] = 1;
     if (step === 'tempo') g.t = 2;
     if (!was) {
       if (veil !== null) g.h = Math.max(g.h || 0, veil);
-      if (!this.complete(p)) return;
+      if (!this.complete(p)) return easy;
       this.data.k = (this.data.k || 0) + 1; delete g.l;
       this.data.n = [day, this.learnt(now) + (this.root(p).hard === 2 ? 2 : 1)];
       g.due = morning(now, 1);
-      return;
+      return easy;
     }
-    if (step !== 'alone') return;
+    if (step !== 'alone') return easy;
     const held = easy && veil !== null && veil >= this.veil(p);
     if (held) {
       g.h = Math.max(g.h || 0, veil);
-      if (veil >= 4 && g.kd !== day) { g.k = (g.k || 0) + 1; g.kd = day; }
+      // su par cœur : deux jours différents. Ensuite, seules les révisions du jour venu éloignent la suivante
+      if (veil >= 4 && g.kd !== day && (due || !this.heart(p))) { g.k = (g.k || 0) + 1; g.kd = day; }
     }
-    if (!due) return; // refait trop tôt : le calendrier ne bouge pas
+    if (!due && held) return true; // refait trop tôt, et il tient : le calendrier ne bouge pas
     if (!held) { g.h = Math.max(0, Math.min(this.veil(p) - 1, veil ?? 0)); g.k = 0; delete g.s; } else if (this.most < 4) g.s = (g.s || 0) + 1;
     g.due = morning(now, !held ? 1 : g.k > 1 ? GAPS[Math.min(GAPS.length - 1, g.k - 2)] : this.most < 4 ? AWAY[Math.min(AWAY.length, g.s) - 1] : g.h === 3 ? 2 : 1);
-    const seen = this.rec.stats.review;
-    this.rec.stats.review = { day, n: (seen?.day === day ? seen.n : 0) + 1 };
+    if (due) { const seen = this.rec.stats.review; this.rec.stats.review = { day, n: (seen?.day === day ? seen.n : 0) + 1 }; }
+    return held;
   }
   // après une étape réussie : ce que la façon de jouer permet de sauter ou d'avancer
   learnFrom(p, step, { score, tries, hes, log }, flow) {

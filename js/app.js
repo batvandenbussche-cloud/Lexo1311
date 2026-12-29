@@ -176,10 +176,12 @@ const stepIcon = (s) => ({ listen: ICON.listen, R: ICON.hand, L: ICON.hand, Rt: 
 function badge(s, done) { const i = el('i', {}, svg(done ? ICON.check : stepIcon(s))); if (TINT[s] && !done) i.style.setProperty('--c', TINT[s]); if (s === 'R' && !done) i.style.transform = 'scaleX(-1)'; return i; }
 
 // --- la séance du jour ------------------------------------------------------------
-// La séance commencée aujourd'hui, si elle n'est pas finie : elle se reprend là où elle en était
+// Les séances d'aujourd'hui, une par morceau : chacune se reprend là où elle en était
 const today = () => new Date().toDateString();
-const kept = () => { const k = prefs.get('session', null); return k?.day === today() && records().some((r) => r.id === k.id) ? k : null; };
-const keepSession = () => { if (S.ses) prefs.set('session', S.ses.save()); };
+const sessions = () => prefs.get('sessions', []).filter((k) => k.day === today());
+// celle de ce morceau, ou la dernière commencée
+const kept = (id) => sessions().find((k) => (id ? k.id === id : records().some((r) => r.id === k.id))) || null;
+const keepSession = () => { const k = S.ses?.save(); if (k) prefs.set('sessions', [k, ...sessions().filter((x) => x.id !== k.id)]); };
 // ce qui accroche d'un morceau à l'autre. Un exercice fait hier ou aujourd'hui n'est pas proposé de nouveau
 const habitsNow = () => habits(records().map((r) => r.stats.hab));
 function toDrill() { const done = prefs.get('gym', {}); return habitsNow().find((h) => Date.now() - (done[`${h.kind}:${h.hand}`] || 0) > 40 * 36e5) || null; }
@@ -190,7 +192,7 @@ async function company(rec, all) {
   if (all) for (const r of records()) { if (out.length > 4) break; if (r.id === rec.id || !r.used || !isDue(r)) continue; try { out.push({ id: r.id, coach: (await modelOf(r)).coach }); } catch { /* il attendra */ } }
   return out;
 }
-async function planFor(rec, all) { const k = kept(); return new Session(await company(rec, all), toDrill(), { saved: k && k.id === rec.id && !k.over ? k : null }); }
+async function planFor(rec, all) { const k = kept(rec.id); return new Session(await company(rec, all), toDrill(), { saved: k && !k.over ? k : null }); }
 const PART_ICON = (x) => (x.k === 'mix' ? 'mix' : x.k === 'fun' ? 'fun' : x.it.kind === 'step' ? x.it.step : x.it.kind === 'spot' || x.it.kind === 'gym' ? x.it.kind : 'link');
 function drawPlan(rec, ses) {
   const l = ses.outline(), k = ses.total > 5;
@@ -235,12 +237,16 @@ async function askWay() {
 $('way-now').onclick = askWay;
 // from : la partie par laquelle commencer, si la personne l'a touchée
 async function startSession(rec, from = null) {
-  const wait = ready(); // dans le toucher lui-même, sinon le téléphone refuse le son
+  const wait = ready(), mine = ++trip; // dans le toucher lui-même, sinon le téléphone refuse le son
   let ses;
   if (!prefs.get('way-asked', false)) await askWay();
-  try { ses = await planFor(rec, true); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
-  if (!await openSong(rec) || S.rec !== rec) return;
+  try { ses = await planFor(rec, true); } catch (e) { if (mine === trip) ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  if (mine !== trip) return;
+  if (!await openSong(rec)) return;
   await Promise.race([wait, new Promise((r) => setTimeout(r, 1500))]);
+  if ($('song').hidden || S.rec?.id !== rec.id) return; // la personne est déjà partie ailleurs
+  const fresh = records().find((r) => r.id === rec.id);
+  if (fresh && fresh !== rec) { startSession(fresh, from); return; } // ses progrès viennent d'arriver d'un autre appareil
   if (from !== null) ses.k = Math.max(ses.k, from);
   S.ses = ses;
   advance();
@@ -381,10 +387,14 @@ $('install-no').onclick = () => { prefs.set('noinstall', true); offerInstall(); 
 // --- page d'un morceau -------------------------------------------------------------
 function show(id) { for (const m of ['home', 'song', 'practice']) $(m).hidden = m !== id; $('nav').hidden = id !== 'home'; document.body.classList.toggle('lib', id === 'home'); if (id !== 'practice') scrollTo(0, 0); }
 
-// rend faux si le morceau n'a pas pu s'ouvrir
+// ouvrir un morceau prend parfois un instant : si la personne va ailleurs entre-temps, on ne la ramène pas en arrière
+let trip = 0;
+// rend faux si le morceau ne s'est pas ouvert
 async function openSong(rec, keep = false) {
+  const mine = ++trip;
   let m;
-  try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return false; }
+  try { m = await modelOf(rec); } catch (e) { if (mine === trip) ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return false; }
+  if (mine !== trip) return false;
   dropSession(); S.rec = rec; S.model = m;
   if (!keep) { rec.used = Date.now(); save(); }
   try { sessionStorage.setItem('lexo.open', rec.id); } catch { /* sans importance */ }
@@ -428,7 +438,7 @@ function songPage() {
   else if (mine && n.review) set('Réviser ce passage', () => startStep(p, 'alone'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
   // sur le chemin conseillé, le bouton lance la séance, qui sait par quoi commencer et quand s'arrêter
-  const k = kept(), open = k && k.id === rec.id && !k.over, over = k?.over && k.id === rec.id, here = n.whole ? S.sel === 0 : S.sel === n.p.i || mine;
+  const k = kept(rec.id), open = k && !k.over, over = !!k?.over, here = n.whole ? S.sel === 0 : S.sel === n.p.i || mine;
   const go = here && !over && (open || !n.enough);
   $('go-other').hidden = !go;
   if (go) {
@@ -469,7 +479,7 @@ $('photo').onchange = async (e) => {
 function coverRow() { $('cover-now').src = coverOf(S.rec); $('cover-reset').hidden = !S.rec.cover; }
 $('cover-pick').onclick = () => $('photo').click();
 $('cover-reset').onclick = () => { delete S.rec.cover; save(); songPage(); coverRow(); };
-async function leaveSong() { S.rec = S.ses = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
+async function leaveSong() { trip++; S.rec = S.ses = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
 $('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
 $('free').onclick = () => startFree('learn');
@@ -741,14 +751,18 @@ $('show').onclick = () => { if (!eng.playing) toggle(); else if (!eng.help()) sa
 const veilTo = (v) => { if (view.veil !== v) { view.veil = v; view.layout(); } };
 // place le moteur sur le fragment ou le palier en cours
 function block() {
-  const run = S.run, d = run.drill, song = eng.song;
+  const run = S.run, d = run.drill;
   run.flow = d.flow && !d.task;
   run.range = d.range; run.mode = 'learn'; run.hands = d.hand; run.rate = run.flow ? d.rate : 1;
   view.veil = d.veil;
   eng.set({ ...aims(run), flow: run.flow, range: d.range, accomp: false, metro: settings.metro });
   eng.seek(eng.startT);
-  const near = song.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] && (d.hand === 'both' || n.hand === d.hand) && (!d.only || d.only.has(n.id)));
-  view.frame(near.length ? near : view.focus, d.hand); focusAt = -2; showRate(); showDrill();
+  reframe(d); showRate(); showDrill();
+}
+// les touches et les portées de ce que la personne joue, elle
+function reframe(d) {
+  const near = eng.song.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] && (d.hand === 'both' || n.hand === d.hand) && (!d.only || d.only.has(n.id)));
+  view.frame(near.length ? near : view.focus, d.hand); focusAt = -2;
 }
 // et enchaîne tout seul : pas besoin de quitter le clavier du piano
 function goOn(text, ms = 1500) {
@@ -761,9 +775,10 @@ function startFree(mode) { enter({ free: true, mode, hands: 'both', rate: 1, tit
 
 // écouter un morceau entier, comme une vidéo
 async function listenTo(rec, from) {
-  const wait = ready(); // dans le toucher lui-même, sinon le téléphone refuse le son
+  const wait = ready(), mine = ++trip; // dans le toucher lui-même, sinon le téléphone refuse le son
   let m;
-  try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  try { m = await modelOf(rec); } catch (e) { if (mine === trip) ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  if (mine !== trip) return;
   // la séance en cours attendra : écouter un morceau ne lui prend pas son temps
   dropSession(); leaveGym();
   S.rec = rec; S.model = m;
@@ -796,7 +811,7 @@ function leavePractice() {
   // la séance passe d'un morceau à l'autre : on revient à celui du jour
   const main = ses && ses.id !== S.rec.id && records().find((r) => r.id === ses.id);
   const back = () => { show('song'); songPage(); };
-  if (main) return openSong(main, true).then((ok) => { if (!ok) back(); });
+  if (main) return openSong(main, true).then((ok) => { if (!ok && !$('practice').hidden) back(); });
   back();
 }
 $('back').onclick = leavePractice;
@@ -859,7 +874,7 @@ async function playModel(whole = false) {
   if (S.run === run && run.model) { eng.play(); refreshPlay(); }
 }
 // l'écoute est finie, ou interrompue : l'exercice retrouve ses propres réglages
-function endModel() { const run = S.run; if (!run?.model) return; run.model = run.keep = run.heard = false; veilTo(run.drill?.veil || 0); eng.set(aims(run)); eng.seek(run.free ? run.back : eng.startT); refreshPlay(); showDrill(); }
+function endModel() { const run = S.run; if (!run?.model) return; run.model = run.keep = run.heard = false; veilTo(run.drill?.veil || 0); eng.set(aims(run)); eng.seek(run.free ? run.back : eng.startT); if (run.drill) reframe(run.drill); refreshPlay(); showDrill(); }
 $('play').onclick = toggle;
 $('model').onclick = () => playModel();
 
@@ -1013,11 +1028,13 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   // ça ne passe pas : on ne s'acharne pas. Les petites étapes intermédiaires se sautent toutes seules ; sinon le passage suivant, et celui-ci revient après
   if (how && !was && (!solo || how === 'skip') && !['meet', 'light', 'tap'].includes(step) && putAside(p, step)) return;
   const speedy = solo && was && !how && now >= c.due(p) && (c.get(p).v?.tempo || GOAL.tempo) < GOAL.tempo - 0.001;
-  if (!how || was || solo || c.stepFor(p) === step) c.finish(p, step, now, !how && (solo || d.tries <= 2), solo ? (how === 'skip' ? 1 : veil ?? d.fade) : null);
+  // un passage déjà su, passé avant son jour : rien ne change
+  const early = how === 'skip' && was && solo && now < c.due(p);
+  const firm = !early && (!how || was || solo || c.stepFor(p) === step) && c.finish(p, step, now, !how && (solo || d.tries <= 2), solo ? (how === 'skip' ? 1 : veil ?? d.fade) : null);
   const got = c.learnFrom(p, step, { score, tries: d.tries, hes: res?.hes, log: res?.log }, d.flow);
   if (d.flow && !how && step !== 'tap') { const g = c.get(p); (g.v ??= {})[step] = step === 'tempo' && was ? Math.max(g.v[step] || 0, d.rate) : d.rate; }
   save();
-  const held = solo ? !how : !!run.tail, drift = cmp?.drift ? (cmp.drift === 'fast' ? 'Tu accélères en route : garde la même allure du début à la fin.' : 'Tu ralentis en route : garde la même allure du début à la fin.') : '';
+  const held = solo ? firm : !!run.tail, drift = cmp?.drift ? (cmp.drift === 'fast' ? 'Tu accélères en route : garde la même allure du début à la fin.' : 'Tu ralentis en route : garde la même allure du début à la fin.') : '';
   if (!c.complete(p)) {
     // la suite part toute seule, sans fenêtre à fermer
     const lead = how ? '' : drift || (got.skipped ? 'Sans une hésitation !' : praise(score));
@@ -1032,11 +1049,13 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
     if (speedy) { startStep(p, 'tempo', { tail: true, title: ses ? S.rec.title : undefined, lead: 'Ce passage tient bien.', tip: 'Une dernière fois, un peu plus vite. Je t’attends toujours à chaque note.' }); return; }
     if (care && ses) { more.shown(); startStep(p, 'tempo', { tail: true, title: S.rec.title, care: more.kind, lead: 'Ce passage tient bien.', tip: more.text }); return; }
   }
-  if (was && ses) { if (run.care) more?.shown(); itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
+  if (was && ses) { if (run.care) more?.shown(); itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : early ? '' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
   if (!alone && mic.on) stopMic();
-  const n = c.next(), left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
+  const n = c.next();
+  if (was && how === 'skip' && !n.whole && !n.enough) { startNext(n, { lead: early ? '' : 'Il reviendra demain.' }); return; }
+  const left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
   const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain${how ? '' : ', avec un peu moins d’aide'}. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
-  const title = was ? (run.care ? 'Bien joué' : 'Révision faite') : how ? 'Passage terminé' : 'Passage appris !';
+  const title = was ? (run.care ? 'Bien joué' : how === 'skip' ? 'On passe' : 'Révision faite') : how ? 'Passage terminé' : 'Passage appris !';
   if (ses) { result({ title, line, more, auto: alone ? 7 : 0, acts: [{ label: 'Continuer la séance', on: () => itemDone() }, ...(soigner ? [soigner] : [])] }); return; }
   if (n.enough) { enough('', n, { title, more, soigner }); return; }
   result({ title, line: n.whole ? 'Tu as vu tout le morceau. Joue-le en entier.' : n.back ? `${line} On revient au passage ${n.p.i + 1}, laissé de côté tout à l’heure.` : line, more, auto: alone ? 7 : 0, acts: [{ label: nextName(n), on: () => startNext(n) }, ...(soigner ? [soigner] : [{ label: 'Refaire', soft: true, on: () => startStep(p, step) }]), { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice }] });
@@ -1329,11 +1348,11 @@ async function profContext() {
   let m = null;
   try { m = rec && (gym ? gym.model : S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
   const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) : hardness(r) }));
-  const harder = nextUp(ladder(recs)), kp = kept();
+  const harder = nextUp(ladder(recs)), kp = rec && kept(rec.id);
   if (!m) return { songs, harder, habits: habitsNow() };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
   return {
-    songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over && kp.id === rec.id),
+    songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over),
     rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, passages: c.passages.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
     pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole || n.section || n.review ? nextName(n) : `Continuer au passage ${n.p.i + 1}`, review: !!n.review,

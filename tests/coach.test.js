@@ -288,3 +288,17 @@ test('un long silence de la partition n’a rien à apprendre ni à réviser', (
   const t0 = new Date(2026, 4, 4, 18).getTime(); let k = 0; for (let n; !(n = c.next(t0)).whole; k++) { assert.ok(k < 200); assert.notEqual(n.step, 'listen'); if (n.section) c.finishSection(n.section); else c.finish(n.p, n.step, t0, true, n.step === 'alone' ? 2 : null); }
   assert.equal(c.total(), 1); for (let d = 1; d < 9; d++) assert.ok(c.reviews(t0 + d * 864e5).every((p) => p.R || p.L)); assert.ok(quiet.every((p) => c.easy(t0 + 3600) !== p));
 });
+
+test('rejouer un passage avant son jour n’éloigne pas ses révisions, et le rater le ramène demain', () => {
+  const t0 = evening, make = () => { const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0]; for (const s of c.steps(p)) c.finish(p, s, t0, true, s === 'alone' ? c.veil(p) : null); return { c, p }; };
+  const gaps = (extra) => { const { c, p } = make(), out = []; let last = t0; for (let d = 1; d < 130; d++) { const t = t0 + d * day; if (c.reviews(t).includes(p)) { out.push(Math.round((t - last) / day)); last = t; assert.equal(c.finish(p, 'alone', t, true, c.veil(p)), true); } else if (extra(d)) assert.equal(c.finish(p, 'alone', t, true, c.veil(p)), true); } return out; };
+  const calm = gaps(() => false); assert.deepEqual(calm.slice(0, 7), [1, 2, 1, 7, 14, 30, 60]); assert.deepEqual(gaps(() => true).slice(0, 6), [1, 2, 7, 14, 30, 60], 'rejoué tous les jours : les écarts ne sautent pas de palier');
+  // su par cœur, puis oublié avant l'heure : il revient demain, sans prendre la place d'une révision du jour
+  const { c, p } = make(); let t = t0; for (let d = 1; !c.heart(p); d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) c.finish(p, 'alone', t, true, c.veil(p)); }
+  t += 3 * day; const n = c.rec.stats.review; assert.ok(c.due(p) > t); assert.equal(c.finish(p, 'alone', t, true, 2), false); assert.equal(Math.ceil((c.due(p) - t) / day), 1); assert.equal(c.veil(p), 3); assert.ok(!c.heart(p)); assert.deepEqual(c.rec.stats.review, n);
+});
+test('tenu ou pas : l’application et la guide disent la même chose', () => {
+  const c = new Coach(ode(), { stats: {} }, 'full'), p = c.passages[0]; for (const s of c.steps(p)) c.finish(p, s, evening, true, s === 'alone' ? 2 : null);
+  const t = evening + day, d = new Drill(c.song, p, 'alone', { veil: c.veil(p) }); assert.equal(d.push(40).do, 'show'); const r = d.push(95); assert.equal(r.do, 'done'); assert.ok(!r.soft);
+  assert.equal(c.finish(p, 'alone', t, true, r.veil), false, 'joué avec plus d’aide que prévu : pas encore tenu'); assert.equal(Math.ceil((c.due(p) - t) / day), 1);
+});

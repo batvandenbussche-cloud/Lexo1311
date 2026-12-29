@@ -116,3 +116,9 @@ test('un passage trop dur : dire où ça accroche, et pouvoir le laisser pour pl
   assert.ok(!reply('je bloque ici', { ...ctx, run: false }).acts.some((a) => a.do === 'skip'));
   assert.equal(first('où est-ce que je me trompe ?'), first('où je bloque ?')); assert.match(reply('c’est quoi un passage ?', ctx).text, /phrase/); assert.match(reply('c’est quoi le passage du pouce ?', ctx).text, /pouce/);
 });
+
+test('« c’est plus dur » est une plainte, « un morceau plus dur » est une demande', () => {
+  const c = { ...ctx, harder: [{ id: 'gymnopedie-1' }] };
+  for (const q of ['un morceau un peu plus dur', 'quelque chose de plus difficile', 'plus dur', 'est-ce que tu as un morceau plus dur ?', 'je veux plus difficile', 'à mon niveau']) assert.equal(first(q, c), 'open gymnopedie-1', q);
+  for (const q of ['la main gauche est plus difficile', 'c’est de plus en plus dur', 'ce passage est plus dur que les autres', 'la mesure est plus dure', 'pourquoi c’est plus dur']) assert.ok(!reply(q, c).acts.some((a) => a.do === 'open'), q);
+});

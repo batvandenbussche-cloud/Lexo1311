@@ -2,14 +2,15 @@
 // On n'utilise pas la voix de l'appareil : sur iPad, elle coupe le micro.
 // [fichier, ce que dit la voix, ce qui la déclenche dans le texte affiché si c'est différent]
 export const LINES = [
-  ['droite', 'Main droite, notes roses.', /^Main droite(, notes roses)?$/], ['droite-r', 'Main droite seule, en rythme.'], ['gauche', 'Main gauche, notes bleues.', /^Main gauche, notes bleues$/],
-  ['gauche-m', 'La main gauche, maintenant.', /^Main gauche maintenant$/], ['gauche-r', 'Main gauche seule, en rythme.'], ['deux', 'Les deux mains ensemble.'], ['deux-m', 'Les deux mains maintenant.'],
-  ['temps', 'Prends ton temps, je t’attends.'], ['attends', 'Je t’attends à chaque note.'], ['rythme', 'En rythme maintenant.'], ['rythme-l', 'En rythme maintenant, lentement, à ta vitesse.'], ['notes-ok', 'Les notes y sont.'], ['doigts', 'Encore une fois, pour les avoir dans les doigts.'], ['calme', 'On reprend sans vitesse, je t’attends.'], ['pareil', 'La même, en rythme.'], ['veux', 'Joue quand tu veux.', /^Joue quand tu veux/],
+  ['droite', 'Main droite, notes roses.', /^Main droite(, notes roses)?$/], ['gauche', 'Main gauche, notes bleues.', /^Main gauche, notes bleues$/],
+  ['gauche-m', 'La main gauche, maintenant.', /^Main gauche maintenant$/], ['deux', 'Les deux mains ensemble.'], ['deux-m', 'Les deux mains maintenant.'],
+  ['fluide', 'Maintenant, un peu plus fluide.'], ['droite-f', 'Main droite, un peu plus fluide.'], ['gauche-f', 'Main gauche, un peu plus fluide.'], ['toujours', 'Je t’attends toujours à chaque note.'], ['alasuite', 'Joue-les à la suite.'], ['audition', 'Comme en audition : le morceau avance sans t’attendre.'],
+  ['temps', 'Prends ton temps, je t’attends.'], ['attends', 'Je t’attends à chaque note.'], ['notes-ok', 'Les notes y sont.'], ['doigts', 'Encore une fois, pour les avoir dans les doigts.'], ['veux', 'Joue quand tu veux.', /^Joue quand tu veux/],
   ['relie', 'On relie ce passage au précédent.', /^On relie ce passage/], ['colle', 'On le colle au passage d’avant.'], ['ici', 'C’est là que ça accrochait.', /que ça accrochait$/], ['reprend', 'On la reprend, puis on repart d’un peu avant.'],
-  ['entier', 'Le morceau en entier, maintenant.', /^Le morceau en entier/], ['connais', 'Tu connais chaque passage.'], ['suite', 'Joue-les à la suite, sans t’arrêter.', /^Joue-les à la suite/],
+  ['entier', 'Le morceau en entier, maintenant.', /^Le morceau en entier/], ['connais', 'Tu connais chaque passage.'],
   ['mal', 'Tu as eu un peu de mal ici.', /^Tu as eu du mal/], ['hesite', 'Tu as hésité ici.', /^Tu as hésité/], ['bouge', 'Le rythme bouge un peu ici.', /^Le rythme bouge/],
   ['seule', 'On reprend cette main seule.'], ['que-ca', 'On ne travaille que ça.'], ['bien', 'Bien.'], ['endroit', 'Au même endroit, avec les deux mains.'], ['tout', 'Maintenant, tout le passage.'], ['repare', 'L’endroit est réparé.'],
-  ['en-rythme', 'On reprend en rythme.'], ['tout-p', 'On reprend tout le passage.'], ['repose', 'On laisse reposer, on y reviendra.'], ['le-passage', 'On reprend le passage.'], ['bouts', 'On le prend par petits bouts.'], ['fragment', 'Fragment suivant.'],
+  ['tout-p', 'On reprend tout le passage.'], ['repose', 'On laisse reposer, on y reviendra.'], ['le-passage', 'On reprend le passage.'], ['bouts', 'On le prend par petits bouts.'], ['fragment', 'Fragment suivant.'],
   ['encore', 'Encore une fois.'], ['avance', 'Tu joues un peu en avance.'], ['retard', 'Tu joues un peu en retard.'], ['propre', 'Propre !'], ['vite', 'On accélère un peu.', /^On passe à/], ['lent', 'On ralentit un peu.', /^On redescend à/],
   ['ecoute', 'Écoute-le encore une fois.'], ['toi', 'À toi.'], ['rond', 'Touche le bouton rond quand tu veux.'], ['joue', 'Bien joué.'], ['bravo', 'Bravo.'], ['superbe', 'Superbe.'], ['beau', 'Très beau.'], ['sans', 'Sans une hésitation !'], ['continue', 'On continue.', /^On continue/],
   ['laisse', 'On laisse ce passage pour l’instant, on y reviendra.', /^On laisse le passage/], ['suivant', 'On passe au suivant.', /^Voici le passage/], ['retente', 'On retente un passage laissé de côté.', /^On (retente|revient)/],

@@ -5,7 +5,7 @@ Application web gratuite pour travailler le piano avec ses propres partitions.
 - **Choisir** parmi 63 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
-- **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher ; ensuite seulement en rythme, en partant de la vitesse de la personne. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
+- **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher . Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
 - **Garder les mains sur le piano** : une voix donne les consignes et les exercices s'enchaînent sans toucher l'écran
 - **Lire le nom et le doigt** dans chaque note à jouer. 26 morceaux reprennent les doigtés imprimés de leur édition ; les autres sont calculés
 - **Retenir** : chaque passage appris revient le lendemain, puis après 3, 7, 14, 30 et 60 jours (trois révisions par jour au plus). Tous les quatre passages, on les joue d'un trait avant le morceau entier

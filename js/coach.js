@@ -64,17 +64,18 @@ const onsets = (song, p, h) => new Set(song.notes.filter((x) => (h === 'both' ||
 export const STEPS = {
   listen: { name: 'Écouter', go: 'Écouter le passage', why: 'Pour l’avoir dans l’oreille avant de jouer.', tip: 'Écoute et suis des yeux. Rien à jouer.' },
   R: { name: 'Main droite, note à note', short: 'Main droite', hand: 'R', go: 'Apprendre la main droite', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main droite, notes roses. Prends ton temps, je t’attends.' },
-  Rt: { name: 'Main droite, en rythme', short: 'Droite en rythme', hand: 'R', timed: true, go: 'Main droite en rythme', why: 'Lentement, avec le métronome.', tip: 'Main droite seule, en rythme. Joue quand tu veux.' },
+  Rt: { name: 'Main droite, plus fluide', short: 'Droite, fluide', hand: 'R', flow: true, go: 'Main droite, plus fluide', why: 'Les notes avancent à ta vitesse, et je t’attends toujours.', tip: 'Main droite, un peu plus fluide. Je t’attends toujours à chaque note.' },
   L: { name: 'Main gauche, note à note', short: 'Main gauche', hand: 'L', go: 'Apprendre la main gauche', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main gauche, notes bleues. Prends ton temps, je t’attends.' },
-  Lt: { name: 'Main gauche, en rythme', short: 'Gauche en rythme', hand: 'L', timed: true, go: 'Main gauche en rythme', why: 'Lentement, avec le métronome.', tip: 'Main gauche seule, en rythme. Joue quand tu veux.' },
+  Lt: { name: 'Main gauche, plus fluide', short: 'Gauche, fluide', hand: 'L', flow: true, go: 'Main gauche, plus fluide', why: 'Les notes avancent à ta vitesse, et je t’attends toujours.', tip: 'Main gauche, un peu plus fluide. Je t’attends toujours à chaque note.' },
   both: { name: 'Les deux mains', go: 'Assembler les deux mains', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Les deux mains ensemble. Je t’attends à chaque note.' },
-  tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars de ta vitesse, puis j’accélère un peu quand c’est propre.', tip: 'En rythme maintenant, lentement, à ta vitesse. Joue quand tu veux.' },
-  link: { name: 'Enchaîner', timed: true, go: 'Enchaîner avec le passage d’avant', why: 'Pour ne pas t’arrêter entre les deux.', tip: 'On relie ce passage au précédent, en rythme.' },
-  section: { name: 'Jouer quatre passages d’un trait', timed: true, go: 'Jouer ces passages d’un trait', why: 'Un palier avant le morceau entier.' },
+  tempo: { name: 'Plus fluide', flow: true, go: 'Jouer plus fluide', why: 'Les notes avancent à ta vitesse, et je t’attends toujours.', tip: 'Maintenant, un peu plus fluide. Je t’attends toujours à chaque note.' },
+  link: { name: 'Enchaîner', flow: true, go: 'Enchaîner avec le passage d’avant', why: 'Les deux passages à la suite, et je t’attends toujours.', tip: 'On relie ce passage au précédent. Je t’attends toujours à chaque note.' },
+  section: { name: 'Jouer quatre passages à la suite', flow: true, go: 'Jouer ces passages à la suite', why: 'Un palier avant le morceau entier.' },
 };
 export const GOAL = { Rt: 0.7, Lt: 0.7, tempo: 0.8, link: 0.8, section: 0.7, whole: 1 };
 const FROM = { Rt: 0.4, Lt: 0.4, tempo: 0.4, link: 0.6, whole: 0.7 };
-const SLOW = 0.25; // la vitesse la plus lente proposée en rythme
+const SLOW = 0.25; // la vitesse la plus lente
+const HELD = 0.65; // part de la vitesse affichée qu'il faut tenir pour accélérer
 const PASS = 70; // sept notes sur dix : on avance. Les révisions feront le reste
 
 // Avec quelle aisance vient-on de jouer, quand le morceau attend ? null si on ne sait pas (sans écoute).
@@ -87,12 +88,12 @@ export function fluency(log, two = false) {
   const ease = two ? 1.25 : 1, slow = l.filter((e) => e.slow).length / l.length;
   return { pace, wait: mean, known: mean <= 0.8 * ease && (pace >= 0.3 / ease || mean <= 0.35 * ease) && slow <= 0.12 };
 }
-// la vitesse à laquelle partir en rythme : un peu moins que celle que la personne vient de tenir
+// la vitesse à laquelle faire avancer les notes : un peu moins que celle que la personne vient de tenir
 const startAt = (pace, top) => Math.max(SLOW, Math.min(top, Math.floor(pace * 0.9 * 20 + 0.01) / 20));
 
 export function stepsOf(p) {
   const s = [], two = p.R && p.L, hard = two && p.hard === 2;
-  // une main déjà apprise ailleurs, note pour note, n'est pas à refaire ; le rythme d'une main seule ne sert qu'aux endroits durs
+  // une main déjà apprise ailleurs, note pour note, n'est pas à refaire ; la fluidité d'une main seule ne se travaille qu'aux endroits durs
   if (p.R && !p.knowR) { s.push('R'); if (hard) s.push('Rt'); }
   if (p.L && !p.knowL) { s.push('L'); if (hard) s.push('Lt'); }
   if (two) s.push('both');
@@ -170,12 +171,12 @@ export function weakSpot(song, log) {
 // push(score, spot) dit quoi faire ensuite, sans que la personne ait à toucher l'écran.
 export class Drill {
   constructor(song, p, step, { rate, zoom, spot, review } = {}) {
-    this.song = song; this.p = p; this.step = step; this.timed = !!STEPS[step]?.timed || step === 'whole';
+    this.song = song; this.p = p; this.step = step; this.flow = !!STEPS[step]?.flow; // les notes avancent à une vitesse, mais attendent toujours la personne
     this.hands = STEPS[step]?.hand || 'both';
     const { units, plan } = p ? fragments(song, p, this.hands) : { units: [], plan: [null] };
     this.units = units;
     this.whole = plan[plan.length - 1]; this.parts = plan.slice(0, -1);
-    this.rate = this.timed ? rate ?? FROM[step] : 1; this.start = this.rate;
+    this.rate = this.flow ? rate ?? FROM[step] : 1; this.start = this.rate;
     // on ne vise pas tout de suite la vitesse finale : elle vient aux révisions
     this.top = GOAL[step] || 1; this.climb = review ? 0.15 : 0.3;
     this.goal = this.aim();
@@ -187,17 +188,9 @@ export class Drill {
   get task() { return this.side[0] || null; }
   get range() { return this.task ? this.task.range : this.stage === 'parts' ? this.parts[this.k] : this.whole; }
   get hand() { return this.task ? this.task.hand : this.hands; }
-  get mode() { return this.task || !this.timed ? 'learn' : 'play'; }
-  aim() { return this.timed ? Math.max(this.rate, Math.min(this.top, round5(this.rate + this.climb))) : 1; }
+  aim() { return this.flow ? Math.max(this.rate, Math.min(this.top, round5(this.rate + this.climb))) : 1; }
   // les notes sont justes, même si elles ne viennent pas encore toutes seules
-  get right() { return !this.task && !this.timed && this.stage !== 'parts' && this.scores[this.scores.length - 1] >= PASS; }
-  // en rythme trop tôt : tout le passage sans vitesse, puis on repart en rythme
-  calm() {
-    if (!this.timed || !this.p) return false;
-    this.calmed = true;
-    this.side = [{ kind: 'calm', range: this.whole, hand: this.hands, m: this.p.a, tries: 0 }];
-    return true;
-  }
+  get right() { return !this.task && !this.flow && this.stage !== 'parts' && this.scores[this.scores.length - 1] >= PASS; }
   split() { this.stage = 'parts'; this.k = 0; this.here = 0; }
   skip() {
     if (this.task) { this.side = []; return; }
@@ -213,16 +206,9 @@ export class Drill {
     if (this.hands === 'both' && hand !== 'both') this.side.push(mk('join', 'both'));
     return true;
   }
-  pushSide(score, ease) {
+  pushSide(score) {
     const t = this.task;
     t.tries++;
-    if (t.kind === 'calm') {
-      if (score >= PASS && ease && !ease.known && t.tries < 3) return { do: 'more' };
-      if (score < PASS && t.tries < 3) return { do: 'again' };
-      this.side = [];
-      if (ease) { this.rate = startAt(ease.pace, this.rate); this.goal = this.aim(); }
-      return { do: 'ready' };
-    }
     if (score >= PASS) { this.side.shift(); return { do: this.task ? 'join' : 'back' }; }
     if (t.tries >= 3) { this.skip(); return { do: 'leave' }; } // on ne s'acharne pas
     return t.tries === 2 ? { do: 'model' } : { do: 'again' };
@@ -231,8 +217,8 @@ export class Drill {
   push(score, spot, ease = null) {
     this.tries++; this.scores.push(score);
     const known = !ease || ease.known;
-    if (this.task) return this.pushSide(score, ease);
-    if (this.timed) return this.pushTimed(score, spot);
+    if (this.task) return this.pushSide(score);
+    if (this.flow) return this.pushFlow(score, spot, ease);
     this.here++;
     if (this.stage === 'parts') {
       if (score < PASS && this.here < 2) return { do: 'again' };
@@ -252,19 +238,20 @@ export class Drill {
     this.split();
     return { do: 'split' };
   }
-  pushTimed(score, spot) {
-    if (score >= PASS) {
-      if (this.rate >= this.goal - 0.001) return { do: 'done', score };
-      this.rate = Math.min(this.goal, round5(this.rate + (score >= 95 ? 0.2 : score >= 85 ? 0.15 : 0.1)));
+  // les notes avancent : on accélère un peu si la personne suit, sinon on ralentit à sa vitesse. Jamais d'échec ici : les notes sont déjà sues
+  pushFlow(score, spot, ease) {
+    const held = !ease || ease.pace >= HELD;
+    this.here++;
+    if (score >= PASS && held) {
+      if (this.rate >= this.goal - 0.001 || this.here >= 5) return { do: 'done', score };
+      this.rate = Math.min(this.goal, round5(this.rate + (score >= 90 ? 0.2 : 0.1)));
       return { do: 'faster' };
     }
-    if (++this.here >= 4) return { do: 'done', score, soft: true };
-    if (score >= 40 && this.detour(spot)) return { do: 'spot', spot };
-    const low = this.rate <= SLOW;
-    this.rate = Math.max(SLOW, round5(this.rate - 0.15));
+    if (score >= 40 && score < PASS && this.detour(spot)) return { do: 'spot', spot };
+    if (this.here >= 3) return { do: 'done', score, soft: score < 40 };
+    if (held) return { do: 'again' };
+    this.rate = startAt(ease.pace * this.rate, this.rate);
     this.goal = Math.max(this.rate, Math.min(this.goal, round5(this.rate + 0.15))); // la vitesse finale viendra aux révisions
-    if (!this.calmed && this.calm()) return { do: 'calm' }; // les notes ne sont pas encore sues : on y retourne
-    if (low) return { do: 'again' };
     return { do: 'slower' };
   }
 }
@@ -290,7 +277,7 @@ export class Coach {
   steps(p) { return stepsOf(this.root(p)); }
   isDone(p, s) {
     const d = this.get(p).done;
-    // progrès d'avant les étapes en rythme : avoir réuni les deux mains les compte comme faites
+    // progrès d'avant ces étapes : avoir réuni les deux mains les compte comme faites
     return !!d[s] || ((s === 'Rt' || s === 'Lt') && !!(d.both || d.tempo));
   }
   complete(p) { return this.steps(p).every((s) => this.isDone(p, s)); }
@@ -356,10 +343,10 @@ export class Coach {
     }
   }
   // après une étape réussie : ce que la façon de jouer permet de sauter ou d'avancer
-  learnFrom(p, step, { score, tries, hes, log }, timed) {
+  learnFrom(p, step, { score, tries, hes, log }, flow) {
     const out = {};
-    if (timed || !log?.length) return out;
-    // vitesse naturelle de la personne : elle fixe la vitesse de départ en rythme
+    if (flow || !log?.length) return out;
+    // vitesse naturelle de la personne : elle fixe celle à laquelle les notes avanceront ensuite
     const f = fluency(log), own = f?.pace || 0;
     const easy = tries === 1 && score >= 95 && !hes && !log.some((e) => e.doubt);
     const t = step === 'R' ? 'Rt' : step === 'L' ? 'Lt' : 'tempo';
@@ -404,7 +391,7 @@ export class Coach {
   minutes(p, step) {
     if (step === 'section') { const s = this.sections().find((x) => this.passages[x.b] === p); return s ? Math.max(1, Math.round(this.passages.slice(s.a, s.b + 1).reduce((t, x) => t + x.sec, 0) / GOAL.section * 2 / 60)) : 1; }
     const n = step === 'R' || step === 'Rt' ? p.nR : step === 'L' || step === 'Lt' ? p.nL : p.nR + p.nL;
-    const s = step === 'listen' ? p.sec : STEPS[step].timed ? (p.sec / 0.5 + 4) * 3 : n * 1.1 * 3.5;
+    const s = step === 'listen' ? p.sec : STEPS[step].flow ? (p.sec / 0.5 + 4) * 3 : n * 1.1 * 3.5;
     return Math.max(1, Math.round(s / 60));
   }
   // les trois choses à faire aujourd'hui

@@ -73,10 +73,10 @@ test('une main déjà apprise ailleurs n’est pas redemandée', () => {
 test('le tempo monte quand c’est propre et redescend quand ça coince', () => {
   const s = ode(), p = makePassages(s)[0], d = new Drill(s, p, 'tempo');
   assert.equal(d.rate, 0.4); assert.equal(d.push(96).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(75).do, 'faster'); assert.equal(d.rate, 0.7); assert.equal(d.push(75).do, 'done');
-  // trop tôt : on retourne aux notes, sans vitesse, puis on repart à la vitesse de la personne
-  const e = new Drill(s, p, 'tempo'); assert.equal(e.push(20).do, 'calm'); assert.equal(e.mode, 'learn'); assert.deepEqual(e.range, e.whole);
-  assert.equal(e.push(90, null, { known: false, pace: 0.2, wait: 2 }).do, 'more'); assert.equal(e.push(90, null, { known: true, pace: 0.4, wait: 0.5 }).do, 'ready'); assert.equal(e.mode, 'play'); assert.equal(e.rate, 0.25);
-  assert.equal(e.push(75).do, 'faster');
+  // si la personne cherche ses notes, le morceau ralentit à sa vitesse, et trois essais suffisent toujours
+  const e = new Drill(s, p, 'tempo'); assert.equal(e.push(90, null, { known: false, pace: 0.5, wait: 1 }).do, 'slower'); assert.equal(e.rate, 0.25);
+  assert.equal(e.push(90, null, { known: true, pace: 0.9, wait: 0.1 }).do, 'faster'); assert.equal(e.push(90, null, { known: true, pace: 0.9, wait: 0.1 }).do, 'done');
+  const h = new Drill(s, p, 'tempo'); h.push(80, null, { pace: 0.3 }); h.push(80, null, { pace: 0.3 }); const r = h.push(80, null, { pace: 0.3 }); assert.equal(r.do, 'done'); assert.ok(!r.soft);
   const g = new Drill(s, p, 'tempo', { rate: 0.7, review: true }); assert.equal(g.push(90).do, 'faster'); assert.equal(g.push(90).do, 'done');
 });
 test('les doigtés suivent les gammes habituelles', () => {
@@ -109,7 +109,7 @@ test('le guide trouve l’endroit difficile et la main fautive', () => {
   assert.ok(w); assert.equal(w.m, p.b); assert.equal(w.hand, 'L'); assert.equal(w.why, 'notes'); assert.ok(w.b - w.a < 3, `${w.b - w.a} temps`);
   assert.equal(weakSpot(s, played(s, d, () => false).log), null);
   // seul, puis les deux mains, puis tout le passage
-  assert.equal(d.push(Math.min(score, 65), w).do, 'spot'); assert.equal(d.hand, 'L'); assert.equal(d.mode, 'learn');
+  assert.equal(d.push(Math.min(score, 65), w).do, 'spot'); assert.equal(d.hand, 'L');
   assert.equal(d.push(80).do, 'join'); assert.equal(d.hand, 'both'); assert.equal(d.push(90).do, 'back');
   assert.equal(d.task, null); assert.equal(d.push(75).do, 'done');
 });

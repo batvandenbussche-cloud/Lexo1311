@@ -55,3 +55,17 @@ test('un écho à l’octave n’avance pas à la place de la personne', () => {
   e.steps[1] = { ...e.steps[1], notes: [{ ...e.steps[1].notes[0], midi: m + 12 }] };
   assert.ok(!e.expected().includes(m + 12));
 });
+test('plus fluide : le morceau avance à la vitesse choisie, mais s’arrête sur chaque note tant qu’elle n’est pas jouée', () => {
+  for (const [id, hands] of [['elise', 'both'], ['carol', 'L'], ['ex-ode', 'R'], ['nocturne-2', 'both']]) for (const src of ['midi', 'mic', 'touch']) {
+    const r = rig(id, { mode: 'learn', flow: true, hands, input: src, rate: 0.4, range: [0, 32] }), { e } = r; let sum = 0;
+    r.run(60); assert.equal(e.stepIdx, 0, 'rien n’est joué : rien ne passe'); assert.ok(e.pos <= e.steps[0].t + 1e-9);
+    for (let i = 0; i < e.steps.length && i < 12; i++) {
+      const s = e.steps[i], from = r.now; while (e.pos < s.t - 1e-6) r.run(0.01);
+      if (i && i % 5 !== 0) { const due = (s.t - e.steps[i - 1].t) / 0.4; assert.ok(Math.abs(r.now - from - due) < 0.12 + due * 0.1, `${id} ${i} : ${r.now - from} au lieu de ${due}`); }
+      r.run(i % 5 === 4 ? 20 : 0.05); // de temps en temps, vingt secondes d'arrêt
+      assert.equal(e.stepIdx, i); assert.ok(e.pos <= s.t + 1e-9, 'jamais plus loin que la note attendue'); assert.ok(s.notes.every((n) => !e.state.has(n.id)));
+      for (const m of new Set(s.notes.map((n) => n.midi))) e.noteOn(m, src); sum++;
+    }
+    assert.ok(sum >= 3); assert.equal(e.judged.miss, 0);
+  }
+});

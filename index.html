@@ -93,11 +93,11 @@
     <button class="chip" id="source"><svg viewBox="0 0 24 24"><path id="source-ico"/></svg><span id="source-name"></span><i id="level"></i></button>
     <button class="ico" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
   </div>
-  <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="calm" hidden>Sans vitesse</button><button class="chip" id="skip">Passer</button></div>
+  <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="skip">Passer</button></div>
   <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p><div class="judge" id="judge" hidden><button class="big" data-s="100">C’était bon</button><button class="big dim" data-s="50">Encore une fois</button></div></div>
   <canvas id="strip" aria-label="Mesures : toucher pour s'y placer, glisser pour répéter un extrait"></canvas>
   <div class="bar freebar" id="freebar">
-    <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="learn">Attends-moi</button><button data-v="play">En rythme</button></div>
+    <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="learn">Note à note</button><button data-v="flow">Plus fluide</button></div>
     <div class="seg" id="hands" role="group" aria-label="Main à travailler"><button data-v="L" class="l">Gauche</button><button data-v="both">Les deux</button><button data-v="R" class="r">Droite</button></div>
   </div>
   <div class="seekrow" id="seekrow"><output id="t-now">0:00</output><input type="range" id="seek" min="0" step="0.01" aria-label="Position dans le morceau"><output id="t-end">0:00</output></div>

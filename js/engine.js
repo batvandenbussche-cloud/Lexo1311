@@ -1,4 +1,5 @@
-// Moteur : écoute, mode « attends-moi » (learn) et mode « en rythme » (play).
+// Moteur : écoute, mode « attends-moi » (learn) et audition (play), la seule où le morceau n'attend pas.
+// flow : en attends-moi, les notes avancent à la vitesse choisie, et s'arrêtent sur chacune tant qu'elle n'est pas jouée.
 import { buildSteps } from './song.js';
 
 const WINDOW = { midi: 0.24, mic: 0.34, touch: 0.3 };
@@ -13,7 +14,7 @@ export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
     this.on = on;               // rappels : state, judge, step, wrong, end
-    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, input: 'touch', once: false };
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, flow: false, input: 'touch', once: false };
     this.playing = false;
     this.pos = 0;
     this.state = new Map();     // id de note -> 'hit' | 'miss'
@@ -223,7 +224,7 @@ export class Engine {
     const target = s ? s.t : this.endT, was = this.pos;
     const behind = prev && this.pos < prev.t;
     const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
-    const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming ? r : Math.max(r, (target - this.pos) * 24);
+    const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming || (s && this.opt.flow) ? r : Math.max(r, (target - this.pos) * 24);
     this.pos = Math.min(target, was + v * dt);
     for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t <= this.pos + 0.001; this.sIdx++) {
       const n = this.sound[this.sIdx];
@@ -306,7 +307,7 @@ export class Engine {
   }
 
   nextStep(s) {
-    const clean = !this.stepWrong, prev = this.steps[this.stepIdx - 1], want = prev ? s.t - prev.t : 0;
+    const clean = !this.stepWrong, prev = this.steps[this.stepIdx - 1], want = prev ? (s.t - prev.t) / (this.opt.flow ? this.opt.rate : 1) : 0;
     const wait = Math.max(0, this.piano.time - this.stepAt - want); // une note longue se tient : ce n'est pas une attente
     const slow = !this.fresh && this.hesitates(wait);
     if (!this.fresh) this.waits.push(Math.min(wait, 6));

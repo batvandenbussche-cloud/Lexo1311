@@ -2,7 +2,7 @@
 
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
-- **Choisir** parmi 63 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
+- **Choisir** parmi 74 morceaux célèbres, libres de droits ou sous licence libre, du débutant à l'avancé : classique, airs connus, musiques de TikTok, de films et de jeux, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les rendez-vous des deux mains, puis une main avec l'essentiel de l'autre, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher. Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
@@ -50,7 +50,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/fingers.js` | doigtés proposés : règles d'école dont l'importance est réglée sur 22 800 doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
-| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau ; `tools/fingers.txt` : doigtés d'usage de thèmes connus |
+| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs`, `tools/notes` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau ; `tools/fingers.txt` : doigtés d'usage de thèmes connus |
 | `js/store.js` | sauvegarde |
 | `js/view.js` | portée, touches qui tombent, clavier |
 | `js/voice.js` | la voix qui guide : phrases enregistrées par `tools/voice.mjs` |
@@ -64,6 +64,9 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.
 - La Campanella : partition du jeu de données [ASAP](https://github.com/fosfrancesco/asap-dataset), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `assets/pieces/campanella.json` reste sous cette licence : pas d'usage commercial.
 - L'hiver de Vivaldi (cordes) : réduit pour piano dans `tools/arrange.mjs` à partir de l'édition Mutopia, CC BY-SA 3.0. Carol of the Bells : arrangement libre écrit pour l'application, dans le même fichier
+- « Monkeys Spinning Monkeys », « Sneaky Snitch » et « Fluffing a Duck » : Kevin MacLeod ([incompetech.com](https://incompetech.com)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adaptées ici pour deux mains : transcriptions CC0 du jeu de données [PDMX](https://github.com/pnlong/PDMX) (MuseScore) corrigées d'après les enregistrements, et arrangement de Kaesi Green pour la troisième
+- Rhapsody in Blue (le grand thème) : partition de Gershwin de 1924, domaine public, saisie CC0 de PDMX, accords trop larges répartis entre les mains. La Cumparsita : arrangement de Pablo Moro, CC0, même source
+- Wellerman, Ievan Polkka, Drunken Sailor, The Skye Boat Song, House of the Rising Sun et Le Lac des cygnes : airs traditionnels ou du domaine public, arrangements écrits pour l'application
 - Canon de Pachelbel (trois violons et basse) : réduit pour piano dans `tools/arrange.mjs`, édition Mutopia de Michael Fischer v. Mollard, CC BY 4.0
 - Lacrimosa de Mozart : arrangement d'après la réduction pour chœur et piano d'Oliver Ditson & Co. (Boston, XIXe siècle, domaine public, Internet Archive), dans `tools/arrange.mjs`
 - Airs traditionnels, Jingle Bells (Pierpont) et French cancan (Offenbach) : arrangements écrits pour l'application (`tools/folk.mjs`, `tools/hits.mjs`)

@@ -62,3 +62,14 @@ cancan|French cancan|Jacques Offenbach|-|folk|0|132|
 scarborough|Scarborough Fair|Traditionnel anglais|2.4|folk|1|116|
 danube|Le Beau Danube bleu|Johann Strauss fils|-|danube.mid|bar|156|
 carmen|Carmen, prélude|Georges Bizet|-|carmen.mid|0|116|
+monkeys-spinning|Monkeys Spinning Monkeys|Kevin MacLeod|-|notes|0|144|
+sneaky-snitch|Sneaky Snitch|Kevin MacLeod|-|notes|0|87|
+fluffing-duck|Fluffing a Duck|Kevin MacLeod|-|notes|0|122|
+wellerman|Wellerman|Traditionnel, chant de marins|-|notes|0|x1|
+ievan-polkka|Ievan Polkka|Traditionnel finlandais|-|notes|0|167|
+drunken-sailor|Drunken Sailor|Traditionnel irlandais|-|notes|0|115|
+skye-boat|The Skye Boat Song|Traditionnel écossais|-|notes|bar|x1|
+lac-cygnes|Le Lac des cygnes|Piotr Ilitch Tchaïkovski|-|notes|2|x1|
+rhapsody-blue|Rhapsody in Blue, le grand thème|George Gershwin|6.5|notes|bar|x1|
+penitencier|House of the Rising Sun (Le Pénitencier)|Traditionnel américain|-|notes|bar|x1|
+cumparsita|La Cumparsita|Gerardo Matos Rodríguez|-|notes|0|66|

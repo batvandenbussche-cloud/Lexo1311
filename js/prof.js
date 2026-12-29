@@ -144,15 +144,21 @@ const BIO = {
   'Franz Schubert': 'Schubert (1797-1828) a vécu à Vienne et a écrit des centaines de chansons.', 'Robert Schumann': 'Schumann (1810-1856) est un compositeur allemand. Rêverie fait partie de ses Scènes d’enfants.',
   'Johannes Brahms': 'Brahms (1833-1897) est un compositeur allemand qui a surtout vécu à Vienne.', 'Edvard Grieg': 'Grieg (1843-1907) est un compositeur norvégien.', 'Scott Joplin': 'Joplin, mort en 1917, est un pianiste américain surnommé le roi du ragtime.',
   'Alexandre Scriabine': 'Scriabine (1872-1915) est un pianiste et compositeur russe.', 'Johann Pachelbel': 'Pachelbel (1653-1706) était un organiste allemand.', 'Georges Bizet': 'Bizet (1838-1875) est un compositeur français, connu pour son opéra Carmen.',
+  'Piotr Ilitch Tchaïkovski': 'Tchaïkovski (1840-1893) est un compositeur russe. On lui doit les ballets Le Lac des cygnes, La Belle au bois dormant et Casse-Noisette.',
+  'George Gershwin': 'Gershwin (1898-1937) est un pianiste et compositeur américain. Rhapsody in Blue mélange le jazz et l’orchestre classique.',
+  'Kevin MacLeod': 'Kevin MacLeod est un compositeur américain. Il laisse tout le monde utiliser ses musiques, à condition de le citer : c’est pour ça qu’on les entend partout sur Internet.',
+  'Gerardo Matos Rodríguez': 'Matos Rodríguez (1897-1948) était uruguayen. Il était encore étudiant quand il a écrit La Cumparsita, l’un des tangos les plus connus.',
 };
 const MOOD = [
   [/\b(debut\w*|facile|faciles|simple|simples|commencer)\b/, ['ex-ode', 'anniversaire', 'menuet-sol', 'greensleeves'], 'Pour commencer en douceur :'],
   [/\b(noel)\b/, ['vive-le-vent', 'carol'], 'Pour Noël :'],
   [/\b(triste|tristes|melancoli\w*|sombre)\b/, ['prelude-chopin-4', 'nocturne-19', 'gnossienne-1', 'lacrimosa'], 'Plutôt tristes :'],
   [/\b(calme|calmes|doux|douce|relax\w*|dormir|rever|romanti\w*)\b/, ['gymnopedie-1', 'reverie', 'nocturne-2', 'consolation-3'], 'Calmes et doux :'],
-  [/\b(joyeux|joyeuse|gai|fete|drole|amusant)\b/, ['entertainer', 'cancan', 'saints', 'cucaracha'], 'Pour la bonne humeur :'],
+  [/\b(joyeux|joyeuse|gai|fete|drole|amusant)\b/, ['fluffing-duck', 'monkeys-spinning', 'cancan', 'saints'], 'Pour la bonne humeur :'],
   [/\b(impression\w*|dur|durs|difficile|difficiles|virtuose|fou)\b/, ['sonate-clair-3', 'fantaisie-impromptu', 'campanella', 'etude-revolution'], 'Les plus impressionnants, et les plus durs :'],
-  [/\b(connu|connus|celebre|celebres|tiktok|populaire|populaires)\b/, ['elise', 'carol', 'marche-turque', 'korobeiniki'], 'Tout le monde les reconnaît :'],
+  [/\b(tiktok|internet|meme internet|memes|moderne|modernes|youtube)\b/, ['monkeys-spinning', 'wellerman', 'sneaky-snitch', 'ievan-polkka'], 'On les entend partout sur Internet :'],
+  [/\b(film|films|serie|series|jeu video|jeux video|cinema)\b/, ['lac-cygnes', 'skye-boat', 'rhapsody-blue', 'drunken-sailor'], 'Entendus dans des films, des séries ou des jeux :'],
+  [/\b(connu|connus|celebre|celebres|populaire|populaires)\b/, ['elise', 'penitencier', 'marche-turque', 'korobeiniki'], 'Tout le monde les reconnaît :'],
 ];
 
 // --- répondre ------------------------------------------------------------------------------------------------

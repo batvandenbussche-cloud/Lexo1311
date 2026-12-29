@@ -18,13 +18,25 @@ const HANDS = Object.fromEntries(fs.readFileSync(root + 'tools/hands.txt', 'utf8
 const USUAL = fs.readFileSync(root + 'tools/fingers.txt', 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => { const [id, h, m, f] = l.split('|'); return { id, h, m: m.split(' ').map(Number), f: [...f].map(Number) }; });
 const FORM = { 'valse-si': [[0, 64], [33, 63], [65, 999]] };
 const LOW = /^:?(down|lower|lh|left|bass|two|izq|staffl|mg)/i, HIGH = /^:?(up|rh|right|treble|one|der|staffu|oben|md)/i;
+// Morceaux de tools/notes tirés d'une partition libre : à créditer. Les autres sont des arrangements maison.
+const MACLEOD = 'Kevin MacLeod (incompetech.com)', SOURCES = {
+  'monkeys-spinning': { by: `${MACLEOD}, transcription MuseScore corrigée ici`, lic: 'Creative Commons Attribution 4.0' },
+  'sneaky-snitch': { by: `${MACLEOD}, transcription MuseScore réduite ici à deux mains`, lic: 'Creative Commons Attribution 4.0' },
+  'fluffing-duck': { by: `${MACLEOD}, arrangement Kaesi Green, adapté ici`, lic: 'Creative Commons Attribution 4.0' },
+  'rhapsody-blue': { by: 'originale de 1924, saisie MuseScore, grand thème adapté ici', lic: 'domaine public' },
+  cumparsita: { by: 'Pablo Moro (MuseScore)', lic: 'CC0, domaine public' },
+};
 const T = 480, out = [], report = [];
 const { ode } = await import('./ode.mjs');
 for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n')) {
   if (!line || line[0] === '#') continue;
   const [id, title, by, known, file, ped, tempo] = line.split('|');
   let raw, credit = null, bars = null, V = [], F = [];
-  if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : HITS[id] || FOLK[id];
+  if (file === 'notes') { // arrangements et transcriptions rangés en notes dans tools/notes, mains déjà séparées
+    const o = JSON.parse(fs.readFileSync(`${root}tools/notes/${id}.json`)), to = (l) => l.map(([beat, dur, midi, vel]) => ({ beat, dur, midi, vel, ch: 0 }));
+    raw = { tracks: [{ name: 'up', notes: to(o.R) }, { name: 'down', notes: to(o.L) }], tempos: o.tempos.map(([beat, spq]) => ({ beat, spq })), timesigs: [{ beat: 0, num: o.num, den: o.den }], keysigs: o.keys.map(([beat, fifths]) => ({ beat, fifths })), pedals: [], ...(o.minor ? { minor: 1 } : {}) };
+    credit = SOURCES[id] || null;
+  } else if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : HITS[id] || FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));
     if (f.length !== 1) throw new Error(`${id} : ${f.length} fichiers pour ${file} ${f}`);

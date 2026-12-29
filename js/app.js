@@ -138,7 +138,9 @@ async function recount(l) { let n = 0; for (const r of l) if (uncounted(r)) { tr
 const LEVELS = ['', 'Débutant', 'Facile', 'Intermédiaire', 'Avancé'];
 const THEMES = [
   ['Les incontournables', ['clair-de-lune-b', 'elise', 'clair-de-lune', 'gymnopedie-1', 'nocturne-2', 'marche-turque', 'ex-prelude', 'entertainer', 'roi-montagne', 'arabesque-1', 'reverie']],
-  ['Que tout le monde connaît', ['bella-ciao', 'korobeiniki', 'carol', 'vive-le-vent', 'cancan', 'carmen', 'cucaracha', 'saints', 'danube', 'scarborough', 'anniversaire', 'ex-ode', 'greensleeves']],
+  ['Internet et TikTok', ['monkeys-spinning', 'wellerman', 'sneaky-snitch', 'ievan-polkka', 'fluffing-duck']],
+  ['Films, séries et jeux', ['lac-cygnes', 'rhapsody-blue', 'skye-boat', 'drunken-sailor', 'korobeiniki', 'lacrimosa']],
+  ['Que tout le monde connaît', ['bella-ciao', 'penitencier', 'cumparsita', 'korobeiniki', 'carol', 'vive-le-vent', 'cancan', 'carmen', 'cucaracha', 'saints', 'danube', 'scarborough', 'anniversaire', 'ex-ode', 'greensleeves']],
   ['Ceux qu’on entend partout', ['campanella', 'hiver', 'gnossienne-1', 'lacrimosa', 'canon', 'fantaisie-impromptu', 'etude-noires', 'nocturne-3', 'scriabine', 'hiver-largo', 'gnossienne-3']],
   ['Pour rêver', ['nocturne-8', 'consolation-3', 'goutte-eau', 'impromptu-3', 'intermezzo', 'nocturne-19', 'nocturne-1', 'pathetique', 'valse-si']],
   ['Pour impressionner', ['sonate-clair-3', 'etude-revolution', 'prelude-rach-5', 'prelude-rach', 'appassionata-3', 'ballade-1', 'cinquieme', 'pathetique-1', 'pathetique-3', 'maple-leaf', 'valse-minute']],
@@ -312,7 +314,7 @@ function find() {
 }
 $('find').oninput = find;
 void setLevel;
-$('credits').append(...CATALOG.filter((p) => p.typ).map((p) => el('li', { textContent: `${p.title}, ${p.by} : gravure ${p.typ}, ${p.lic}. Peinture : ${p.art}.` })), ...CATALOG.filter((p) => !p.typ).map((p) => el('li', { textContent: `${p.title} : arrangement Lexo Piano. Peinture : ${p.art}.` })));
+$('credits').append(...CATALOG.filter((p) => p.typ).map((p) => el('li', { textContent: `${p.title}, ${p.by} : partition ${p.typ}, ${p.lic}. Peinture : ${p.art}.` })), ...CATALOG.filter((p) => !p.typ).map((p) => el('li', { textContent: `${p.title} : arrangement Lexo Piano. Peinture : ${p.art}.` })));
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 function drawWeek() {
   const days = prefs.get('days', {}), now = new Date(), list = [];

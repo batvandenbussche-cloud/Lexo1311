@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSong, nameFr } from '../js/song.js';
 import { CATALOG } from '../js/catalog.js';
 import { piece } from './piece.js';
-import { Coach, Drill, fragments, makePassages, stepsOf, weakSpot } from '../js/coach.js';
+import { Coach, Drill, fluency, fragments, makePassages, stepsOf, weakSpot } from '../js/coach.js';
 import { addFingers } from '../js/fingers.js';
 
 const ode = () => buildSong(piece('ex-ode'));
@@ -62,7 +62,7 @@ test('une étape ratée est démontée en fragments, puis recollée, sans insist
 test('réussi du premier coup : une seule fois suffit ; trois bons sur cinq ne font jamais recommencer cinq fois', () => {
   const s = buildSong(piece('carol')), p = makePassages(s).find((x) => x.R && x.L);
   for (const step of ['R', 'L', 'both']) assert.equal(new Drill(s, p, step).push(75).do, 'done');
-  const t = new Drill(s, p, 'tempo'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(80).do, 'done');
+  const t = new Drill(s, p, 'tempo'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(95).do, 'faster'); assert.equal(t.push(80).do, 'done');
   // même quelqu'un qui rate tout est libéré, et vite
   for (const id of ['carol', 'elise', 'sonate-clair-3']) { const g = buildSong(piece(id)); for (const q of makePassages(g).slice(0, 12)) for (const step of ['R', 'both', 'tempo']) { const d = new Drill(g, q, step); let n = 1; while (d.push(30, null).do !== 'done') n++; assert.ok(n <= 11, `${id} ${q.i} ${step} : ${n}`); } }
 });
@@ -71,9 +71,13 @@ test('une main déjà apprise ailleurs n’est pas redemandée', () => {
   assert.ok(saved > 60, String(saved));
 });
 test('le tempo monte quand c’est propre et redescend quand ça coince', () => {
-  const s = ode(), d = new Drill(s, makePassages(s)[0], 'tempo');
-  assert.equal(d.rate, 0.6); d.push(20); assert.equal(d.rate, 0.45); assert.equal(d.push(75).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(75).do, 'done');
-  const e = new Drill(s, makePassages(s)[0], 'tempo'); assert.equal(e.push(85).do, 'faster'); assert.equal(e.rate, 0.8); assert.equal(e.push(85).do, 'done');
+  const s = ode(), p = makePassages(s)[0], d = new Drill(s, p, 'tempo');
+  assert.equal(d.rate, 0.4); assert.equal(d.push(96).do, 'faster'); assert.equal(d.rate, 0.6); assert.equal(d.push(75).do, 'faster'); assert.equal(d.rate, 0.7); assert.equal(d.push(75).do, 'done');
+  // trop tôt : on retourne aux notes, sans vitesse, puis on repart à la vitesse de la personne
+  const e = new Drill(s, p, 'tempo'); assert.equal(e.push(20).do, 'calm'); assert.equal(e.mode, 'learn'); assert.deepEqual(e.range, e.whole);
+  assert.equal(e.push(90, null, { known: false, pace: 0.2, wait: 2 }).do, 'more'); assert.equal(e.push(90, null, { known: true, pace: 0.4, wait: 0.5 }).do, 'ready'); assert.equal(e.mode, 'play'); assert.equal(e.rate, 0.25);
+  assert.equal(e.push(75).do, 'faster');
+  const g = new Drill(s, p, 'tempo', { rate: 0.7, review: true }); assert.equal(g.push(90).do, 'faster'); assert.equal(g.push(90).do, 'done');
 });
 test('les doigtés suivent les gammes habituelles', () => {
   const line = (ms, hand) => { const notes = ms.map((midi, i) => ({ midi, hand, beat: i * 0.5, t: i * 0.25, end: i * 0.25 + 0.2 })); addFingers({ notes }); return notes.map((n) => n.f).join(''); };
@@ -174,4 +178,31 @@ test('en rythme, taper à côté fait baisser la note', async () => {
     return res.score;
   };
   assert.equal(run(0), 100); assert.ok(run(1) < 80, String(run(1)));
+});
+
+// quelqu'un qui cherche chaque note, un peu moins longtemps à chaque reprise
+const seeker = (s, d, wait) => { const { log } = played(s, d, () => false); return log.map((o, i) => ({ ...o, want: i ? s.toSec(o.beat) - s.toSec(log[i - 1].beat) : 0, wait })); };
+test('des notes justes mais cherchées une à une ne suffisent pas pour passer au rythme', () => {
+  for (const id of ['elise', 'carol', 'nocturne-2', 'ex-ode', 'sonate-clair-3']) {
+    const s = buildSong(piece(id)), rec = { stats: {} }, c = new Coach(s, rec, 'full'), p = c.toLearn().find((x) => x.R && x.L); let wait = 1.8, runs = 0;
+    for (const step of c.steps(p).filter((x) => ['R', 'L', 'both'].includes(x))) {
+      if (step !== 'R') wait = 1.4;
+      const d = new Drill(s, p, step); let n = 0, r, log;
+      do { log = seeker(s, d, wait); r = d.push(100, null, fluency(log, step === 'both')); wait *= 0.78; n++; } while (r.do !== 'done');
+      assert.ok(n >= 2 && n <= 14, `${id} ${step} : ${n}`); assert.ok(!r.soft); runs += n;
+      c.finish(p, step); c.learnFrom(p, step, { score: 100, tries: n, hes: 0, log }, false);
+    }
+    const v = c.rate(p, 'tempo'); assert.ok(v >= 0.25 && v <= 0.6, `${id} : ${v}`); assert.ok(new Drill(s, p, 'tempo', { rate: v }).goal <= v + 0.301);
+  }
+  // qui les sait déjà ne joue qu'une fois
+  const s = buildSong(piece('elise')), d = new Drill(s, makePassages(s)[0], 'R'); assert.equal(d.push(100, null, fluency(seeker(s, d, 0.2))).do, 'done');
+});
+test('les passages commencés avant sont à consolider, les passages appris restent appris', () => {
+  const rec = { stats: { coach: { full: { cut: 2, 0: { done: { R: 1, L: 1, both: 1 }, v: { tempo: 0.7 }, t: 0, u: 1 }, 1: { done: { R: 1, L: 1, both: 1, tempo: 1, link: 1 }, t: 2, u: 1 } } } } };
+  const c = new Coach(ode(), rec, 'full'); assert.ok(!c.isDone(c.passages[0], 'both')); assert.ok(c.isDone(c.passages[1], 'tempo'));
+  c.finish(c.passages[0], 'R'); assert.ok(new Coach(ode(), rec, 'full').isDone(c.passages[0], 'R'));
+});
+test('on n’enchaîne jamais plus vite que ce qui a été tenu', () => {
+  const c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'); for (const p of c.toLearn()) { for (const x of c.steps(p)) c.finish(p, x); c.get(p).v = { tempo: 0.55 }; }
+  assert.equal(c.pace(0, 3, 0.7), 0.55); assert.equal(c.rate(c.passages[0], 'tempo'), 0.55);
 });

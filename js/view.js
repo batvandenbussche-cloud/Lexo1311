@@ -527,6 +527,8 @@ export class View {
   drawKeys(eng) {
     const { g, w, kh, ky } = this, wait = new Map();
     if (eng.opt.mode === 'learn') { const s = eng.steps?.[eng.stepIdx]; if (s) for (const n of s.notes) if (!eng.playing || eng.need.has(n.midi)) wait.set(n.midi, n); }
+    // en rythme, le morceau attend la personne : montrer la touche où reprendre
+    if (eng.held) for (const n of eng.upNext()) wait.set(n.midi, n);
     const lit = this.mode === 'sheet' ? this.lights(eng) : this.lit || new Map();
     const col = (m, black) => {
       const l = lit.get(m), n = wait.get(m);

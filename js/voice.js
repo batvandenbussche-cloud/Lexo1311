@@ -4,7 +4,7 @@
 export const LINES = [
   ['droite', 'Main droite, notes roses.', /^Main droite(, notes roses)?$/], ['droite-r', 'Main droite seule, en rythme.'], ['gauche', 'Main gauche, notes bleues.', /^Main gauche, notes bleues$/],
   ['gauche-m', 'La main gauche, maintenant.', /^Main gauche maintenant$/], ['gauche-r', 'Main gauche seule, en rythme.'], ['deux', 'Les deux mains ensemble.'], ['deux-m', 'Les deux mains maintenant.'],
-  ['temps', 'Prends ton temps, je t’attends.'], ['attends', 'Je t’attends à chaque note.'], ['rythme', 'En rythme maintenant.'], ['pareil', 'La même, en rythme.'], ['veux', 'Joue quand tu veux.', /^Joue quand tu veux/],
+  ['temps', 'Prends ton temps, je t’attends.'], ['attends', 'Je t’attends à chaque note.'], ['rythme', 'En rythme maintenant.'], ['rythme-l', 'En rythme maintenant, lentement, à ta vitesse.'], ['notes-ok', 'Les notes y sont.'], ['doigts', 'Encore une fois, pour les avoir dans les doigts.'], ['calme', 'On reprend sans vitesse, je t’attends.'], ['pareil', 'La même, en rythme.'], ['veux', 'Joue quand tu veux.', /^Joue quand tu veux/],
   ['relie', 'On relie ce passage au précédent.', /^On relie ce passage/], ['colle', 'On le colle au passage d’avant.'], ['ici', 'C’est là que ça accrochait.', /que ça accrochait$/], ['reprend', 'On la reprend, puis on repart d’un peu avant.'],
   ['entier', 'Le morceau en entier, maintenant.', /^Le morceau en entier/], ['connais', 'Tu connais chaque passage.'], ['suite', 'Joue-les à la suite, sans t’arrêter.', /^Joue-les à la suite/],
   ['mal', 'Tu as eu un peu de mal ici.', /^Tu as eu du mal/], ['hesite', 'Tu as hésité ici.', /^Tu as hésité/], ['bouge', 'Le rythme bouge un peu ici.', /^Le rythme bouge/],

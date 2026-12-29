@@ -952,7 +952,7 @@ function judgedWhole(score, res) {
 }
 
 // on ne félicite que ce qui est réussi : le reste avance, et c'est ce qu'on dit
-const PRAISE = [['Superbe.', 'Très beau.', 'Bravo.'], ['Bien joué.', 'Bravo.', 'C’est bien.'], ['Ça avance.', 'Ça vient.']];
+const PRAISE = [['Superbe.', 'Très beau.', 'Bravo.'], ['Bien joué.', 'Bravo.', 'C’est bien.'], ['Tu progresses.', 'Ça vient.']];
 let lastPraise = '';
 const praise = (v = 100) => { const l = PRAISE[v >= 95 ? 0 : v >= 80 ? 1 : 2].filter((x) => x !== lastPraise); return (lastPraise = l[Math.floor(Math.random() * l.length)]); };
 // une étape est finie. how : « soft », sans que ce soit vraiment su, ou « skip », passée par la personne. veil : ce que l'écran cachait

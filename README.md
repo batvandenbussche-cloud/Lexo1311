@@ -37,7 +37,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/prof.js` | le prof : explications, compréhension des messages |
 | `js/chat.js` | la discussion à l'écran |
 | `js/coach.js` | découpage en passages et fragments, étapes, séance (`Drill`), révisions |
-| `js/fingers.js`, `js/finger-weights.js` | doigtés proposés, réglés sur les doigtés imprimés par `tools/train-fingers.mjs` |
+| `js/fingers.js` | doigtés proposés : règles d'école dont l'importance est réglée sur 22 800 doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
 | `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |

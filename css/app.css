@@ -257,3 +257,7 @@ legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 @media (min-width: 560px) and (max-width: 999px) { .how ol { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 480px) { .hero { min-height: 310px; } .hero h1 { font-size: 36px; } .hero .over { padding-bottom: 16px; gap: 6px; } .tabs button { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 0; } #home { padding-bottom: 64px; } .poster { min-height: 270px; } }
 @media (max-height: 480px) and (min-width: 900px) { .poster { min-height: 0; } }
+#cable .how ol { grid-template-columns: 1fr; margin: 0; gap: 14px; }
+#cable .how li { background: none; padding: 0 0 0 42px; position: relative; }
+#cable .how li::before { position: absolute; left: 0; top: 0; font-size: 32px; margin: 0; }
+#cable a { text-decoration: none; } #cable a.soft { color: var(--ink); }

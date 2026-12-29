@@ -42,12 +42,13 @@ test('note à note : la suivante, jouée trop tôt, n’est pas à refaire', () 
   s.notes.filter((n) => n.hand !== h).forEach((n) => e.noteOn(n.midi, 'midi'));
   assert.ok(e.stepIdx > i); assert.equal(e.judged.wrong, 0); assert.ok(e.stepIdx > i + 1 || nx.notes.every((n) => n.hand === h || e.need.has(n.midi)));
 });
-test('au micro, une note manquée n’arrête pas : la suivante la rattrape', () => {
-  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'mic' }), { e } = r;
-  const i = e.steps.findIndex((s, k) => { const n = e.steps[k + 1]; return k >= 2 && n && ![0, 12, 19, 24].includes(Math.abs(n.notes[0].midi - s.notes[0].midi)); });
-  while (e.stepIdx < i) { chord(e, e.steps[e.stepIdx], 'mic'); r.run(0.6); }
-  assert.ok(e.expected().includes(e.steps[i + 1].notes[0].midi)); chord(e, e.steps[i + 1], 'mic');
-  assert.equal(e.stepIdx, i + 2); assert.equal(e.judged.wrong, 0);
+test('au micro, une note entendue ne fait jamais avancer de deux ; deux de suite rejoignent la personne', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'mic' }), { e } = r, m = (k) => e.steps[k].notes[0].midi;
+  const i = e.steps.findIndex((s, k) => k >= 2 && e.steps[k + 2] && new Set([m(k), m(k + 1), m(k + 2)]).size === 3);
+  while (e.stepIdx < i) { const at = e.stepIdx; chord(e, e.steps[at], 'mic'); assert.equal(e.stepIdx, at + 1); r.run(0.6); }
+  assert.ok(e.expected().includes(m(i + 1))); chord(e, e.steps[i + 1], 'mic'); assert.equal(e.stepIdx, i);
+  r.run(0.4); assert.ok(e.expected().includes(m(i + 2))); chord(e, e.steps[i + 2], 'mic');
+  assert.equal(e.stepIdx, i + 3); assert.equal(e.judged.wrong, 0);
 });
 test('un écho à l’octave n’avance pas à la place de la personne', () => {
   const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'mic' }), { e } = r, m = e.steps[0].notes[0].midi;

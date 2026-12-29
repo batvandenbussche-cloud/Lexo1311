@@ -49,6 +49,8 @@ export class Detector {
     this.level = 0;
     this.lastHeard = -9;
     this.wait = [];           // notes entendues, en cours de vérification
+    this.careful = true;      // chaque note est vérifiée avant d'être acceptée
+    this.power = 0;           // force habituelle des notes de la personne
     this.fuss = 0;            // sons qui ne tiennent pas comme une touche de piano : télé, conversation
     this.last = 0;
   }
@@ -150,8 +152,7 @@ export class Detector {
   }
 
   // une touche déjà entendue ne compte à nouveau que si le son remonte depuis : sinon une seule frappe compterait deux fois
-  since(ref, hit, t, k) {
-    const from = hit + [0.09, 0.14, 0.2][k];
+  since(ref, from, t) {
     if (ref.t >= from) return ref;
     return this.hist.find((h) => h.t >= from && t - h.t >= 0.05) || null;
   }
@@ -243,17 +244,18 @@ export class Detector {
       if (!c.want) { c.m = this.name(snap.spec[1], c.old); if (c.m === null) return false; c.k = this.band(c.m); }
       c.track = this.hist.filter((h) => h.t >= c.t - 1e-6).map((s) => [1, 2, 3, 4].map((h) => this.tone(s.spec[c.k], c.k, hz(c.m) * h)));
       const bad = this.doubt(c);
-      if (bad < 1 && !c.told) { c.told = true; sure.push({ ...c, late: age }); }
+      if (bad < 1 && !c.told) { c.told = true; sure.push({ ...c, late: age, bad }); }
       if (c.want && age < 0.095) return true;
       if (!c.told && bad > 1.2) this.fuss = Math.min(6, this.fuss + 0.5);
       return false;
     });
     return sure;
   }
-  watch(m, t, snap, old, notes, want) { const k = this.band(m); this.wait.push({ m, t, k, want, old: want ? null : old.spec[1].slice(), part: want ? this.explained(snap, old, k, notes) : 1 }); }
+  watch(m, t, snap, old, notes, want, force) { const k = this.band(m); this.wait.push({ m, t, k, want, force, old: want ? null : old.spec[1].slice(), part: want ? this.explained(snap, old, k, notes) : 1 }); }
 
   // buf : BUFFER derniers échantillons ; expected : notes MIDI attendues
-  process(buf, t, expected = []) {
+  // after : les notes attendues doivent sonner après cet instant, pas dans la résonance de la frappe d'avant
+  process(buf, t, expected = [], after = -9) {
     const snap = this.pool.pop() || { spec: SIZES.map((s) => new Float32Array(s / 2)) };
     snap.t = t;
     this.ffts.forEach((f, i) => f(buf, snap.spec[i]));
@@ -271,7 +273,7 @@ export class Detector {
     const hits = [];
     let heard = null, late = 0;
     this.fuss *= Math.exp(-Math.max(0, Math.min(1, t - this.last)) / 9); this.last = t;
-    const strict = this.busy, sure = this.settle(snap, t);
+    const strict = this.careful || this.busy, sure = this.settle(snap, t);
     if (hist.length < 5 || this.level < 4e-5) return { hits, heard, late, level: this.level };
 
     // référence : l'instant d'avant l'attaque
@@ -283,18 +285,19 @@ export class Detector {
     const known = new Set([...set, ...recent]);
     for (const m of set) {
       if (t - this.lastHit[m] < 0.16) continue;
-      const k = this.band(m), from = (j) => this.since(ref[j], this.lastHit[m], t, j), r0 = from(k), r1 = k < 1 && from(1);
+      const k = this.band(m), from = (j) => this.since(ref[j], Math.max(this.lastHit[m] + [0.09, 0.14, 0.2][j], after + [0.03, 0.1, 0.16][j]), t), r0 = from(k), r1 = k < 1 && from(1);
       // une fenêtre plus longue sort mieux une note aiguë douce du bruit
-      if ((r0 && this.attack(m, snap, r0, known)) || (r1 && this.attack(m, snap, r1, known, 1))) {
+      const force = (r0 && this.attack(m, snap, r0, known)) || (r1 && this.attack(m, snap, r1, known, 1)) || 0;
+      if (force > this.power * 0.08) {
         if (t - this.seen[m] < 0.045 && !this.wait.some((c) => c.want && c.m === m)) {
-          this.watch(m, t, snap, ref[k], known, true);
+          this.watch(m, t, snap, ref[k], known, true, force);
           if (!strict) hits.push(m);
         }
         this.seen[m] = t;
       }
     }
-    if (strict) for (const c of sure) if (c.want && set.has(c.m) && t - this.lastHit[c.m] >= 0.16) { hits.push(c.m); late = Math.max(late, c.late); }
-    for (const m of hits) this.lastHit[m] = t;
+    if (strict) for (const c of sure) if (c.want && set.has(c.m) && t - this.lastHit[c.m] >= 0.16) { hits.push(c.m); late = Math.max(late, c.late); this.power = this.power ? this.power * 0.8 + c.force * 0.2 : c.force; }
+    for (const m of hits) this.lastHit[m] = t - late;
 
     // rien d'attendu : quelle note entend-on ? (simple indication)
     if (!hits.length && t - this.lastHeard > 0.18) {
@@ -305,10 +308,10 @@ export class Detector {
         if (s > best) { best = s; heard = m; }
       }
       if (heard !== null && (best < this.hush(this.band(heard), hz(heard)) * 14 || best < snap.max * 0.3)) heard = null;
-      if (heard !== null) { this.lastHeard = t; this.watch(heard, t, snap, ref[this.band(heard)], [heard], false); }
+      if (heard !== null) { this.lastHeard = t; this.watch(heard, t, snap, ref[this.band(heard)], [heard], false, best); }
     }
     // le nom n'est donné qu'une fois sûr, et jamais juste après une bonne note
-    heard = sure.find((c) => !c.want && !hits.length && !this.lastHit.some((x) => x > c.t - 0.12))?.m ?? null;
+    heard = sure.find((c) => !c.want && !hits.length && c.force > this.power * 0.35 && c.bad < 0.7 && !this.lastHit.some((x) => x > c.t - 0.12))?.m ?? null;
     return { hits, heard, late, level: this.level };
   }
 }

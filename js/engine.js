@@ -67,9 +67,14 @@ export class Engine {
     // ce qui a été joué en avance est déjà fait
     this.need = new Set(s ? s.notes.map((n) => n.midi).filter((m) => !this.early?.has(m)) : []);
     this.early = new Set();
+    this.peek = new Set(); this.ahead = false;
     this.stepWrong = 0; this.stepDoubt = 0; this.tried = new Map();
     this.stepAt = this.piano?.time ?? 0;
+    // instant de la dernière frappe : ce qui résonne encore d'elle ne compte pas pour la suite
+    this.opened = this.heardAt ?? -9;
   }
+  // le micro ne doit compter que ce qui sonne après cet instant
+  get since() { return this.opt.mode === 'learn' ? Math.max(this.opened, this.peek.size ? this.heardAt : -9) : -9; }
 
   play() {
     if (this.playing || !this.song) return;
@@ -81,7 +86,7 @@ export class Engine {
 
   begin() {
     this.piano.stopAll();
-    this.last = this.stepAt = this.piano.time;
+    this.last = this.stepAt = this.piano.time; this.heardAt = this.opened = -9;
     this.recent = new Map(); this.held = false; this.lost = 0; this.lag = 0; this.sure = 0;
     this.fresh = true; // le temps de se mettre en place n'est pas une hésitation
     let from = this.pos;
@@ -129,8 +134,10 @@ export class Engine {
   expected() {
     if (!this.playing) return [];
     if (this.opt.mode === 'learn') {
-      const nx = this.steps[this.stepIdx + 1];
-      return [...new Set([...this.need, ...(nx ? nx.notes.map((n) => n.midi).filter((m) => !this.early.has(m) && !this.echo(m, this.need)) : [])])];
+      if (this.opt.input !== 'mic') return [...this.need];
+      // au micro, on n'écoute la suite que si la personne semble déjà y être
+      const nx = this.sure >= 2 && this.piano.time - this.opened > 0.3 ? this.steps[this.stepIdx + (this.ahead ? 2 : 1)] : null;
+      return [...new Set([...this.need, ...(nx ? nx.notes.map((n) => n.midi).filter((m) => !this.peek.has(m) && !this.echo(m, this.need)) : [])])];
     }
     if (this.opt.mode !== 'play') return [];
     const nx = this.upNext().filter((n) => !this.echo(n.midi)).map((n) => n.midi);
@@ -216,7 +223,7 @@ export class Engine {
     const target = s ? s.t : this.endT, was = this.pos;
     const behind = prev && this.pos < prev.t;
     const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
-    const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming ? r : Math.max(r, (target - this.pos) * 9);
+    const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming ? r : Math.max(r, (target - this.pos) * 24);
     this.pos = Math.min(target, was + v * dt);
     for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t <= this.pos + 0.001; this.sIdx++) {
       const n = this.sound[this.sIdx];
@@ -243,7 +250,7 @@ export class Engine {
   // late : temps passé à vérifier la note quand la pièce est bruyante
   noteOn(midi, source, late = 0) {
     let kind = 'free';
-    if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source);
+    if (this.playing && this.opt.mode === 'learn') kind = this.learnNote(midi, source, late);
     else if (this.playing && this.opt.mode === 'play') kind = this.playNote(midi, source, late);
     if (kind === 'hit') this.recent?.set(midi, this.piano.time);
     this.pressed.set(midi, { kind, until: source === 'mic' ? this.piano.time + 0.25 : 0 });
@@ -251,24 +258,33 @@ export class Engine {
   }
   noteOff(midi) { const p = this.pressed.get(midi); if (p) p.until = this.piano.time + (p.kind === 'free' ? 0 : 0.12); }
 
-  learnNote(midi, source) {
+  learnNote(midi, source, late = 0) {
     const s = this.steps[this.stepIdx];
     if (!s) return 'free';
     if (this.need.delete(midi)) {
-      this.heardAt = this.piano.time;
+      this.heardAt = this.piano.time - late;
       for (const n of s.notes) if (n.midi === midi) this.state.set(n.id, 'hit');
       if (!this.need.size) this.nextStep(s);
       return 'hit';
     }
     if (s.notes.some((n) => n.midi === midi)) return 'hit';
-    // jouée un peu en avance : elle compte. Au câble ou à l'écran, si cette main a fini ce qu'elle avait à faire ici.
     const nx = this.steps[this.stepIdx + 1], next = nx ? nx.notes.filter((n) => n.midi === midi) : [];
-    if (next.length && !this.early.has(midi) && (source === 'mic' ? this.sure >= 2 || this.need.size < s.notes.length : !s.notes.some((n) => this.need.has(n.midi) && n.hand === next[0].hand))) {
+    if (source === 'mic') {
+      // Le micro a pu manquer une note : la personne joue déjà la suite. Une seule note entendue ne suffit pas
+      // pour avancer (écho, bruit) : il en faut deux de suite, et alors on la rejoint là où elle est.
+      if (this.ahead && this.steps[this.stepIdx + 2]?.notes.some((n) => n.midi === midi)) {
+        this.early = this.peek;
+        for (const n of [...s.notes, ...nx.notes]) this.state.set(n.id, 'hit');
+        this.nextStep(s); this.sure = -1;
+        return this.learnNote(midi, source, late);
+      }
+      if (next.length) { this.peek.add(midi); this.heardAt = this.piano.time - late; this.ahead = nx.notes.every((n) => this.peek.has(n.midi)); }
+      return 'free';
+    }
+    // jouée un peu en avance : elle compte, si cette main a fini ce qu'elle avait à faire ici
+    if (next.length && !this.early.has(midi) && !s.notes.some((n) => this.need.has(n.midi) && n.hand === next[0].hand)) {
       this.early.add(midi); this.heardAt = this.piano.time;
       for (const n of next) this.state.set(n.id, 'hit');
-      // la personne est déjà à la suite : la note d'avant a été jouée, c'est le micro qui l'a manquée
-      // (seulement si les deux précédentes ont bien été entendues : une autre musique ne doit pas faire avancer le morceau)
-      if (source === 'mic' && this.sure >= 2 && nx.notes.every((n) => this.early.has(n.midi))) { for (const n of s.notes) this.state.set(n.id, 'hit'); this.sure = -1; this.nextStep(s); }
       return 'hit';
     }
     this.stepWrong++;

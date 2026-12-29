@@ -405,6 +405,8 @@ export class View {
       if (n.t > tMax) break;
       const k = this.keys.get(n.midi);
       if (n.end < eng.pos - 0.05 || !k || !!k.black !== pass) continue;
+      // note à note : ce qui est joué disparaît, on ne voit que ce qui reste à jouer
+      if (eng.opt.mode === 'learn' && eng.state.get(n.id) === 'hit') continue;
       const st = eng.state.get(n.id), on = this.active(eng, n), now2 = eng.playing && n.t <= eng.pos && st !== 'miss' && eng.opt.mode !== 'learn';
       const c = st === 'hit' ? C.hit : st === 'miss' ? C.miss : k.black ? C[n.hand + 'b'] : C[n.hand];
       const b = Y(n.t), t = Math.min(Y(n.end) + 3, b - 12), x = k.x + (k.black ? 0 : k.w * 0.07), bw = k.black ? k.w : k.w * 0.86, r = Math.min(10, bw / 2.4);

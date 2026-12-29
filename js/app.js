@@ -407,7 +407,7 @@ function enter(run) {
   picture(m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
   eng.pause();
   const timed = run.drill?.timed || run.section || run.whole;
-  eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: null, range: run.range || null, once: !run.free, accomp: (run.free || (timed && settings.source !== 'mic')) && settings.accomp, soft: !!timed, metro: timed ? settings.tick : settings.metro });
+  eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: null, range: run.range || null, once: !run.free, accomp: (run.free || timed) && settings.source !== 'mic' && settings.accomp, soft: !!timed, metro: timed ? settings.tick : settings.metro });
   eng.refresh(); eng.seek(eng.startT);
   focusAt = -1;
   view.setFocus(run.p ? m.song.notes.filter((n) => n.m >= run.from.a && n.m <= run.from.b && (run.hands === 'both' || n.hand === run.hands)) : null);
@@ -697,40 +697,38 @@ $('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout
 
 // --- entrées : micro, câble, écran, ou sans écoute ------------------------------------------
 const touch = new Map();
-let lastGood = -9, heardT = 0, checking = false, chatter = [], warned = -99;
-const mic = new MicInput(piano, () => eng.expected(), (m, late) => { lastGood = piano.time; clearTimeout(heardT); eng.noteOn(m, 'mic', late); }, (m) => {
-  if (checking) { heardIt(m); return; }
-  if (!eng.playing || eng.opt.mode !== 'learn' || piano.time - lastGood < 0.5) return;
-  // beaucoup de notes entendues d'affilée sans une seule bonne : c'est la pièce, pas la personne
-  const now = piano.time;
-  chatter = [...chatter.filter((t) => now - t < 6 && t > lastGood), now];
-  if (mic.det.busy || chatter.length > 3) {
-    if (now - warned > 90 && chatter.length > 6) { warned = now; say('Il y a du bruit autour. Je n’écoute que le piano : rapproche l’appareil.', 4500); }
-    return;
-  }
-  // la bonne note, à l'octave près : le micro peut s'y tromper, on ne contredit pas
-  if ([...eng.need].some((n) => n % 12 === m % 12)) return;
-  clearTimeout(heardT);
-  heardT = setTimeout(() => { if (!eng.playing) return; eng.doubt(m); say(`J’entends : ${noteName(m)}`, 900); eng.pressed.set(m, { kind: 'free', until: piano.time + 0.3 }); }, 220);
-});
+let checking = false;
+// pendant l'exercice, seule la bonne note compte : le nom des autres sons n'aide pas, et se trompe quand on parle
+const mic = new MicInput(piano, () => eng.expected(), (m, late) => eng.noteOn(m, 'mic', late), (m) => { if (checking) heardIt(m); });
 let plugged = 0;
 const midi = new MidiInput((n) => { if (checking) { heardIt(n); return; } eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), (names) => {
   if (settings.source === 'midi' && plugged && !names.length && eng.playing && !S.run?.concert) { eng.pause(); say('Ton piano s’est débranché. Rebranche le câble, puis touche le bouton rond.', 0); }
   if (!plugged && names.length && settings.source === 'midi' && !$('practice').hidden && !eng.playing) say('Ton piano est branché. Touche le bouton rond.', 2600);
   plugged = names.length; showSource();
+  if (checking === 'cable') cableLine();
 });
 function heardIt(n) { $('heard-note').textContent = nameFr(spell(n)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; $('heard').style.setProperty('--v', '100%'); }
 async function checkNote(cable) {
-  checking = true; $('heard-note').textContent = '…'; $('heard').style.setProperty('--v', '0%');
-  $('check-line').textContent = cable ? `${midi.names[0]} est branché. J’attends une note…` : 'J’écoute…';
-  $('check-how').textContent = cable ? 'N’importe quelle touche : son nom doit s’afficher aussitôt.' : 'Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.';
+  checking = cable ? 'cable' : 'mic'; $('heard-note').textContent = '…'; $('heard').style.setProperty('--v', '0%');
+  $('check-blue').hidden = !(cable && window.midiweb?.bluetoothMIDIAvailable);
+  $('check-line').textContent = 'J’écoute…';
+  $('check-how').textContent = 'Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.';
+  if (cable) cableLine();
   await sheet($('check')); checking = false;
 }
+// l'état du câble, en direct : on voit tout de suite si le piano arrive
+function cableLine() {
+  const on = midi.names[0];
+  $('check-how').textContent = on ? 'N’importe quelle touche : son nom doit s’afficher aussitôt.' : 'Allume le piano et branche le câble dans sa prise « USB to Host ». Il apparaîtra ici tout seul.';
+  $('check-line').textContent = on ? `${on} est branché. J’attends une note…` : 'Aucun piano pour l’instant.';
+}
+$('check-blue').onclick = () => { window.midiweb?.openBluetoothMIDI?.(); };
 function stopMic() { mic.stop(); showSource(); }
 // le micro s'est coupé tout seul : il se relance, et on ne parle que si ça ne suffit pas
 const LOST = 'Le micro s’est coupé. Touche l’écran pour le relancer.';
 mic.onLost = () => { if (!$('practice').hidden) say(LOST, 60000); };
 mic.deaf = speaking;
+mic.since = () => (eng.playing ? eng.since : -9);
 mic.onBack = () => { if ($('say').textContent === LOST) hush(); };
 addEventListener('pointerup', () => { if (mic.on && mic.tries > 0) { piano.ctx.resume().catch(() => {}); mic.revive(true); } });
 
@@ -760,11 +758,17 @@ async function chooseSource() {
   if (!picked) return false;
   showSource();
   if (!(await openSource())) return false;
-  if (settings.source === 'mic' || settings.source === 'midi') await checkNote(settings.source === 'midi');
+  if (settings.source === 'mic' || (settings.source === 'midi' && !midi.seen)) await checkNote(settings.source === 'midi');
   return true;
 }
 // Safari refuse les pianos branchés : dire quoi faire plutôt que de cacher le choix
-const noCable = () => ask({ title: 'Le câble, sur iPad et iPhone', text: 'Safari ne laisse aucun site parler à un piano branché. Installe l’application gratuite MIDIWeb Browser depuis l’App Store, ouvre Lexo Piano dedans, et ton piano sera reconnu. Sur ordinateur ou Android, ouvre simplement Lexo Piano dans Chrome.', no: null });
+const SITE = 'https://batvandenbussche-cloud.github.io/Lexo1311/';
+const isApple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
+function noCable() {
+  if (!isApple) { ask({ title: 'Le câble ne marche pas dans ce navigateur', text: 'Ouvre Lexo Piano dans Chrome ou Edge, avec le piano branché en USB : il sera reconnu.', no: null }); return; }
+  $('cable-open').href = `midiweb://open-url?url=${encodeURIComponent(`${SITE}?cable`)}&fullscreen=1`;
+  sheet($('cable'));
+}
 async function openSource() {
   const s = settings.source;
   eng.opt.input = s === 'self' ? 'touch' : s;
@@ -780,14 +784,18 @@ async function openSource() {
   }
   if (s === 'midi') {
     try {
-      if (!(await midi.start()).length) { await ask({ title: 'Je ne vois pas ton piano', text: 'Allume-le, branche le câble dans la prise « USB to Host » du piano, puis relance.', no: null }); return false; }
+      // pas encore de piano : l'écran de test l'attend, et dit quoi faire
+      if (!(await midi.start()).length) { midi.seen = true; await checkNote(true); if (!midi.names.length) { midi.seen = false; return false; } }
     } catch { await ask({ title: 'Le câble est bloqué ici', text: 'Ce navigateur ou cette page n’autorise pas les pianos branchés. Utilise le micro à la place.', no: null }); settings.source = null; return false; }
   }
   showSource();
   return true;
 }
 // un piano déjà branché est pris d'office, la première fois
+let tried = false;
 async function ensureSource() {
+  // dans MIDIWeb, on vient pour le câble : un ancien choix du micro ne doit pas le cacher
+  if (window.midiweb && settings.source === 'mic' && !tried) { tried = true; try { if ((await midi.start()).length) { settings.source = 'midi'; saveSettings(); } } catch { /* refusé : on garde le micro */ } }
   if (settings.source) return openSource();
   if (midiSupported()) { try { if ((await midi.start()).length) { settings.source = 'midi'; saveSettings(); if (!(await openSource())) return false; await checkNote(true); return true; } } catch { /* refusé : on propose les autres façons */ } }
   return chooseSource();
@@ -938,4 +946,6 @@ async function keepAll() {
   for (const u of todo) { if (!(await caches.match(u))) await fetch(u).then((r) => r.blob()).catch(() => {}); }
 }
 if ('serviceWorker' in navigator && isSecureContext && window === top) navigator.serviceWorker.register('sw.js').then(() => setTimeout(() => keepAll().catch(() => {}), 4000)).catch(() => {});
+// ouvert depuis le bouton « Ouvrir avec le câble » : on teste le piano tout de suite
+if (/[?&]cable\b/.test(location.search) && midiSupported()) { settings.source = 'midi'; saveSettings(); midi.start().then(() => { midi.seen = true; return checkNote(true); }).catch(() => {}); }
 window.lexo = { eng, view, mic, piano, S, settings, store };

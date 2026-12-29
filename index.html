@@ -126,7 +126,22 @@
   <p id="check-how">Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.</p>
   <div class="heard" id="heard" role="status"><i id="heard-bar"></i><b id="heard-note">…</b></div>
   <p id="check-line">J’écoute…</p>
+  <button class="soft" type="button" id="check-blue" hidden>Relier en Bluetooth</button>
   <button class="big wide" value="ok" id="check-ok">Continuer</button>
+</form></dialog>
+
+<dialog id="cable" class="sheet"><form method="dialog">
+  <h2>Brancher ton piano à l’iPad</h2>
+  <p>Safari ne sait pas parler à un piano. Une autre application gratuite le fait, et Lexo Piano s’ouvre dedans.</p>
+  <div class="how"><ol>
+    <li><b>Installe MIDIWeb Browser</b>C’est gratuit, il faut iPadOS 17.6 ou plus récent.</li>
+    <li><b>Branche le câble</b>Dans la prise « USB to Host » du piano, puis dans l’iPad. Allume le piano.</li>
+    <li><b>Ouvre Lexo Piano dedans</b>Avec le bouton ci-dessous. Si l’iPad demande une autorisation MIDI, accepte.</li>
+  </ol></div>
+  <a class="big wide" id="cable-open">Ouvrir avec le câble</a>
+  <a class="soft" id="cable-get" href="https://apps.apple.com/app/midiweb-browser/id6757226617" target="_blank" rel="noopener">Installer MIDIWeb Browser</a>
+  <p>Tes progrès et tes morceaux privés restent ici. Pour les emmener : « À moi », sauvegarde, puis reprends-la là-bas.</p>
+  <button class="plain" value="no">Fermer</button>
 </form></dialog>
 
 <dialog id="settings" class="sheet"><form method="dialog">

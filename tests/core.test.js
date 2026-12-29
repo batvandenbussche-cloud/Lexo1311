@@ -78,6 +78,15 @@ test('micro : reconnaît un accord et refuse le demi-ton voisin', () => {
   for (const m of [40, 52, 60, 69, 76, 88]) { assert.equal(hear([m], [m]).size, 1, `note ${m}`); assert.equal(hear([m + 1], [m]).size, 0, `voisine de ${m}`); }
 });
 
+test('câble : messages groupés, répétés ou parasites, et fausse prise de l’iPad', async () => {
+  const { MidiInput } = await import('../js/inputs.js'), log = [], inp = { name: 'Clavinova', state: 'connected' }, net = { name: 'Network Session 1' };
+  Object.defineProperty(globalThis.navigator, 'requestMIDIAccess', { value: async () => ({ inputs: new Map([['n', net], ['p', inp]]) }), configurable: true });
+  const m = new MidiInput((n, v) => log.push([n, v]), (n) => log.push([n]), () => {});
+  assert.deepEqual(await m.start(), ['Clavinova']);
+  inp.onmidimessage({ data: [0x90, 60, 80, 64, 70] }); inp.onmidimessage({ data: [0xfe] }); inp.onmidimessage({ data: [0x93, 60, 0, 0xf8, 0x83, 64, 10] }); inp.onmidimessage({ data: [0xb0, 64, 127] });
+  assert.deepEqual(log, [[60, 80], [64, 70], [60], [64]]);
+});
+
 test('micro : pas d’erreur d’octave, bon nom de note, et une voix n’est pas une touche', () => {
   const sr = 44100, N = sr * 1.4, zero = () => new Float32Array(N).map((_, i) => ((i * 7919) % 1000 / 1000 - 0.5) * 0.0006);
   const key = (m) => { const o = zero(), f = 440 * 2 ** ((m - 69) / 12); for (let i = sr * 0.7 | 0; i < N; i++) { const t = i / sr - 0.7; for (let h = 1; h < 9 && f * h < 9000; h++) o[i] += 0.06 * Math.min(1, t * 200) * Math.exp(-t * (1 + h * 0.6)) * Math.sin(2 * Math.PI * f * h * Math.sqrt(1 + 0.0003 * h * h) * t) / h; } return o; };

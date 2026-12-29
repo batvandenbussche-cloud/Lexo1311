@@ -3,25 +3,41 @@ import { Detector, BUFFER } from './dsp.js';
 
 export const midiSupported = () => typeof navigator.requestMIDIAccess === 'function';
 
+// l'iPad annonce toujours une « session réseau » : ce n'est pas un piano, même si on l'écoute quand même
+const GHOST = /network|session|réseau|virtual|virtuel|through|midiweb/i;
+
 export class MidiInput {
   constructor(onOn, onOff, onChange) { Object.assign(this, { onOn, onOff, onChange, names: [] }); }
   async start() {
     this.access ??= await navigator.requestMIDIAccess();
     const wire = () => {
       this.names = [];
-      for (const inp of this.access.inputs.values()) {
-        if (inp.state === 'disconnected') continue;
-        this.names.push(inp.name || 'Piano MIDI');
-        inp.onmidimessage = (e) => {
-          const [s, n, v] = e.data, c = s >> 4;
-          if (c === 9 && v > 0) this.onOn(n, v); else if (c === 8 || c === 9) this.onOff(n);
-        };
-      }
+      this.access.inputs.forEach((inp) => {
+        if (inp.state === 'disconnected') return;
+        if (!GHOST.test(inp.name || '')) this.names.push(inp.name || 'Piano MIDI');
+        inp.onmidimessage = (e) => this.read(e.data);
+        // certains navigateurs d'iPad n'ouvrent pas la prise tout seuls
+        if (inp.connection === 'closed') { try { inp.open?.()?.catch?.(() => {}); } catch { /* déjà ouverte */ } }
+      });
       this.onChange(this.names);
     };
     this.access.onstatechange = wire;
     wire();
     return this.names;
+  }
+  // un message peut en contenir plusieurs à la suite, et répéter la même commande sans la réécrire
+  read(data) {
+    let s = 0;
+    for (let i = 0; i < data.length;) {
+      if (data[i] >= 0xf8) { i++; continue; }
+      if (data[i] >= 0x80) { s = data[i++]; if (s >= 0xf0) return; }
+      const c = s >> 4;
+      if (c < 8) return;
+      if (c === 12 || c === 13) { i++; continue; }
+      const n = data[i], v = data[i + 1]; i += 2;
+      if (v === undefined) return;
+      if (c === 9 && v > 0) this.onOn(n, v); else if (c === 8 || c === 9) this.onOff(n);
+    }
   }
 }
 
@@ -69,7 +85,7 @@ export class MicInput {
     if (this.zeros && !was) { this.revive(); return; }
     if (ok) { this.okAt = now; if (this.tries) { this.tries = 0; this.onBack?.(); } }
     else if (now - this.okAt > 500) { this.revive(); return; }
-    const fuss = this.det.fuss, r = this.det.process(this.buf, this.piano.time, this.expected());
+    const fuss = this.det.fuss, r = this.det.process(this.buf, this.piano.time, this.expected(), this.since?.() ?? -9);
     this.level = r.level;
     // quand l'application parle, le micro l'entend : ce n'est ni une note ni du bruit dans la pièce
     if (this.deaf?.()) this.deafT = now;

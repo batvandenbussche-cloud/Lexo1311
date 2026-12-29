@@ -26,7 +26,9 @@ export class Piano {
 
   // iPhone et iPad coupent le son des pages quand le bouton silencieux est mis.
   // Une piste audio muette, lancée au toucher, les fait passer sur le volume des médias.
+  // Pas pendant que le micro est ouvert : relancer cette piste le couperait.
   unmute() {
+    if (this.recording) { this.silent?.pause(); return; }
     if (!/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
     if (!this.silent) {
       const n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
@@ -40,7 +42,7 @@ export class Piano {
   }
 
   // iPad : jouer même en mode silencieux, et garder le haut-parleur quand le micro est ouvert
-  session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* non pris en charge */ } }
+  session(type) { this.recording = type === 'play-and-record'; if (this.recording) this.silent?.pause(); try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* non pris en charge */ } }
 
   async load() {
     const order = [...KEYS].sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));

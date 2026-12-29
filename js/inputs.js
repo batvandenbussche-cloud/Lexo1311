@@ -32,9 +32,13 @@ export class MicInput {
   async start() {
     await this.piano.start();
     this.piano.session('play-and-record');
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (e) { this.piano.session('playback'); throw e; }
+    try { await this.open(); } catch (e) { this.piano.session('playback'); throw e; }
+    this.on = true; this.tries = 0; this.zeros = false;
+    this.timer = setInterval(() => this.tick(), 20);
+  }
+
+  async open() {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const ctx = this.piano.ctx;
     if (ctx.state !== 'running') await ctx.resume();
     this.src = ctx.createMediaStreamSource(this.stream);
@@ -43,24 +47,57 @@ export class MicInput {
     this.src.connect(this.an);
     this.det = new Detector(ctx.sampleRate);
     this.buf = new Float32Array(BUFFER);
-    this.on = true;
-    this.stream.getAudioTracks()[0].onended = () => { this.stop(); this.onStop?.(); };
-    this.timer = setInterval(() => this.tick(), 20);
+    this.okAt = this.heardAt = performance.now();
+  }
+
+  // l'iPad coupe parfois le micro sans prévenir (voix, appel, autre son) : piste arrêtée, horloge figée ou silence parfait
+  alive() {
+    const t = this.stream?.getAudioTracks()[0], now = this.piano.time, moved = now !== this.clock;
+    this.clock = now;
+    if (this.buf.some((x) => x !== 0)) this.heardAt = performance.now();
+    // certains micros rendent un vrai zéro quand la pièce est calme : on ne rouvre qu'une fois pour ça
+    const mute = performance.now() - this.heardAt > 2500 && !this.zeros;
+    if (mute) this.zeros = true;
+    return !!t && t.readyState === 'live' && !t.muted && this.piano.ctx.state === 'running' && moved && !mute;
   }
 
   tick() {
+    if (this.reviving) return;
     this.an.getFloatTimeDomainData(this.buf);
+    const now = performance.now();
+    const was = this.zeros, ok = this.alive();
+    if (this.zeros && !was) { this.revive(); return; }
+    if (ok) { this.okAt = now; if (this.tries) { this.tries = 0; this.onBack?.(); } }
+    else if (now - this.okAt > 500) { this.revive(); return; }
     const r = this.det.process(this.buf, this.piano.time, this.expected());
     this.level = r.level;
     for (const m of r.hits) this.onNote(m);
     if (r.heard !== null) this.onHeard(r.heard);
   }
 
+  // rouvre le micro ; après deux essais sans résultat, on demande un toucher (l'iPad l'exige parfois)
+  async revive(touched = false) {
+    if (!this.on || (this.reviving && !touched)) return;
+    const mine = this.reviving = {};
+    this.tries++; this.level = 0;
+    if (this.tries > 2) this.onLost?.();
+    this.close();
+    const limit = new Promise((r, no) => setTimeout(() => no(new Error('trop long')), 2500));
+    try { this.piano.session('play-and-record'); this.piano.ctx.resume().catch(() => {}); await Promise.race([this.open(), limit]); } catch { /* nouvel essai plus bas */ }
+    if (this.reviving !== mine) return;
+    if (!this.on) { this.close(); this.reviving = null; return; }
+    // laisse au micro le temps de repartir, de plus en plus longtemps
+    this.okAt = performance.now() + Math.min(3000, 400 * this.tries);
+    this.reviving = null;
+    if (!this.an) this.an = this.piano.ctx.createAnalyser();
+  }
+
+  close() { this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; try { this.src?.disconnect(); } catch { /* déjà débranché */ } }
+
   stop() {
     clearInterval(this.timer);
-    this.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
-    this.src?.disconnect();
-    this.on = false;
+    this.on = false; this.reviving = null;
+    this.close();
     this.level = 0;
     this.piano.session('playback');
   }

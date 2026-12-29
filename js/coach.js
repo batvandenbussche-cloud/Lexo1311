@@ -64,11 +64,11 @@ const onsets = (song, p, h) => new Set(song.notes.filter((x) => (h === 'both' ||
 export const STEPS = {
   listen: { name: 'Écouter', go: 'Écouter le passage', why: 'Pour l’avoir dans l’oreille avant de jouer.', tip: 'Écoute et suis des yeux. Rien à jouer.' },
   R: { name: 'Main droite, note à note', short: 'Main droite', hand: 'R', go: 'Apprendre la main droite', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main droite, notes roses. Prends ton temps, je t’attends.' },
-  Rt: { name: 'Main droite, en rythme', short: 'Droite en rythme', hand: 'R', timed: true, go: 'Main droite en rythme', why: 'Lentement, avec le métronome.', tip: 'Main droite seule, en rythme. Joue dès que tu es prêt.' },
+  Rt: { name: 'Main droite, en rythme', short: 'Droite en rythme', hand: 'R', timed: true, go: 'Main droite en rythme', why: 'Lentement, avec le métronome.', tip: 'Main droite seule, en rythme. Joue quand tu veux.' },
   L: { name: 'Main gauche, note à note', short: 'Main gauche', hand: 'L', go: 'Apprendre la main gauche', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Main gauche, notes bleues. Prends ton temps, je t’attends.' },
-  Lt: { name: 'Main gauche, en rythme', short: 'Gauche en rythme', hand: 'L', timed: true, go: 'Main gauche en rythme', why: 'Lentement, avec le métronome.', tip: 'Main gauche seule, en rythme. Joue dès que tu es prêt.' },
+  Lt: { name: 'Main gauche, en rythme', short: 'Gauche en rythme', hand: 'L', timed: true, go: 'Main gauche en rythme', why: 'Lentement, avec le métronome.', tip: 'Main gauche seule, en rythme. Joue quand tu veux.' },
   both: { name: 'Les deux mains', go: 'Assembler les deux mains', why: 'Sans vitesse : je t’attends à chaque note.', tip: 'Les deux mains ensemble. Je t’attends à chaque note.' },
-  tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars lentement et j’accélère quand c’est propre.', tip: 'En rythme maintenant. Joue dès que tu es prêt.' },
+  tempo: { name: 'Monter le tempo', timed: true, go: 'Monter le tempo', why: 'Je pars lentement et j’accélère quand c’est propre.', tip: 'En rythme maintenant. Joue quand tu veux.' },
   link: { name: 'Enchaîner', timed: true, go: 'Enchaîner avec le passage d’avant', why: 'Pour ne pas t’arrêter entre les deux.', tip: 'On relie ce passage au précédent, en rythme.' },
   section: { name: 'Jouer quatre passages d’un trait', timed: true, go: 'Jouer ces passages d’un trait', why: 'Un palier avant le morceau entier.' },
 };

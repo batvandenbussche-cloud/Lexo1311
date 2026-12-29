@@ -189,7 +189,7 @@ export function hello(ctx) {
   const r = report(ctx);
   return ctx.weak?.length ? r : { ...r, text: `On travaille ${ctx.title}. ${r.text.startsWith('Rien') ? 'Rien ne coince en ce moment.' : 'Joue un peu, et je te dirai ce qui accroche.'}` };
 }
-export const chips = (ctx) => (ctx.title ? ['Qu’est-ce que je dois refaire ?', 'Qu’est-ce que je rate souvent ?', 'Où j’en suis ?', ...(ctx.harder?.length ? ['Un morceau un peu plus dur'] : ['Propose-moi un morceau connu'])] : ['Propose-moi un morceau connu', 'Un morceau facile', 'Comment coordonner mes deux mains ?', 'C’est quoi un bémol ?']);
+export const chips = (ctx) => (!ctx.title && ctx.course && !ctx.course.begun ? ['Je débute au piano', 'Propose-moi un morceau connu', 'Un morceau facile'] : ctx.title ? ['Qu’est-ce que je dois refaire ?', 'Qu’est-ce que je rate souvent ?', 'Où j’en suis ?', ...(ctx.harder?.length ? ['Un morceau un peu plus dur'] : ['Propose-moi un morceau connu'])] : ['Propose-moi un morceau connu', 'Un morceau facile', 'Comment coordonner mes deux mains ?', 'C’est quoi un bémol ?']);
 
 const NOTE = { do: 'Do', re: 'Ré', mi: 'Mi', fa: 'Fa', sol: 'Sol', la: 'La', si: 'Si' };
 const WHERE = { Do: 'juste à gauche du groupe de deux touches noires', Ré: 'entre les deux touches noires du groupe de deux', Mi: 'juste à droite du groupe de deux touches noires', Fa: 'juste à gauche du groupe de trois touches noires', Sol: 'entre la première et la deuxième touche noire du groupe de trois', La: 'entre la deuxième et la troisième touche noire du groupe de trois', Si: 'juste à droite du groupe de trois touches noires' };
@@ -204,6 +204,10 @@ export function reply(text, ctx) {
   if (has(q, ADVICE[0][0])) return talk(ADVICE[0][1]);
   if (has(q, /^(salut|bonjour|bonsoir|coucou|hello|hey|yo)\b/) && q.split(' ').length < 4) { const h = hello(ctx); return { kind: 'do', ...h }; }
   if (has(q, /\b(tu sais faire quoi|que sais tu faire|a quoi tu sers|aide moi$|^aide$|comment tu marches)\b/)) return done('Je te dis où tu bloques et quoi refaire, je remarque ce qui revient d’un morceau à l’autre, je te fais un exercice, je trouve des morceaux, je règle l’application et j’explique la musique.');
+
+  // qui débute, ou veut apprendre à lire : le cours, là où la personne en est
+  const lire = has(q, /\b(apprendre|apprends|savoir|sais pas|sais pas encore|arrive pas) (a )?(lire|dechiffrer)\b/), novice = lire || has(q, /\b(jamais (fait|joue|touche)|grande? debutante?|(je suis|suis) (un |une )?debutante?|je debute|debuter le piano|(apprendre|commencer) (le|a jouer du|a jouer au|du) piano|par ou (je )?(commence\w*|debute\w*)|(le|les|un|des|mon|mes|ton|tes|du|quel|quels|prendre) (cours|lecons?)|lecon (suivante|de piano)|cours de piano)\b/);
+  if (novice && !has(q, /\b(morceaux?|dur|durs|difficile|difficiles|longtemps|combien)\b/)) { const c = ctx.course; return done(`${lire ? 'Le cours t’apprend à lire les notes une par une, en jouant.' : 'Le cours part de zéro : de petites leçons, du premier Do à ton premier vrai morceau.'}${c?.begun && c.next ? ` Tu en es à la leçon « ${c.next} ».` : ''}`, act(c?.begun ? 'Reprendre le cours' : 'Voir le cours', 'course', lire ? 'portee' : null)); }
 
   const n = q.match(/\b(ou est|ou se trouve|c est ou|c est quoi|quelle touche|trouver|trouve|comment jouer|jouer|joue|note|touche)\b(?: \w+)? (do|re|mi|fa|sol|la|si)( diese| bemol)?$/);
   if (n && (n[2] !== 'la' || n[3] || / la la$| le la$| un la$/.test(q))) { const base = NOTE[n[2]], alt = n[3]?.trim(); return talk(`${base}${alt === 'diese' ? '♯' : alt === 'bemol' ? '♭' : ''} : ${alt ? `la touche juste à ${alt === 'diese' ? 'droite' : 'gauche'} du ${base}. Le ${base} est ` : 'la touche blanche '}${WHERE[base]}.`); }

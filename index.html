@@ -22,6 +22,7 @@
   <div class="tabs">
     <button data-v="now"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Accueil</span></button>
     <button data-v="all"><svg viewBox="0 0 24 24"><path d="M4 5v14M9 5v14M13.500 5.500l4 13.500"/></svg><span>Morceaux</span></button>
+    <button data-v="learn"><svg viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4zM7 11v5c2.500 2.500 7.500 2.500 10 0v-5M21 9v5"/></svg><span>Cours</span></button>
     <button data-v="mine"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></svg><span>À moi</span></button>
     <button id="nav-prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg><span>Prof</span></button>
   </div>
@@ -41,6 +42,7 @@
       </div>
     </section>
     <div class="wrap">
+      <section class="card course" id="course" hidden><img id="course-img" alt=""><div><h2 id="course-title"></h2><p id="course-line"></p><div class="row"><button class="big" id="course-go"></button><button class="plain" id="course-no">Je joue déjà</button></div></div></section>
       <section class="day" id="day" hidden><div class="dayhead"><div><h2 id="day-title">Ta séance</h2><p id="day-min"></p></div><button class="chip" id="way-now"></button><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
       <section class="card" id="habit" hidden><h2>Ce que ton prof a remarqué</h2><p id="habit-line"></p><div class="row"><button class="soft" id="habit-go">Faire un exercice de deux minutes</button></div></section>
       <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, pour l’avoir dans l’oreille.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, en douceur</b>D’abord les notes où elles se retrouvent, puis l’essentiel, puis tout.</li><li><b>Sans l’aide de l’écran</b>Elle s’efface un peu plus chaque jour. Si tu bloques, la note revient.</li></ol></section>
@@ -53,6 +55,13 @@
     <div class="filters"><input type="search" id="find" placeholder="Titre ou compositeur" aria-label="Chercher un morceau" autocomplete="off"><div class="seg" id="lv-seg" role="group" aria-label="Niveau"><button data-v="0">Tous</button><button data-v="1">Débutant</button><button data-v="2">Facile</button><button data-v="3">Moyen</button><button data-v="4">Avancé</button></div><select id="who" aria-label="Compositeur"></select></div>
     <p class="count" id="count" role="status"></p>
     <div id="found"></div>
+  </div>
+  <div id="v-learn" class="wrap" hidden>
+    <h1>Cours</h1>
+    <p class="lead" id="c-line"></p>
+    <div class="gauge" id="c-gauge" hidden><i></i></div>
+    <button class="big" id="c-go"></button>
+    <div id="c-list"></div>
   </div>
   <div id="v-mine" class="wrap" hidden>
     <h1>À moi</h1>
@@ -90,6 +99,25 @@
     <h2 class="maph">Tout le morceau</h2>
     <div class="map" id="song-segs"></div>
   </section>
+</main>
+
+<main id="lesson" hidden>
+  <img class="bg" id="l-bg" alt="" aria-hidden="true">
+  <div class="bar top">
+    <button class="ico" id="l-close" aria-label="Arrêter la leçon"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="who"><strong id="l-title"></strong><span id="l-where"></span></div>
+    <button class="chip" id="l-source"><svg viewBox="0 0 24 24"><path id="l-source-ico"/></svg><span id="l-source-name"></span></button>
+    <button class="ico" id="l-voice" aria-label="Voix du guide"><svg viewBox="0 0 24 24"><path id="l-voice-ico"/></svg></button>
+  </div>
+  <div class="ses" id="l-bar" aria-hidden="true"></div>
+  <div class="lboard">
+    <div id="l-art"></div>
+    <div class="lsay"><p id="l-text"></p><p id="l-ask" role="status"></p><p id="l-tip" role="status"></p><div class="dots" id="l-dots" aria-hidden="true"></div></div>
+    <div id="l-pick"></div>
+    <section id="l-end" hidden><i class="medal"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></i><p>Leçon finie</p><h1 id="l-end-title"></h1><div class="gauge" id="l-end-gauge"><i></i></div><p id="l-end-line"></p><button class="big wide" id="l-end-next"></button><button class="plain" id="l-end-stop">C’est tout pour aujourd’hui</button></section>
+  </div>
+  <div class="lacts"><button class="soft" id="l-again">Revoir</button><button class="big" id="l-next">Continuer</button></div>
+  <div class="kb" id="l-keys" role="group" aria-label="Clavier"></div>
 </main>
 
 <main id="practice" hidden>

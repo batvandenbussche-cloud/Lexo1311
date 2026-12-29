@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LINES, script } from '../js/voice.js';
+import { LINES, knows, learn, script } from '../js/voice.js';
 import { STEPS, VEILS } from '../js/coach.js';
 import { PARTS } from '../js/session.js';
 import { HABITS } from '../js/profile.js';
+import { TEXTS, LESSONS } from '../js/lessons.js';
+import { Quiz } from '../js/course.js';
 
 test('la voix : chaque phrase a son enregistrement, chaque consigne est dite', () => {
   for (const [id] of LINES) assert.ok(fs.statSync(new URL(`../assets/voice/${id}.mp3`, import.meta.url)).size > 1000, id);
@@ -30,4 +32,20 @@ test('la voix dit aussi les parties de la séance, les aides qui s’effacent, l
   assert.deepEqual(script('Voici le passage 4, un des plus durs. On le commence tôt, pour lui laisser du temps.'), ['dur', 'tot']);
   // la fausse note se lit, elle ne se dit pas : la voix couperait le jeu
   assert.deepEqual(script('Do♯ : ce n’est pas la bonne touche'), []);
+});
+
+test('le cours : chaque phrase d’une leçon et chaque remarque a son enregistrement', () => {
+  learn(TEXTS);
+  for (const t of TEXTS) { assert.ok(knows(t), t); for (const id of script(t)) assert.ok(fs.statSync(new URL(`../assets/voice/${id}.mp3`, import.meta.url)).size > 1000, `${id} ${t}`); }
+  // une personne qui se trompe beaucoup : tout ce que l'application lui répond peut être dit
+  let k = 7; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
+  for (const s of LESSONS.flatMap((l) => l.steps).filter((x) => x.k === 'trouve' || x.k === 'lis')) for (let go = 0; go < 6; go++) {
+    const q = new Quiz(s, { avoid: [60], rnd });
+    for (let i = 0; i < 80 && !q.over; i++) {
+      for (const t of [q.ask, i % 9 === 8 ? q.hint() : null]) assert.ok(!t || knows(t), t);
+      const l = q.lit(), r = q.note(rnd() < 0.4 && l.length ? l[Math.floor(rnd() * l.length)] : 48 + Math.floor(rnd() * 37), { now: i, sure: true });
+      assert.ok(!r.say || knows(r.say), r.say);
+    }
+  }
+  for (const t of ['Oui.', 'C’est ça.', 'Parfait.', 'À toi.', 'À toi. Je t’attends à chaque note.', 'Encore une fois. Je t’attends à chaque note.', 'Leçon finie. Repose-toi un peu, ou continue.']) assert.ok(knows(t), t);
 });

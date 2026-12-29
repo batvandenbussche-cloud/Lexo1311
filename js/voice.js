@@ -52,6 +52,11 @@ export function script(text) {
   return text.replace(/([.!?])\s+/g, '$1\n').split('\n').map(key).filter(Boolean).map((s) => EXACT.get(s) || LINES.find((l) => l[2]?.test(s))?.[0]).filter(Boolean);
 }
 
+// les phrases du cours : un fichier par phrase, dont le nom est tiré du texte, chargé seulement quand on ouvre la leçon
+export function nameOf(text) { let h = 2166136261; for (const c of key(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return `l/${h.toString(36)}`; }
+export function learn(texts) { for (const t of texts) if (!script(t).length) EXACT.set(key(t), nameOf(t)); }
+export const knows = (text) => script(text).length === text.replace(/([.!?])\s+/g, '$1\n').split('\n').map(key).filter(Boolean).length;
+
 let piano = null, until = 0, turn = 0, playing = [];
 // les fichiers restent compressés en mémoire ; seules les phrases dites récemment sont prêtes à jouer
 const files = new Map(), clips = new Map();
@@ -70,6 +75,7 @@ function clip(id) {
 export function attach(p) { piano = p; }
 // à l'avance, pour que la voix parle tout de suite
 export async function prepare() { for (const [id] of LINES) await file(id); }
+export async function preload(texts) { for (const id of new Set(texts.filter(Boolean).flatMap(script))) await file(id); }
 export async function speak(text) {
   quiet();
   const ids = script(text), mine = turn;

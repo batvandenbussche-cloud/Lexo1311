@@ -15,9 +15,10 @@ export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
     this.on = on;               // rappels : state, judge, step, wrong, end
-    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, flow: false, input: 'touch', once: false, only: null, veil: 0, tap: null };
+    this.opt = { mode: 'learn', hands: 'both', rate: 1, loop: null, range: null, accomp: true, metro: false, flow: false, input: 'touch', once: false, only: null, veil: 0, tap: null, duo: false };
     // only : les seules notes à jouer (rendez-vous des mains, notes principales). veil : ce que l'écran cache, de 0 (rien) à 4 (tout).
     // tap : la touche où taper le rythme (au câble et à l'écran, n'importe laquelle convient)
+    // duo : l'application joue avec la personne un accompagnement qui n'est pas dans la partition (song.duo)
     this.playing = false;
     this.pos = 0;
     this.state = new Map();     // id de note -> 'hit' | 'miss'
@@ -27,7 +28,7 @@ export class Engine {
   load(song) { this.pause(); this.song = song; this.opt.loop = this.opt.range = null; this.refresh(); this.seek(0); }
 
   set(o) {
-    const was = this.playing, structural = ['mode', 'hands', 'loop', 'range', 'accomp', 'only'].some((k) => k in o && o[k] !== this.opt[k]);
+    const was = this.playing, structural = ['mode', 'hands', 'loop', 'range', 'accomp', 'only', 'duo'].some((k) => k in o && o[k] !== this.opt[k]);
     if (structural && was) this.pause();
     if (!structural && was && this.opt.mode !== 'learn' && 'rate' in o) { this.piano.stopAll(); Object.assign(this.opt, o); this.anchor(this.pos); return; }
     Object.assign(this.opt, o);
@@ -48,6 +49,9 @@ export class Engine {
     this.mine = s.notes.filter((n) => mine(n) && inside(n));
     this.others = s.notes.filter((n) => !mine(n) && inside(n));
     this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp && this.opt.mode !== 'follow' ? this.others : [];
+    const duo = this.opt.duo && s.duo ? s.duo.filter(inside) : [], waits = this.opt.mode === 'learn';
+    this.duo = waits ? duo : [];
+    if (duo.length && !waits) this.sound = [...this.sound, ...duo].sort((a, b) => a.t - b.t);
     this.steps = buildSteps(this.mine);
     // le début de chaque mesure, pour chaque main : les derniers repères avant de jouer de mémoire
     this.marks = new Set();
@@ -137,6 +141,8 @@ export class Engine {
     const p = Math.max(pos, this.from);
     this.sIdx = this.sound.findIndex((n) => n.t >= p - 0.005);
     if (this.sIdx < 0) this.sIdx = this.sound.length;
+    this.dIdx = this.duo.findIndex((n) => n.t >= p - 0.005);
+    if (this.dIdx < 0) this.dIdx = this.duo.length;
     this.cIdx = this.song.clicks.findIndex((c) => c.t >= p - 0.005);
     if (this.cIdx < 0) this.cIdx = this.song.clicks.length;
   }
@@ -245,12 +251,18 @@ export class Engine {
     if (this.opt.veil && s && now - this.stepAt > HELP + (prev ? (s.t - prev.t) / (this.opt.flow ? r : 0.6) : 0)) this.help();
     const target = s ? s.t : this.endT, was = this.pos;
     const behind = prev && this.pos < prev.t;
-    const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
+    const upcoming = (this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target) || (this.dIdx < this.duo.length && this.duo[this.dIdx].t <= target);
     const v = behind ? Math.max(r * 2, (prev.t - this.pos) * 14 + 1) : upcoming || (s && this.opt.flow) ? r : Math.max(r, (target - this.pos) * 24);
     this.pos = Math.min(target, was + v * dt);
     for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t <= this.pos + 0.001; this.sIdx++) {
       const n = this.sound[this.sIdx];
       if (n.t > was - 0.3) this.piano.note(n.midi, n.vel * 0.85, now, (n.ring - n.t) / r);
+    }
+    // l'accompagnement suit la personne : ce qui tombe avec la note attendue sonne quand elle la joue, jamais avant
+    for (const reach = Math.max(this.pos, prev ? prev.t : -1) + 0.001; this.dIdx < this.duo.length; this.dIdx++) {
+      const n = this.duo[this.dIdx];
+      if (n.t > reach || (s && n.t > s.t - 0.02)) break;
+      if (!prev || n.t > prev.t - 0.02) this.piano.note(n.midi, n.vel, now, (n.ring - n.t) / r);
     }
     if (!s && this.pos >= this.endT - 0.02) this.lap();
   }

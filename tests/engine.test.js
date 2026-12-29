@@ -133,3 +133,24 @@ test('la pédale déjà enfoncée avant la première note est connue', () => {
   e.seek(e.startT); e.pedal(true); assert.deepEqual(e.pedals.map((p) => p.on), [true]); r.run(1); e.pedal(false); e.pedal(false); e.pedal(true); assert.deepEqual(e.pedals.map((p) => p.on), [true, false, true]);
   e.pedal(false); e.pause(); e.seek(e.startT); e.play(); assert.deepEqual(e.pedals, []);
 });
+test('le piano accompagne la personne : jamais avant elle, et la fin se joue en entier', async () => {
+  const { duo, handsOf, toRaw } = await import('../js/course.js'), { LESSONS } = await import('../js/lessons.js');
+  const airs = LESSONS.flatMap((l) => l.steps).filter((s) => s.k === 'joue' && s.duo);
+  assert.ok(airs.length >= 5);
+  for (const s of airs) {
+    const r = { now: 0, res: null, out: [] }, e = new Engine({ get time() { return r.now; }, stopAll() {}, click() {}, note(m, v, t) { r.out.push([m, t]); } }, { end: (x) => { r.res = x; } });
+    const song = buildSong(toRaw(s), { hands: ['R', 'L'] }), run = (sec) => { for (let k = 0; k < sec * 100 && !r.res; k++) { r.now += 0.01; e.frame(); } };
+    song.duo = duo(s).map((n) => ({ ...n, t: song.toSec(n.beat), ring: song.toSec(n.beat + n.dur) }));
+    e.load(song); e.set({ mode: 'learn', hands: handsOf(s), flow: true, once: true, input: 'midi', duo: true }); e.play();
+    // quand la mélodie part après un silence, le piano marque le premier temps ; sinon il attend
+    run(3); assert.equal(r.out.length, song.duo.filter((n) => n.t < e.steps[0].t - 0.02).length, `${s.title} : rien d’autre avant la première note`);
+    for (const st of [...e.steps]) {
+      run(0.2 + (st.t - (e.steps[e.steps.indexOf(st) - 1]?.t ?? st.t)));
+      // tout ce qui a déjà sonné tombe avant la note que la personne n'a pas encore jouée
+      assert.ok(r.out.length <= song.duo.filter((n) => n.t < st.t - 0.02).length, `${s.title} : l’accompagnement attend`);
+      st.notes.forEach((n) => e.noteOn(n.midi, 'midi')); run(0.03);
+    }
+    run(12); assert.ok(r.res, s.title); assert.equal(r.res.score, 100, s.title);
+    assert.equal(r.out.length, song.duo.length, `${s.title} : tout l’accompagnement a sonné`);
+  }
+});

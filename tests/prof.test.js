@@ -220,3 +220,9 @@ test('une partition ajoutée, jouée en version facile : son vrai niveau, ou cel
   assert.equal(reply('quel niveau ?', mine({ full: 60 })).text, 'Ma chanson : niveau avancé. C’est celui de la version complète : tu joues la version facile.');
   assert.equal(reply('quel niveau ?', mine({})).text, 'Ma chanson, version facile : niveau débutant.');
 });
+test('qui débute, ou veut apprendre à lire, est envoyé au cours ; un morceau facile reste un morceau', () => {
+  const course = { begun: false, next: 'Poser la main', done: 0 }, c = { ...home, course };
+  for (const q of ['je débute au piano', 'Je n’ai jamais joué de piano', 'je suis débutant', 'par où commencer ?', 'je veux apprendre le piano', 'tu as des cours ?', 'je veux prendre des leçons', 'je sais pas lire les notes', 'apprendre à lire une partition']) { const r = reply(q, c); assert.equal(r.acts[0]?.do, 'course', q); assert.equal(r.acts[0].label, 'Voir le cours', q); }
+  const on = reply('je veux continuer le cours', { ...ctx, course: { begun: true, next: 'Do, Ré, Mi', done: 3 } }); assert.match(on.text, /« Do, Ré, Mi »/); assert.equal(on.acts[0].label, 'Reprendre le cours');
+  for (const q of ['un morceau facile pour débuter', 'propose un morceau pour un débutant', 'où j’en suis ?', 'au cours de la mesure 12', 'je bloque en cours de route']) assert.notEqual(reply(q, { ...ctx, course }).acts?.[0]?.do, 'course', q);
+});

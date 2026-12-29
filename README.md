@@ -3,6 +3,7 @@
 Application web gratuite pour travailler le piano avec ses propres partitions.
 
 - **Choisir** parmi 74 morceaux célèbres, libres de droits ou sous licence libre, du débutant à l'avancé : classique, airs connus, musiques de TikTok, de films et de jeux, chacun avec sa pochette
+- **Débuter de zéro** : un cours de 26 petites leçons, du premier Do au premier vrai morceau. Trouver les touches, compter, lire les deux clés, jouer à deux mains, faire des accords. L'application parle, montre, écoute, et attend chaque note ; le piano de l'application accompagne les mélodies
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les rendez-vous des deux mains, puis une main avec l'essentiel de l'autre, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher. Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
@@ -39,6 +40,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/song.js` | mains (croisements compris), mesures, tempo, niveaux |
 | `js/dsp.js` | reconnaissance des notes au micro |
 | `js/engine.js` | modes de jeu et score |
+| `js/lessons.js`, `js/course.js`, `js/lesson.js`, `js/lesson-art.js` | le cours pour débuter : son contenu, ses règles (tout testé), son écran, ses dessins |
 | `js/prof.js` | le prof : explications, compréhension des messages |
 | `js/chat.js` | la discussion à l'écran |
 | `js/coach.js` | découpage en passages et fragments, étapes, répétitions (`Drill`), aides qui s'effacent, révisions |

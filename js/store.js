@@ -1,4 +1,5 @@
 // Bibliothèque : gardée sur l'appareil, et dans l'espace privé de la personne quand la page en offre un.
+import { mergeCourse } from './course.js';
 import { absorb } from './merge.js';
 
 let db = null, col = null;
@@ -37,7 +38,7 @@ const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 // Sauvegarde à emporter : partitions, pochettes et progrès dans un seul fichier.
 export function backup() {
   const songs = [...mem.values()].filter((s) => !s.deleted).map(({ data, ...r }) => (data ? { ...r, b64: toB64(data) } : r)), days = prefs.get('days', {});
-  return JSON.stringify({ lexo: 1, at: Date.now(), songs, days });
+  return JSON.stringify({ lexo: 1, at: Date.now(), songs, days, course: prefs.get('course', null) });
 }
 // Reprend une sauvegarde : ses progrès s'ajoutent à ceux de l'appareil. Renvoie le nombre de morceaux où elle a apporté quelque chose.
 export async function restore(text) {
@@ -53,6 +54,7 @@ export async function restore(text) {
   const days = prefs.get('days', {});
   for (const [k, v] of Object.entries(j.days || {})) if (typeof v === 'number') days[k] = Math.max(days[k] || 0, v);
   prefs.set('days', days);
+  if (j.course?.done) prefs.set('course', mergeCourse(prefs.get('course', null), j.course));
   return n;
 }
 

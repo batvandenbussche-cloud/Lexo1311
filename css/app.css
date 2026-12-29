@@ -148,8 +148,8 @@ summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; al
 .card { background: var(--up); border-radius: 22px; padding: 18px 20px; margin: 22px 0; display: grid; gap: 10px; } .card p { color: var(--soft); font-size: 16px; }
 #install { grid-template-columns: 64px 1fr; gap: 18px; align-items: start; } #install img { border-radius: 15px; } #install > div { display: grid; gap: 10px; } #install[hidden] { display: none; }
 .weak { display: grid; gap: 10px; } .weak p { color: var(--soft); font-size: 15px; margin-top: -6px; }
-.weak ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.weak button { background: var(--up); border-radius: 14px; padding: 9px 16px; min-height: 52px; text-align: left; box-shadow: inset 4px 0 0 #ffa02e; }
+.weak ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.weak button { width: 100%; background: var(--up); border-radius: 14px; padding: 9px 16px; min-height: 52px; text-align: left; box-shadow: inset 4px 0 0 #ffa02e; }
 .weak b { display: block; font-weight: 700; } .weak small { font-size: 14px; color: var(--soft); }
 .maph { margin-top: 6px; }
 .map { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-top: -10px; }
@@ -170,7 +170,7 @@ summary { cursor: pointer; font-weight: 700; min-height: 48px; display: flex; al
 .bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; flex: none; }
 .who { flex: 1; line-height: 1.2; }
 .who strong { font: 700 19px/1.15 Gabarito, Figtree, sans-serif; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.who span { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.who span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .ico { width: 44px; display: grid; place-items: center; flex: none; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; background: var(--up2); font-weight: 600; font-size: 15px; white-space: nowrap; flex: none; }
 .chip svg { width: 20px; height: 20px; }
@@ -261,3 +261,23 @@ legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 #cable .how li { background: none; padding: 0 0 0 42px; position: relative; }
 #cable .how li::before { position: absolute; left: 0; top: 0; font-size: 32px; margin: 0; }
 #cable a { text-decoration: none; } #cable a.soft { color: var(--ink); }
+
+/* la discussion avec le prof */
+.chat { width: min(600px, 100vw); height: min(780px, calc(var(--vh, 100dvh) - 40px)); max-height: none; margin: 0 auto; top: calc(var(--vt, 0px) + max(20px, (var(--vh, 100dvh) - 780px) / 2)); padding: 0; overflow: hidden; }
+.chat[open] { display: flex; flex-direction: column; }
+.chathead { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 10px 22px; } .chathead h2 { outline: 0; }
+#chat { flex: 1; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 6px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+#chat li { max-width: 88%; display: grid; gap: 8px; } #chat p { padding: 11px 16px; border-radius: 18px; overflow-wrap: anywhere; white-space: pre-line; }
+#chat .prof { align-self: flex-start; } #chat .prof p { background: var(--up2); border-bottom-left-radius: 5px; justify-self: start; }
+#chat .me { align-self: flex-end; } #chat .me p { background: var(--key); color: var(--dark); border-bottom-right-radius: 5px; }
+#chat .wait p { color: var(--soft); }
+#chat .acts { display: flex; flex-wrap: wrap; gap: 8px; } #chat .acts button { text-align: left; background: #1c6b4a; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 18px 10px; scrollbar-width: none; flex: none; } .chips::-webkit-scrollbar { display: none; }
+.chips button { flex: none; padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--line); }
+#chat-form { display: flex; gap: 8px; padding: 0 14px; } #chat-text { flex: 1; min-height: 48px; border: 0; border-radius: 24px; background: var(--bg); padding: 0 20px; font-size: 17px; }
+.send { width: 48px; height: 48px; border-radius: 50%; background: var(--key); color: var(--dark); display: grid; place-items: center; flex: none; }
+#chat-note { font-size: 13px; line-height: 1.35; color: var(--soft); text-align: center; padding: 8px 20px max(12px, env(safe-area-inset-bottom, 0px)); }
+#song-prof { justify-self: start; } #asks ul { margin: 0; padding-left: 20px; }
+@media (max-width: 620px) { .chat { height: calc(var(--vh, 100dvh) - 24px); top: calc(var(--vt, 0px) + 24px); border-radius: 24px 24px 0 0; } }
+@media (max-height: 480px) { .chat { height: var(--vh, 100dvh); top: var(--vt, 0px); border-radius: 0; } .chathead { padding-block: 4px; } #chat-note { display: none; } #chat-form { padding-bottom: 8px; } }
+@media (max-width: 480px) { #source-name { display: none; } }

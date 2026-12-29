@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lexo Piano</title>
-<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa partition MIDI ou MusicXML. Une soixantaine de morceaux célèbres libres de droits. Le nom de la note et le doigt sont écrits dans chaque note qui tombe. Le guide écoute au micro ou en MIDI, repère l’endroit qui accroche, le fait retravailler, puis décide de la suite. Révisions espacées, puis passages enchaînés. Partition défilante, tempo progressif, sauvegarde à emporter. Écran sombre orné de peintures, pour iPad, ordinateur et téléphone.">
+<meta name="claude:search" content="Application pour apprendre un morceau de piano pas à pas à partir de sa partition MIDI ou MusicXML. Une soixantaine de morceaux célèbres libres de droits. Le nom de la note et le doigt sont écrits dans chaque note qui tombe. Le guide écoute au micro ou en MIDI, repère l’endroit qui accroche, dit pourquoi et le fait retravailler. Une discussion permet de demander un morceau, un conseil ou un réglage. Révisions espacées, partition défilante, sauvegarde à emporter. Écran sombre orné de peintures, pour iPad, ordinateur et téléphone.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#121014">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,6 +23,7 @@
     <button data-v="now"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Accueil</span></button>
     <button data-v="all"><svg viewBox="0 0 24 24"><path d="M4 5v14M9 5v14M13.500 5.500l4 13.500"/></svg><span>Morceaux</span></button>
     <button data-v="mine"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></svg><span>À moi</span></button>
+    <button id="nav-prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg><span>Prof</span></button>
   </div>
   <button class="soft" id="nav-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une partition</button>
 </nav>
@@ -56,6 +57,7 @@
     <h1>À moi</h1>
     <div id="mine"></div>
     <section class="card" id="keep"><h2>Mes progrès</h2><p id="keep-line">Un seul fichier contient tes partitions, tes pochettes et tes progrès. Il sert à passer d’un appareil à l’autre.</p><div class="row"><button class="soft" id="backup">Créer ma sauvegarde</button><button class="soft" id="restore">Reprendre une sauvegarde</button></div></section>
+    <section class="card" id="asks" hidden><h2>Mes demandes</h2><p>Ce que tu as demandé au prof et qu’il n’a pas encore. Copie la liste et envoie-la à la personne qui s’occupe de l’application.</p><ul id="asks-list"></ul><div class="row"><button class="soft" id="asks-copy">Copier</button><button class="plain" id="asks-clear">Effacer</button></div></section>
     <details><summary>Où trouver un fichier MIDI ?</summary>
       <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter. Sur ordinateur, tu peux aussi glisser le fichier dans la page.</p></details>
     <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et ASAP Dataset, détail ci-dessous. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
@@ -78,8 +80,10 @@
       <canvas id="peek" aria-label="Aperçu de la partition du passage"></canvas>
       <button class="big wide" id="go"></button>
       <p class="why" id="go-why"></p>
+      <button class="plain" id="go-other" hidden>Plutôt continuer le morceau</button>
     </div>
-    <section class="weak" id="weak" hidden><h2>Ce qui accroche</h2><p>Repéré pendant que tu jouais. Touche pour le retravailler maintenant.</p><ul id="weak-list"></ul></section>
+    <section class="weak" id="weak" hidden><h2>Ce que ton prof a remarqué</h2><p>Touche un endroit pour le retravailler maintenant.</p><ul id="weak-list"></ul></section>
+    <button class="soft" id="song-prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg>Parler à ton prof</button>
     <ol class="steps" id="steps"></ol>
     <h2 class="maph">Tout le morceau</h2>
     <div class="map" id="song-segs"></div>
@@ -91,6 +95,7 @@
     <button class="ico" id="back" aria-label="Arrêter et revenir au morceau"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="who"><strong id="title"></strong><span id="where"></span></div>
     <button class="chip" id="source"><svg viewBox="0 0 24 24"><path id="source-ico"/></svg><span id="source-name"></span><i id="level"></i></button>
+    <button class="ico" id="ask-prof" aria-label="Parler à ton prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg></button>
     <button class="ico" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
   </div>
   <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="skip">Passer</button></div>
@@ -165,6 +170,14 @@
   <div class="row" id="song-admin"><button type="button" class="soft" id="rename">Renommer</button><button type="button" class="soft" id="remove">Supprimer</button></div>
   <button class="big wide" value="ok">Fermer</button>
 </form></dialog>
+
+<dialog id="prof" class="chat" aria-labelledby="prof-title">
+  <div class="chathead"><h2 id="prof-title" tabindex="-1" autofocus>Ton prof</h2><button class="ico" id="prof-close" aria-label="Fermer la discussion"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <ol id="chat" role="log" aria-live="polite" aria-label="Messages" tabindex="0"></ol>
+  <div class="chips" id="chat-chips"></div>
+  <form id="chat-form"><input id="chat-text" type="text" placeholder="Écris à ton prof" aria-label="Ton message" autocomplete="off" enterkeyhint="send" maxlength="500"><button class="send" aria-label="Envoyer"><svg viewBox="0 0 24 24"><path d="M12 20V5M5.500 11L12 4.500 18.500 11"/></svg></button></form>
+  <p id="chat-note"></p>
+</dialog>
 
 <dialog id="result" class="sheet res"><form method="dialog">
   <div class="medal" id="r-medal" aria-hidden="true"></div>

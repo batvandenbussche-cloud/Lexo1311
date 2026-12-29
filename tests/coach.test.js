@@ -110,7 +110,7 @@ test('le guide trouve l’endroit difficile et la main fautive', () => {
   assert.equal(weakSpot(s, played(s, d, () => false).log), null);
   // seul, puis les deux mains, puis tout le passage
   assert.equal(d.push(Math.min(score, 65), w).do, 'spot'); assert.equal(d.hand, 'L');
-  assert.equal(d.push(80).do, 'join'); assert.equal(d.hand, 'both'); assert.equal(d.push(90).do, 'back');
+  assert.equal(d.push(80).do, 'join'); assert.equal(d.hand, 'both'); assert.equal(d.push(90).do, 'wide'); assert.ok(d.range[1] - d.range[0] > w.b - w.a); assert.equal(d.push(90).do, 'back');
   assert.equal(d.task, null); assert.equal(d.push(75).do, 'done');
 });
 test('un endroit qui résiste ne bloque jamais la séance', () => {

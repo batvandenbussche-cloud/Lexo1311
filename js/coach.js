@@ -129,9 +129,10 @@ const merge = (log) => {
   const on = [];
   for (const e of [...log].sort((a, b) => a.beat - b.beat)) {
     let o = on[on.length - 1];
-    if (!o || e.beat - o.beat > 0.04) on.push((o = { beat: e.beat, v: 0, notes: [], hand: { R: 0, L: 0 }, wrong: 0, slow: 0, off: 0 }));
+    if (!o || e.beat - o.beat > 0.04) on.push((o = { beat: e.beat, v: 0, wait: 0, notes: [], hand: { R: 0, L: 0 }, wrong: 0, slow: 0, off: 0 }));
     const v = Math.min(2, e.wrong || 0) + 0.7 * (e.doubt || 0) + (e.slow ? 1.2 : 0) + (e.miss ? 1 : 0) + (Math.abs(e.off || 0) > 0.13 ? 0.4 : 0);
     o.v = Math.min(2.5, o.v + v); o.wrong += (e.wrong || 0) + (e.miss || 0); o.slow += e.slow ? 1 : 0; o.off += Math.abs(e.off || 0) > 0.13 ? 1 : 0;
+    o.wait = Math.max(o.wait, e.wait || 0);
     for (const n of e.notes || []) if (!o.notes.includes(n)) o.notes.push(n);
     for (const [h, k] of e.hands || []) o.hand[h] += k;
   }
@@ -162,13 +163,15 @@ export function weakSpot(song, log) {
   const m = song.measures[song.measureAt(top.beat)], n = sum.R + sum.L;
   const hands = new Set(on.flatMap((o) => o.notes.map((x) => x.hand)));
   const hand = hands.size < 2 ? [...hands][0] : n >= 1 && sum.R >= n * 0.7 ? 'R' : n >= 1 && sum.L >= n * 0.7 ? 'L' : 'both';
-  return { a: on[a].beat, b: on[z].beat + 0.06, v: best.v, share: best.v / total, hand, m: m.i, note: (top.notes.find((x) => x.hand === hand) || top.notes[0]), why: sum.wrong > 0 ? 'notes' : sum.slow > 0 ? 'slow' : 'time' };
+  return { a: on[a].beat, b: on[z].beat + 0.06, at: top.beat, wait: top.wait, v: best.v, share: best.v / total, hand, m: m.i, note: (top.notes.find((x) => x.hand === hand) || top.notes[0]), why: sum.wrong > 0 ? 'notes' : sum.slow > 0 ? 'slow' : 'time' };
 }
 
 // Séance sur une étape. On essaie le passage entier : s'il est su, c'est fini. Des notes justes mais cherchées une à une ne sont pas sues :
 // on refait, puis par petits bouts, jusqu'à ce qu'elles viennent. Des fautes : l'endroit qui accroche, ou de petits fragments, puis le tout.
 // Rien n'est demandé plus de deux ou trois fois : on avance, et on y revient après.
 // push(score, spot) dit quoi faire ensuite, sans que la personne ait à toucher l'écran.
+const STOP = 1.5; // secondes
+const near = (x, y) => Math.abs((x.at ?? x.a) - (y.at ?? y.a)) < 1.01;
 export class Drill {
   constructor(song, p, step, { rate, zoom, spot, review } = {}) {
     this.song = song; this.p = p; this.step = step; this.flow = !!STEPS[step]?.flow; // les notes avancent à une vitesse, mais attendent toujours la personne
@@ -181,7 +184,7 @@ export class Drill {
     this.top = GOAL[step] || 1; this.climb = review ? 0.15 : 0.3;
     this.goal = this.aim();
     this.stage = 'try'; this.k = -1; this.here = 0; this.tries = 0; this.scores = [];
-    this.side = []; this.fixed = false; // un seul détour par séance
+    this.side = []; this.fixes = []; this.slow = null; // endroits déjà repris dans cette séance
     if (spot) this.detour(spot);
     else if (zoom && this.parts.length) this.split();
   }
@@ -199,17 +202,27 @@ export class Drill {
 
   // quitter le passage pour l'endroit qui accroche : la main fautive seule, puis les deux
   detour(spot) {
-    if (!spot || !this.p || this.fixed) return false;
-    this.fixed = true;
+    if (!spot || !this.p || this.fixes.length >= 2 || this.fixes.some((f) => near(f, spot))) return false;
+    this.fixes.push(spot);
     const hand = this.hands === 'both' ? spot.hand : this.hands, range = [spot.a, spot.b], mk = (kind, h) => ({ kind, range, hand: h, m: spot.m, tries: 0 });
     this.side = [mk('spot', hand)];
     if (this.hands === 'both' && hand !== 'both') this.side.push(mk('join', 'both'));
+    // puis avec un peu de ce qu'il y a avant et après
+    const pad = this.song.measures[spot.m]?.len || 4, wide = [Math.max(this.whole[0], spot.a - pad), Math.min(this.whole[1], spot.b + pad)];
+    if (wide[1] - wide[0] < (this.whole[1] - this.whole[0]) * 0.7) this.side.push({ ...mk('wide', this.hands), range: wide });
     return true;
   }
-  pushSide(score) {
+  // la même hésitation, deux fois de suite au même endroit : c'est lui qu'il faut travailler, pas tout le passage
+  stuck(spot) {
+    const was = this.slow;
+    this.slow = spot?.why === 'slow' ? spot : null;
+    return !!(was && this.slow && near(was, spot));
+  }
+  pushSide(score, ease) {
     const t = this.task;
     t.tries++;
-    if (score >= PASS) { this.side.shift(); return { do: this.task ? 'join' : 'back' }; }
+    if (score >= PASS && ease && !ease.known && t.tries < 3) return { do: 'more' };
+    if (score >= PASS) { this.side.shift(); return { do: this.task?.kind || 'back' }; }
     if (t.tries >= 3) { this.skip(); return { do: 'leave' }; } // on ne s'acharne pas
     return t.tries === 2 ? { do: 'model' } : { do: 'again' };
   }
@@ -217,7 +230,11 @@ export class Drill {
   push(score, spot, ease = null) {
     this.tries++; this.scores.push(score);
     const known = !ease || ease.known;
-    if (this.task) return this.pushSide(score);
+    if (this.task) return this.pushSide(score, ease);
+    const stuck = this.stuck(spot);
+    // ou un arrêt net au milieu d'un passage qui vient bien : on ne passe pas à la suite en le laissant
+    const stop = known && !this.flow && spot?.why === 'slow' && spot.wait >= STOP;
+    if ((stuck || stop) && score >= PASS && this.stage !== 'parts' && this.detour(spot)) { this.slow = null; return { do: 'spot', spot }; }
     if (this.flow) return this.pushFlow(score, spot, ease);
     this.here++;
     if (this.stage === 'parts') {
@@ -358,22 +375,27 @@ export class Coach {
   // mémoire des endroits difficiles : elle s'efface à mesure que ça passe
   remember(p, spot, range) {
     const g = this.get(p), from = p.a - (p.off || 0), base = this.song.measures[p.a].beat - this.song.measures[this.root(p).a + (p.off || 0)].beat + this.song.measures[this.root(p).a].beat, w = (g.w ??= {});
-    for (const [k, x] of Object.entries(w)) { const b = base + +k; if (b >= range[0] - 0.1 && b < range[1]) { x[0] = Math.round(x[0] * 50) / 100; if (x[0] < 0.5) delete w[k]; } }
+    for (const [k, x] of Object.entries(w)) { const b = base + +k; if (b >= range[0] - 0.1 && b < range[1]) { x[0] = Math.round(x[0] * 50) / 100; if (x[0] < 0.5) { delete w[k]; const ok = (this.data.ok ??= []); ok.unshift({ m: p.a + x[3], hand: x[1], wait: x[5] || 0, t: Date.now() }); ok.length = Math.min(ok.length, 12); } } }
     if (spot && spot.v >= 1) {
       const at = Math.round((spot.a - base) * 4) / 4;
-      const k = Object.keys(w).find((q) => Math.abs(q - at) < 1.01) ?? at, old = w[k]?.[0] || 0;
-      w[k] = [Math.min(6, Math.round((old + spot.v) * 100) / 100), spot.hand, Math.round((spot.b - spot.a) * 100) / 100, spot.m - from, Date.now()];
+      const k = Object.keys(w).find((q) => Math.abs(q - at) < 1.01) ?? at, old = w[k]?.[0] || 0, wait = Math.round((spot.wait || 0) * 10) / 10;
+      w[k] = [Math.min(6, Math.round((old + spot.v) * 100) / 100), spot.hand, Math.round((spot.b - spot.a) * 100) / 100, spot.m - from, Date.now(), w[k]?.[5] || wait, wait, Math.round(((spot.at ?? spot.a) - spot.a) * 1000) / 1000];
     }
     if (!Object.keys(w).length) delete g.w;
   }
   // les endroits qui accrochent le plus, dans tout le morceau
   weak(max = 3) {
     const out = [];
-    for (const p of this.toLearn()) for (const [k, [v, hand, len, dm, u]] of Object.entries(this.data[p.i]?.w || {})) {
+    for (const p of this.toLearn()) for (const [k, [v, hand, len, dm, u, first = 0, last = 0, dt = null]] of Object.entries(this.data[p.i]?.w || {})) {
       const a = this.song.measures[p.a].beat + +k, m = p.a + dm;
-      if (v >= 1 && this.song.measures[m] && this.song.notes.filter((n) => n.beat >= a - 0.02 && n.beat < a + len && (hand === 'both' || n.hand === hand)).length > 1) out.push({ p, v, u, spot: { a: Math.max(0, a), b: a + len, v, hand, m, share: 1 } });
+      if (v >= 1 && this.song.measures[m] && this.song.notes.filter((n) => n.beat >= a - 0.02 && n.beat < a + len && (hand === 'both' || n.hand === hand)).length > 1) out.push({ p, v, u, first, last, spot: { a: Math.max(0, a), b: a + len, ...(dt === null ? {} : { at: a + dt }), v, hand, m, share: 1 } });
     }
     return out.sort((x, y) => y.v - x.v).slice(0, max);
+  }
+  // un endroit repéré un autre jour : c'est par lui qu'on commence aujourd'hui
+  warm(now = Date.now()) {
+    const day = new Date(now).toDateString();
+    return this.data.warm === day ? null : this.weak(3).find((x) => new Date(x.u).toDateString() !== day) || null;
   }
   // garde la vitesse atteinte, pour reprendre là la prochaine fois
   reach(p, step, rate) { const g = this.get(p); (g.v ??= {})[step] = Math.max(g.v[step] || 0, round5(rate)); g.u = Date.now(); }

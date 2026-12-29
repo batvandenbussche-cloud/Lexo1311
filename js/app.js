@@ -11,6 +11,8 @@ import { CATALOG } from './catalog.js';
 import { decode } from './catalog-format.js';
 import { info, coverOf, sceneOf, picture, fromPhoto } from './cover.js';
 import * as store from './store.js';
+import { explain, plain, reason } from './prof.js';
+import { chat } from './chat.js';
 import { attach, prepare, quiet, speak, speaking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
@@ -117,7 +119,6 @@ const THEMES = [
   ['Pour débuter', ['ex-ode', 'anniversaire', 'menuet-sol', 'greensleeves', 'prelude-chopin-4', 'prelude-chopin-20', 'arabesque-b', 'invention-13']],
 ];
 const byline = (r) => info(r)?.by || 'Ma partition';
-const plain = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').toLowerCase();
 
 function tile(rec, queue) {
   const p = info(rec), line = rec.pct ? `${rec.pct} % appris` : p ? p.by : 'Ma partition';
@@ -142,10 +143,10 @@ let tab = 'now';
 function goTab(v) {
   tab = v;
   for (const k of ['now', 'all', 'mine']) $(`v-${k}`).hidden = k !== v;
-  for (const b of document.querySelectorAll('.tabs button')) { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  for (const b of document.querySelectorAll('.tabs [data-v]')) { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   scrollTo(0, 0);
 }
-for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => goTab(b.dataset.v);
+for (const b of document.querySelectorAll('.tabs [data-v]')) b.onclick = () => goTab(b.dataset.v);
 $('brand').onclick = (e) => { e.preventDefault(); goTab('now'); };
 $('nav-add').onclick = () => $('file').click();
 const TINT = { R: 'var(--right)', Rt: 'var(--right)', L: 'var(--left)', Lt: 'var(--left)' };
@@ -324,9 +325,17 @@ function songPage() {
   else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, 'Ce passage est appris. Touche une étape pour la refaire.');
   else if (mine && n.review) set('Réviser ce passage', () => startStep(p, 'tempo'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
+  // le lendemain, on commence par l'endroit qui accrochait
+  const w = c.warm(), first = w && mine && !n.whole;
+  $('go-other').hidden = !first;
+  if (first) {
+    const seen = () => { c.data.warm = new Date().toDateString(); save(); };
+    set(`Commencer par la mesure ${w.spot.m + 1}`, () => { seen(); startSpot(w.p, w.spot); }, `La dernière fois, ça accrochait là${w.p.R && w.p.L ? `, ${HANDS[w.spot.hand]}` : ''}. ${explain(reason(m.song, w.spot))[0]}`);
+    $('go-other').onclick = () => { seen(); songPage(); };
+  }
   const weak = c.weak();
   $('weak').hidden = !weak.length;
-  $('weak-list').replaceChildren(...weak.map((w) => { const b = el('button', { type: 'button' }, el('b', { textContent: `Mesure ${w.spot.m + 1}` }), el('small', { textContent: w.p.R && w.p.L ? HANDS[w.spot.hand] : '' })); b.onclick = () => { S.sel = w.p.i; startSpot(w.p, w.spot); }; return el('li', {}, b); }));
+  $('weak-list').replaceChildren(...weak.map((w) => { const b = el('button', { type: 'button' }, el('b', { textContent: `Mesure ${w.spot.m + 1}${w.p.R && w.p.L ? `, ${HANDS[w.spot.hand]}` : ''}` }), el('small', { textContent: explain(reason(m.song, w.spot)).join(' ') })); b.onclick = () => { S.sel = w.p.i; startSpot(w.p, w.spot); }; return el('li', {}, b); }));
   peek(p, STEPS[now].hand || 'both');
 }
 // battements par minute à cette vitesse, dans l'unité de temps de la mesure
@@ -428,9 +437,10 @@ function startStep(p, step, extra = {}) {
 }
 const HANDS = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
 // retravailler tout de suite un endroit précis
-function startSpot(p, spot) {
+function startSpot(p, spot, asked) {
+  S.sel = p.i;
   const two = p.R && p.L, step = spot.hand !== 'both' ? spot.hand : two ? 'both' : p.R ? 'R' : 'L';
-  startStep(p, step, { spot, tip: `Mesure ${spot.m + 1}, ${HANDS[spot.hand]} : c’est là que ça accrochait. On la reprend, puis on repart d’un peu avant.` });
+  startStep(p, step, { spot, tip: `Mesure ${spot.m + 1}, ${HANDS[spot.hand]}${asked ? '.' : ' : c’est là que ça accrochait.'} ${asked ? 'On ne travaille que ça.' : explain(reason(S.model.song, spot)).join(' ')}` });
 }
 // en entier, le morceau attend la personne. L'audition, où il n'attend pas, ne vient que si elle la demande
 function startWhole(audition) {
@@ -616,7 +626,7 @@ function heard() {
 }
 // dire où ça a accroché, avec des mots simples
 function where(spot, two) {
-  const h = two && spot.hand !== 'both' ? `, ${HANDS[spot.hand]}` : '', n = spot.note ? `, vers le ${nameFr(spot.note)}` : '';
+  const h = two && spot.hand !== 'both' ? `, ${HANDS[spot.hand]}` : '', n = spot.note && !/, du /.test(explain(reason(eng.song, spot))[0]) ? `, vers le ${nameFr(spot.note)}` : '';
   return { notes: `Tu as eu du mal mesure ${spot.m + 1}${h}${n}.`, slow: `Tu as hésité mesure ${spot.m + 1}${h}${n}.`, time: `Le rythme bouge un peu mesure ${spot.m + 1}${h}.` }[spot.why];
 }
 
@@ -645,12 +655,13 @@ function judged(score, res) {
   if (res?.log) save();
   if (r.do === 'model') { run.keep = true; block(); say('Écoute-le encore une fois.', 0); then(() => { if (S.run === run) playModel(); }, 600); return; }
   goOn({
-    spot: spot && `${where(spot, two)} ${two && d.task?.hand !== 'both' ? 'On reprend cette main seule.' : 'On ne travaille que ça.'}`,
+    spot: spot && `${where(spot, two)} ${explain(reason(eng.song, spot)).join(' ')}`,
+    wide: 'Bien. Maintenant, avec un peu d’avant et d’après.',
     join: d.task ? 'Bien. Au même endroit, avec les deux mains.' : 'Maintenant, tout le passage.',
     back: 'L’endroit est réparé. On reprend tout le passage.', leave: 'On laisse reposer, on y reviendra. On reprend le passage.',
     split: 'On le prend par petits bouts.', next: 'Fragment suivant.', again: `Encore une fois.${late}`, more: 'Les notes y sont. Encore une fois, pour les avoir dans les doigts.',
     faster: 'Propre ! On accélère un peu.', slower: 'On ralentit un peu.',
-  }[r.do], r.do === 'spot' ? 3400 : ['split', 'join', 'back', 'leave', 'more'].includes(r.do) ? 2600 : 1500);
+  }[r.do], r.do === 'spot' ? 4800 : ['split', 'join', 'wide', 'back', 'leave', 'more'].includes(r.do) ? 2600 : 1500);
 }
 
 const PRAISE = ['Bien joué', 'Bravo', 'Superbe', 'Très beau'];
@@ -893,6 +904,67 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => { if (e.defaultPrevented || document.querySelector('dialog[open]')) return; if (e.key === '/' && !$('home').hidden && e.target.tagName !== 'INPUT') { e.preventDefault(); goTab('all'); $('find').focus(); } else if (e.code === 'Escape' && !$('song').hidden) leaveSong(); });
 addEventListener('keyup', (e) => { if (e.code === 'Space' && !$('practice').hidden && !document.querySelector('dialog[open]')) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(S.auto); quiet(); eng.pause(); if (mic.on) stopMic(); } });
+
+// --- le prof : il explique, propose, et répond aux messages ------------------------------------------------
+let resume = false;
+async function profContext() {
+  // sur l'accueil, il parle du dernier morceau travaillé
+  const recs = records(), rec = S.rec || recs.find((r) => r.used);
+  let m = null;
+  try { m = rec && (S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv }));
+  if (!m) return { songs };
+  const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
+  return {
+    songs, rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
+    weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
+    pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole ? 'Jouer le morceau en entier' : `Continuer au passage ${n.p.i + 1}`,
+  };
+}
+// fait ce que dit un bouton de la discussion. Rend vrai si elle se ferme
+async function profDo(a, ctx, close) {
+  const find = (id) => records().find((r) => r.id === id);
+  if (a.do === 'speed') { setRate(eng.opt.rate + a.arg); return false; }
+  if (a.do === 'set') {
+    const [k, v] = a.arg;
+    if (k === 'metro') setMetro(v); else { const box = $(k); box.checked = v; box.onchange({ target: box }); }
+    return false;
+  }
+  if (a.do === 'pause') { resume = false; close(); return true; }
+  if (a.do === 'import') { $('file').click(); return false; }
+  resume = false; close();
+  if (a.do === 'source') { await chooseSource(); return true; }
+  if (a.do === 'list') { if (!$('practice').hidden) leavePractice(); if (!$('song').hidden) await leaveSong(); goTab('all'); return true; }
+  if (a.do === 'open') { if (!$('practice').hidden) leavePractice(); await openSong(find(a.arg)); return true; }
+  if (a.do === 'hear') { S.queue = null; await listenTo(find(a.arg), $('home').hidden ? 'song' : 'home'); return true; }
+  // le reste concerne le morceau dont on parle
+  if (S.rec !== ctx.rec || S.run?.concert) { if (S.run) { eng.pause(); hush(); S.run = null; } await openSong(ctx.rec, true); }
+  const c = S.model.coach, p = S.run?.p || c.passages[S.sel];
+  if (a.do === 'spot') startSpot(a.arg.p, a.arg.spot);
+  else if (a.do === 'next') startNext(c.next());
+  else if (a.do === 'again') { eng.seek(eng.startT); toggle(); }
+  else if (a.do === 'model') { if (S.run && !S.run.free && S.run.mode !== 'listen') { S.run.keep = true; playModel(); } else startStep(p, 'listen'); }
+  else if (a.do === 'hand') startStep(p, p[a.arg] || a.arg === 'both' && p.R && p.L ? a.arg : p.R ? 'R' : 'L');
+  else if (a.do === 'measure') {
+    const me = S.model.song.measures[a.arg.m], q = c.passages.find((x) => me.i >= x.a && me.i <= x.b) || p, hand = a.arg.hand && a.arg.hand !== 'both' && q[a.arg.hand] ? a.arg.hand : q.R && q.L ? 'both' : q.R ? 'R' : 'L';
+    startSpot(q, { a: me.beat, b: me.beat + me.len, hand, m: me.i }, true);
+  }
+  return true;
+}
+const prof = chat({
+  context: profContext, perform: profDo,
+  keep(t) { const l = prefs.get('asks', []).filter((x) => x !== t); l.unshift(t); prefs.set('asks', l.slice(0, 50)); drawAsks(); },
+  closed(acted) { if (resume && !acted && S.run && !eng.playing) toggle(); resume = false; if (!acted && !$('song').hidden) songPage(); },
+});
+function drawAsks() { const l = prefs.get('asks', []); $('asks').hidden = !l.length; $('asks-list').replaceChildren(...l.map((t) => el('li', { textContent: t }))); }
+drawAsks();
+$('asks-clear').onclick = () => { prefs.set('asks', []); drawAsks(); };
+$('asks-copy').onclick = async () => {
+  const text = prefs.get('asks', []).join('\n');
+  try { await navigator.clipboard.writeText(text); $('asks-copy').textContent = 'Copié'; setTimeout(() => { $('asks-copy').textContent = 'Copier'; }, 2000); } catch { ask({ title: 'Mes demandes', text, no: null }); }
+};
+$('nav-prof').onclick = $('song-prof').onclick = () => prof.open();
+$('ask-prof').onclick = () => { resume = eng.playing && !S.run?.model; clearTimeout(S.auto); if (S.run?.model) { eng.pause(); endModel(); } else eng.pause(); hush(); quiet(); prof.open(); };
 
 let rz = 0;
 const redraw = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!$('practice').hidden) { view.resize(); sizeStrip(); } else if (!$('song').hidden && S.model) { const p = S.model.coach.passages[S.sel]; peek(p, STEPS[S.model.coach.stepFor(p)].hand || 'both'); } }); };

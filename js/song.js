@@ -176,12 +176,24 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
 
   // pédale : la note résonne jusqu'au relâchement
   const ped = [...raw.pedals].sort((a, b) => a.beat - b.beat);
+  // le fichier ne dit pas si c'est en mineur : une partie (même armure) qui finit sur la basse de son relatif mineur l'est.
+  // C'est ce qui fait écrire Ré♯, et non Mi♭, dans la Lettre à Élise
+  const minor = new Set();
+  for (let a = 0, b; a < measures.length; a = b) {
+    for (b = a + 1; b < measures.length && measures[b].fifths === measures[a].fifths;) b++;
+    const end = measures[b - 1], until = end.beat + end.len - 0.02, part = notes.filter((n) => n.beat >= measures[a].beat - 0.02 && n.beat < until);
+    const last = part.length ? part[part.length - 1].beat : 0, low = Math.min(...part.filter((n) => n.beat >= last - 2).map((n) => n.midi));
+    if ((((low - 9 - measures[a].fifths * 7) % 12) + 12) % 12 === 0) for (let m = a; m < b; m++) minor.add(m);
+  }
   notes = simplify(notes, level);
   notes.forEach((n, id) => {
     n.id = id;
     if (level !== 'full') delete n.f0;
     n.m = measureAt(n.beat);
-    if (!n.step) Object.assign(n, spell(n.midi, measures[n.m].fifths, raw.minor));
+    if (!n.step) {
+      const f = measures[n.m].fifths, x = spell(n.midi, f, raw.minor || minor.has(n.m));
+      Object.assign(n, x.alter === 2 && !raw.minor ? spell(n.midi, f) : x); // Sol plutôt que Fa double dièse
+    }
     n.d = diatonic(n);
     n.t = toSec(n.beat);
     n.end = toSec(n.beat + n.dur);

@@ -1,5 +1,6 @@
 // La discussion avec le prof : les messages, les propositions, et la vraie IA quand la page en offre une.
 import { reply, hello, chips, brief } from './prof.js';
+import { HABITS, habitName } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
 // jamais un signe ou un guillemet seul en début de ligne
@@ -61,10 +62,12 @@ export function chat({ context, perform, keep, closed }) {
     const mine = (job = new AbortController()), b = bubble('prof', '…'), acts = r.song ? r.acts.slice(0, 1) : [...r.acts];
     b.li.classList.add('wait');
     const tools = [{
-      name: 'proposer', description: 'Ajoute un bouton sous ta réponse. type "apprendre" ou "ecouter" avec l’identifiant d’un morceau de la liste ; type "mesure" avec un numéro de mesure du morceau ouvert.',
-      inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['apprendre', 'ecouter', 'mesure'] }, id: { type: 'string' }, mesure: { type: 'integer' } }, required: ['type'] },
-      execute({ type, id, mesure }) {
+      name: 'proposer', description: 'Ajoute un bouton sous ta réponse. type "apprendre" ou "ecouter" avec l’identifiant d’un morceau de la liste ; type "mesure" avec un numéro de mesure du morceau ouvert ; type "exercice" avec un geste (leap : grand saut, chord : accord, thumb : passage du pouce, pair : notes doubles, black : touches noires, both : deux mains) et une main (R droite, L gauche) ; type "seance" pour la séance du jour.',
+      inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['apprendre', 'ecouter', 'mesure', 'exercice', 'seance'] }, id: { type: 'string' }, mesure: { type: 'integer' }, geste: { type: 'string', enum: Object.keys(HABITS) }, main: { type: 'string', enum: ['R', 'L'] } }, required: ['type'] },
+      execute({ type, id, mesure, geste, main }) {
         if (acts.length >= 3) return 'Déjà trois boutons.';
+        if (type === 'exercice') { if (!ctx.title || !HABITS[geste]) throw new Error('ouvre un morceau et choisis un geste'); const h = { kind: geste, hand: geste === 'both' ? null : main || 'R' }; acts.push({ label: `Un exercice pour ${habitName(h)}`, do: 'gym', arg: h }); return 'Bouton ajouté.'; }
+        if (type === 'seance') { if (!ctx.title) throw new Error('aucun morceau ouvert'); acts.push({ label: 'Commencer ma séance', do: 'session' }); return 'Bouton ajouté.'; }
         if (type === 'mesure') { if (!ctx.title || !(mesure >= 1 && mesure <= ctx.measures)) throw new Error('mesure inconnue'); acts.push({ label: `Travailler la mesure ${mesure}`, do: 'measure', arg: { m: mesure - 1 } }); return 'Bouton ajouté.'; }
         const s = ctx.songs.find((x) => x.id === id);
         if (!s) throw new Error('morceau inconnu');

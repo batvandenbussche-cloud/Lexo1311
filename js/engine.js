@@ -56,7 +56,7 @@ export class Engine {
   }
 
   // sans aide, les touches à jouer ne s'allument plus. Restent la toute première (où poser les mains) et celle où l'on bloque
-  get lit() { return !this.opt.veil || this.aid || !this.judged.steps; }
+  get lit() { return !this.opt.veil || this.aid || (this.opt.mode === 'learn' && !this.judged.steps); }
   // cette note est-elle écrite à l'écran ? Ce qui est joué réapparaît
   sees(n) { const v = this.opt.veil; return v < 3 || this.state.has(n.id) || (v === 3 && this.marks.has(n.id)) || (this.lit && !!this.steps[this.stepIdx]?.notes.includes(n)); }
   // montrer la note où l'on bloque, sans rien recommencer

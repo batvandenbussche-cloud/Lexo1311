@@ -24,37 +24,37 @@ function gesture(song, spot, hand) {
 
 const MAKE = {
   leap(hand, x) {
-    // l'aller, le retour, et un temps pour viser. Toujours plus loin, puis le vrai saut
+    // l'aller et le retour, deux fois. Toujours plus loin, puis le vrai saut, un peu à côté, et encore le vrai
     let a = x ? (hand === 'L' ? x.from.lo : x.from.hi) : hand === 'L' ? 48 : 72, b = x ? (hand === 'L' ? x.to.lo : x.to.hi) : hand === 'L' ? 64 : 88;
     if (Math.abs(b - a) < 9) b = a + (b >= a ? 12 : -12);
     const way = b > a ? 1 : -1, far = Math.abs(b - a), bars = [], jump = (p, q) => bars.push([[p, 1], [q, 1], [p, 1], [q, 1]]);
-    for (const d of [7, 12, far]) if (d <= far && !bars.some((y) => Math.abs(y[1][0] - y[0][0]) === d)) { const q = d === far ? b : flat(a + way * d); jump(a, q); jump(a, q); }
-    jump(up(flat(a), -1), up(flat(b), -1)); jump(up(flat(a), 1), up(flat(b), 1)); jump(a, b); bars.push([[[a], 2], [[b], 2]]);
+    for (const d of [7, 12, far]) if (d <= far && !bars.some((y) => Math.abs(y[1][0] - y[0][0]) === d)) { const q = d === far ? b : flat(a + way * d); jump(a, q); }
+    jump(up(flat(a), -1), up(flat(b), -1)); jump(up(flat(a), 1), up(flat(b), 1)); bars.push([[[a], 2], [[b], 2]]);
     return sheet(bars, hand);
   },
   chord(hand, x) {
     const base = x && x.to.notes.length > 2 ? clamp(flat(x.to.lo), hand === 'L' ? 45 : 57, hand === 'L' ? 57 : 72) : hand === 'L' ? 48 : 60, tri = (k) => [0, 2, 4].map((i) => up(base, k + i)), bars = [];
     // les notes une à une, puis ensemble : la main garde la forme
-    for (const k of [0, 1, 2, 0]) { const [p, q, r] = tri(k); bars.push([[p, 1], [q, 1], [r, 1], [[p, q, r], 1]]); }
+    for (const k of [0, 1, 0]) { const [p, q, r] = tri(k); bars.push([[p, 1], [q, 1], [r, 1], [[p, q, r], 1]]); }
     for (const [i, j] of [[0, 1], [2, 1], [0, 3], [4, 0]]) bars.push([[tri(i), 2], [tri(j), 2]]);
     if (x && x.to.notes.length > 2) { const c = x.to.notes.map((n) => n.midi).sort((a, b) => a - b); bars.push([...c.slice(0, 3).map((m) => [m, 1]), [c, 1]], [[c, 2], [c, 2]]); }
     return sheet(bars, hand);
   },
   pair(hand) {
-    const base = hand === 'L' ? 48 : 60, two = (k, w = 2) => [up(base, k), up(base, k + w)], bars = [[[two(0), 2], [two(0), 2]], [[two(0), 1], [two(1), 1], [two(0), 1], [two(1), 1]], [[two(0), 1], [two(1), 1], [two(2), 1], [two(1), 1]], [[two(2), 1], [two(1), 1], [two(0), 2]]];
-    bars.push([[two(0), 1], [two(2), 1], [two(1), 1], [two(0), 1]], [[two(0, 5), 1], [two(1, 5), 1], [two(0, 5), 2]], [[two(0, 5), 1], [two(1, 5), 1], [two(2, 5), 1], [two(1, 5), 1]], [[two(0), 1], [two(0, 5), 1], [two(0), 2]]);
+    const base = hand === 'L' ? 48 : 60, two = (k, w = 2) => [up(base, k), up(base, k + w)], bars = [[[two(0), 2], [two(0), 2]], [[two(0), 1], [two(1), 1], [two(2), 1], [two(1), 1]], [[two(0), 1], [two(2), 1], [two(1), 1], [two(0), 1]]];
+    bars.push([[two(0, 5), 1], [two(1, 5), 1], [two(0, 5), 2]], [[two(0, 5), 1], [two(1, 5), 1], [two(2, 5), 1], [two(1, 5), 1]], [[two(0), 1], [two(0, 5), 1], [two(0), 2]]);
     return sheet(bars, hand);
   },
   thumb(hand) {
     // main droite : le pouce passe en montant ; main gauche : en descendant. D'abord les trois notes autour du pouce, puis la gamme
     const d = hand === 'L' ? -1 : 1, n = (k) => up(60, d * k), F = [1, 2, 3, 1, 2, 3, 4, 5], run = (l, w) => l.map((k) => [n(k), w, F[k]]);
     const bars = [[...run([2, 3], 1), [n(2), 2, 3]], [...run([1, 2], 1), [n(3), 2, 1]], run([1, 2, 3, 4], 1), run([4, 3, 2, 1], 1)];
-    bars.push(run([0, 1, 2, 3, 4, 5, 6, 7], 0.5), run([7, 6, 5, 4, 3, 2, 1, 0], 0.5), run([0, 1, 2, 3, 4, 5, 6, 7], 0.5), [...run([7, 4], 1), [n(0), 2, 1]]);
+    bars.push(run([0, 1, 2, 3, 4, 5, 6, 7], 0.5), run([7, 6, 5, 4, 3, 2, 1, 0], 0.5), [[n(0), 4, 1]]);
     return sheet(bars, hand);
   },
   black(hand) {
     const b = hand === 'L' ? 48 : 60, w = (...l) => l.map((k) => [b + k, 1]);
-    return sheet([w(0, 1, 2, 1), w(2, 3, 4, 3), w(5, 6, 7, 6), w(7, 8, 9, 10), w(6, 8, 10, 8), w(1, 3, 6, 3), w(6, 3, 1, 3), [[b + 1, 1], [b + 3, 1], [b, 2]]], hand);
+    return sheet([w(0, 1, 2, 1), w(2, 3, 4, 3), w(5, 6, 7, 6), w(6, 8, 10, 8), w(1, 3, 6, 3), [[b + 1, 1], [b + 3, 1], [b, 2]]], hand);
   },
   both() {
     // en miroir, puis une main tient pendant que l'autre bouge, puis l'inverse

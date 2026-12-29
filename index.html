@@ -37,12 +37,13 @@
         <h1 id="hero-title">Lexo Piano</h1>
         <p id="hero-line"></p>
         <div class="gauge" id="hero-gauge" hidden><i></i></div>
-        <div class="acts"><button class="big" id="hero-go"></button><button class="big glass" id="hero-hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button></div>
+        <div class="acts"><button class="big" id="hero-go"></button><button class="big glass" id="hero-open" hidden>Voir le morceau</button><button class="big glass" id="hero-hear"><svg class="full" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>Écouter</button></div>
       </div>
     </section>
     <div class="wrap">
-      <section class="day" id="day" hidden><div class="dayhead"><h2>Aujourd’hui</h2><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
-      <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, avec la partition qui défile.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, lentement</b>Puis j’accélère, seulement quand c’est propre.</li><li><b>Tu enchaînes</b>Les passages se collent jusqu’au morceau entier.</li></ol></section>
+      <section class="day" id="day" hidden><div class="dayhead"><div><h2 id="day-title">Ta séance</h2><p id="day-min"></p></div><button class="chip" id="way-now"></button><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
+      <section class="card" id="habit" hidden><h2>Ce que ton prof a remarqué</h2><p id="habit-line"></p><div class="row"><button class="soft" id="habit-go">Faire un exercice de deux minutes</button></div></section>
+      <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, pour l’avoir dans l’oreille.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, en douceur</b>D’abord les notes où elles se retrouvent, puis l’essentiel, puis tout.</li><li><b>Sans l’aide de l’écran</b>Elle s’efface un peu plus chaque jour. Si tu bloques, la note revient.</li></ol></section>
       <section class="card" id="install" hidden><img src="assets/icon-180.png" alt="" width="64" height="64"><div><h2>Mettre Lexo Piano sur l’écran d’accueil</h2><p id="install-line"></p><div class="row"><button class="big" id="install-go">Installer</button><button class="plain" id="install-no">Plus tard</button></div></div></section>
       <div id="shelves"></div>
     </div>
@@ -98,7 +99,8 @@
     <button class="ico" id="ask-prof" aria-label="Parler à ton prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg></button>
     <button class="ico" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
   </div>
-  <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="skip">Passer</button></div>
+  <div class="ses" id="ses" aria-hidden="true" hidden></div>
+  <div class="drill" id="drill" hidden><p id="drill-line"></p><div class="dots" id="dots" aria-hidden="true"></div><button class="chip" id="show" hidden>Montre-moi</button><button class="chip" id="skip">Passer</button></div>
   <div id="stage"><canvas id="cv" aria-label="Partition et clavier"></canvas><p id="say" role="status"></p><div class="judge" id="judge" hidden><button class="big" data-s="100">C’était bon</button><button class="big dim" data-s="50">Encore une fois</button></div></div>
   <canvas id="strip" aria-label="Mesures : toucher pour s'y placer, glisser pour répéter un extrait"></canvas>
   <div class="bar freebar" id="freebar">
@@ -149,8 +151,24 @@
   <button class="plain" value="no">Fermer</button>
 </form></dialog>
 
+<dialog id="way" class="sheet"><form method="dialog">
+  <h2>À quelle allure veux-tu apprendre ?</h2>
+  <div class="choices" id="ways"></div>
+  <p>Tu peux en changer quand tu veux, dans les réglages.</p>
+  <button class="plain" value="no">Plus tard</button>
+</form></dialog>
+
+<dialog id="rhythm" class="sheet"><form method="dialog">
+  <h2>Écoute le rythme</h2>
+  <p id="rh-line"></p>
+  <div class="rh"><p>Toi</p><div class="cells" id="rh-mine"></div><p>La partition</p><div class="cells" id="rh-good"></div></div>
+  <div class="row"><button type="button" class="soft" id="rh-a">Ta version</button><button type="button" class="soft" id="rh-b">La bonne</button></div>
+  <button type="button" class="big wide" id="rh-ok">Continuer</button>
+</form></dialog>
+
 <dialog id="settings" class="sheet"><form method="dialog">
   <h2>Réglages</h2>
+  <fieldset><legend>Allure d’apprentissage</legend><div class="seg" id="way-seg"><button type="button" data-v="0">Tranquille</button><button type="button" data-v="1">Normale</button><button type="button" data-v="2">Rapide</button></div></fieldset>
   <fieldset><legend>Affichage</legend><div class="seg" id="view-seg"><button type="button" data-v="both">Les deux</button><button type="button" data-v="sheet">Portée</button><button type="button" data-v="keys">Touches</button></div></fieldset>
   <label class="sw"><input type="checkbox" id="names"> Nom des notes</label>
   <label class="sw"><input type="checkbox" id="fingers"> Doigtés proposés, de 1 (pouce) à 5</label>
@@ -183,6 +201,7 @@
   <div class="medal" id="r-medal" aria-hidden="true"></div>
   <h2 id="r-title"></h2>
   <p id="r-line"></p>
+  <div class="more" id="r-more" hidden><p id="r-tip"></p><div id="r-graph"></div><p class="key"><span class="r">Mélodie</span><span class="l" id="r-left">Main gauche</span><span>Plus c’est haut, plus c’est fort</span></p></div>
   <div class="stack" id="r-act"></div>
 </form></dialog>
 

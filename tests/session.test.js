@@ -11,7 +11,7 @@ const make = (id, way = 0) => ({ id, coach: new Coach(song(id), { stats: {} }, '
 const know = (c, p, now) => { for (const x of c.steps(p)) c.finish(p, x, now, true, x === 'alone' ? 2 : null); };
 // fait la séance jusqu'au bout : chaque chose prend sec secondes ; do_ est appelé pour chacune
 function live(s, now, sec, act = () => {}) { const l = []; for (let k = 0; k < 200; k++) { const it = s.next(now); if (!it) return l; l.push(it); s.tick(typeof sec === 'function' ? sec(it) : sec); s.mark(it, act(it) || {}); } throw new Error('sans fin'); }
-const doing = (songs, now) => (it) => { const c = songs.find((x) => x.id === it.id)?.coach; if (!it.p || it.kind !== 'step') return; const was = c.complete(it.p); c.finish(it.p, it.step, now, true, it.step === 'alone' ? c.veil(it.p) : null); return { score: 95, learned: !was && c.complete(it.p), held: !!it.review }; };
+const doing = (songs, now) => (it) => { const c = songs.find((x) => x.id === it.id)?.coach; if (!it.p || it.kind !== 'step') return; const was = c.complete(it.p); c.finish(it.p, it.step, now, true, it.step === 'alone' ? c.veil(it.p) : null); return { learned: !was && c.complete(it.p), held: !!it.review }; };
 
 test('première séance : pas d’échauffement sans rien savoir, dix minutes de nouveau, puis on écoute le morceau', () => {
   const a = make('elise'), s = new Session([a], null, { now: T0 }), l = live(s, T0, 60, doing([a], T0));
@@ -36,9 +36,9 @@ test('assez de nouveau : la séance passe au mélange, et n’ajoute pas un troi
   const a = make('elise'), s = new Session([a], null, { now: T0 }), l = live(s, T0, 5, doing([a], T0)); assert.equal(l.filter((x) => x.part === 'new' && x.kind === 'step').reduce((q, x) => q.add(x.p.i), new Set()).size, 2); assert.equal(s.full, true); assert.match(s.summary(), /^2 passages appris\./);
 });
 test('la fatigue : tout allait bien, trois essais ratés, on finit par le plaisir', () => {
-  const a = make('elise'), s = new Session([a], null, { now: T0 }); s.next(T0); s.tick(400); for (const v of [95, 90, 92, 88]) s.score(v); assert.equal(s.weary, false); for (const v of [40, 50, 30]) s.score(v); assert.equal(s.weary, true);
+  const a = make('elise'), s = new Session([a], null, { now: T0 }); s.next(T0); s.tick(400); for (const v of [70, 90]) s.score(v, 'a'); assert.equal(s.weary, false); for (const v of [40, 50, 30]) s.score(v, 'a'); assert.equal(s.weary, true);
   const it = s.next(T0); assert.equal(it.part, 'fun'); assert.equal(s.tired, true); s.mark(it); assert.equal(s.next(T0), null);
-  const b = new Session([a], null, { now: T0 }); b.next(T0); b.tick(400); for (const v of [40, 50, 45, 40, 50, 30]) b.score(v); assert.equal(b.weary, false, 'quelqu’un qui a du mal depuis le début n’est pas fatigué');
+  const b = new Session([a], null, { now: T0 }); b.next(T0); b.tick(400); b.score(95, 'a'); for (const v of [40, 50, 45, 40, 50, 30]) b.score(v, 'b'); assert.equal(b.weary, false, 'une nouvelle étape difficile n’est pas de la fatigue');
 });
 test('une étape interminable s’arrête, et la séance se reprend plus tard dans la journée', () => {
   const a = make('sonate-clair-3'), s = new Session([a], null, { now: T0 }); s.next(T0); s.tick(600); assert.equal(s.late, false); s.tick(400); assert.equal(s.late, true);

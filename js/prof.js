@@ -1,6 +1,7 @@
 // Le prof : il explique pourquoi un endroit accroche, propose quoi refaire, et répond aux messages.
 // Tout se passe sur l'appareil, sans internet. Dans Claude, une vraie IA prend le relais pour les questions libres.
 import { nameFr, spell } from './song.js';
+import { habitName, tellHabit } from './profile.js';
 
 const HAND = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
 export const plain = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/♯/g, ' diese').replace(/♭/g, ' bemol').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -43,7 +44,8 @@ export function trouble(song, hand, p, c) {
 export function reason(song, spot) {
   const at = spot.at ?? null, found = [], hs = spot.hand === 'both' ? ['R', 'L'] : [spot.hand];
   for (const h of hs) {
-    const g = groups(song, h, spot.a - 1, spot.b);
+    let g = groups(song, h, spot.a - 1, spot.b);
+    if (g.length && g[0].beat > spot.a - 0.02) g = groups(song, h, spot.a - 8, spot.b); // une main lente : sa note d'avant est plus loin
     for (let i = 1; i < g.length; i++) {
       if (g[i].beat < spot.a - 0.02) continue;
       if (at !== null && Math.abs(g[i].beat - at) > 0.05) continue; // seulement la note où ça s'est arrêté
@@ -62,7 +64,7 @@ const WHY = {
   chord: (r) => [`Accord de ${r.size} notes.`, 'Prépare ta main au-dessus des touches, puis pose tous les doigts ensemble.'],
   under: (r) => [`Passage du pouce, du ${r.from} au ${r.to}.`, 'Glisse le pouce sous la main avant d’en avoir besoin.'],
   over: (r) => [`Un doigt passe par-dessus le pouce, du ${r.from} au ${r.to}.`, 'Garde le pouce posé pendant que la main pivote.'],
-  pair: (r) => [`Deux notes ensemble : ${r.both.join(' et ')}.`, 'Pose les deux doigts d’un seul geste.'],
+  pair: (r) => (r.both[0] === r.both[1] ? [`Une octave, d’un ${r.both[0]} à l’autre.`, 'Ouvre la main avant de jouer : le pouce et le petit doigt tombent ensemble.'] : [`Deux notes ensemble : ${r.both.join(' et ')}.`, 'Pose les deux doigts d’un seul geste.']),
   black: (r) => [`Il faut aller chercher une touche noire, le ${r.to}.`, 'Avance un peu la main vers le fond du clavier.'],
   step: (r) => [`Tu passes du ${r.from} au ${r.to}.`, `Prends le ${r.to} avec le doigt ${r.f}, toujours le même.`],
   fast: () => ['Les notes sont très rapprochées.', 'Joue-les lentement, bien égales : la vitesse viendra seule.'],
@@ -111,7 +113,11 @@ const ADVICE = [
   [/\b(mal (au|aux|a la|a mon|a ma|a mes)|(fait|font) mal|douleurs?|douloureux|crampes?|tendinite)\b/, 'Arrête-toi tout de suite et repose ta main : jouer ne doit jamais faire mal. Quand tu reprends, garde les épaules basses et le poignet souple. Si la douleur revient ou dure, montre-la à un médecin.'],
   [/\b(coordination|coordonner|independance|deux mains|mains ensemble|mains en meme temps)\b/, 'Chaque main doit d’abord marcher toute seule, sans réfléchir. Ensuite, joue les deux très lentement, deux ou trois notes à la fois, en t’arrêtant là où elles tombent ensemble. La vitesse vient en dernier.'],
   [/\b(jouer|aller|devenir|etre)\b.*\b(vite|rapide)\b|\bvitesse\b/, 'La vitesse vient des notes bien sues, pas de la force. Joue lentement et sans faute, puis un tout petit peu plus vite. Dès que ça se crispe, ralentis.'],
-  [/\b(memoire|memoriser|retenir|par coeur|oublie)\b/, 'Apprends par petits bouts et recommence le lendemain : c’est la nuit que ça se fixe. Essaie aussi de partir de la fin, et de jouer chaque main de mémoire.'],
+  [/\b(fatigue\w*|creve|epuise\w*|plus d energie)\b/, 'Arrête-toi là pour aujourd’hui : dix minutes bien faites valent mieux qu’une heure fatiguée. Et la nuit, tes doigts continuent d’apprendre.'],
+  [/\b(memoire|memoriser|retenir|par coeur|oublie\w*|sans (la )?partition|sans aide|sans l ecran)\b/, 'C’est en jouant sans regarder qu’on retient. Ici, l’aide de l’écran s’efface un peu plus à chaque révision : la partition seule, puis le début de chaque mesure, puis la première note, puis rien. Si tu bloques, la note revient. Un passage est su par cœur quand tu l’as joué sans rien, deux jours différents.'],
+  [/\b(en rythme|du rythme|le rythme|au rythme|compter|irregulier|pas regulier)\b/, 'Tape d’abord le rythme sur une seule touche, en comptant à voix haute, sans penser aux notes. Quand tes doigts le sentent, remets les notes. Rien ne presse : après, je te montre les notes trop longues ou trop courtes, et tu compares ta version à la bonne.'],
+  [/\b(jouer|sonner?|rendre|joue) (plus |ca |bien |tres |que ce soit )*(beau|joli|musical|expressi\w*)\b|\b(ressortir|chanter|sortir)\b.*\b(melodie|main droite|theme)\b|\b(trop fort|trop forte|avec emotion|avec du sentiment)\b/, 'Fais chanter la mélodie, et joue l’autre main presque en silence. Puis laisse la phrase grandir un peu quand elle monte, et s’adoucir quand elle redescend. Au câble, je t’écoute : je te dis si la main gauche couvre la droite, ou si tu lâches trop tôt.'],
+  [/\b(technique|agilite|virtuosite|delier mes doigts|muscler mes doigts)\b/, 'La technique vient d’un geste précis, pas de longs exercices. Prends l’endroit qui te gêne, joue-le lentement et sans tension, deux minutes par jour. Je peux aussi te faire un petit exercice sur ce qui revient chez toi.'],
   [/\b(combien de temps|tous les jours|par jour|souvent|regulier|progresser|m ameliorer|devenir bon|devenir forte?)\b/, 'Quinze minutes par jour valent mieux que deux heures le dimanche. Commence par ce qui accroche, pendant que tu es en forme, et finis par un passage que tu aimes.'],
   [/\b(lire|dechiffrer|lecture|solfege)\b/, 'Repère d’abord quelques notes : le Do du milieu, le Sol de la clé de sol, le Fa de la clé de fa. Lis ensuite les autres par rapport à elles. Tu peux enlever le nom des notes dans les réglages pour t’entraîner.'],
   [/\bmain gauche\b.*\b(faible|nulle|lente|mauvaise|du mal|dure?|arrive pas)\b|\bdu mal\b.*\bmain gauche\b|\b(ameliorer|muscler|entrainer)\b.*\bmain gauche\b/, 'C’est normal, elle a moins l’habitude. Commence chaque séance par elle, seule et lentement, et joue-la un peu plus fort que d’habitude pour bien l’entendre.'],
@@ -190,12 +196,22 @@ export function report(ctx) {
   const [w, ...rest] = weak, [what, how] = explain(reason(ctx.song, w.spot)), gain = w.first && w.last && w.last < w.first * 0.7 ? ` Tu progresses : tu y hésitais ${sec(w.first)}, maintenant ${sec(w.last)}.` : w.last > 0.8 ? ` Tu y perds environ ${sec(w.last)}.` : '';
   return { kind: 'do', text: `${place(w.spot, ctx.two)} : c’est là que ça accroche le plus.${gain} ${what} ${how}${rest.length ? ` Ensuite, regarde ${rest.map((x) => `la mesure ${x.spot.m + 1}`).join(' et ')}.` : ''}`, acts: [w, ...rest].slice(0, 3).map(spotAct) };
 }
+// ce qui revient d'un morceau à l'autre
+const gymAct = (h) => act(`Un exercice pour ${habitName(h)}`, 'gym', { kind: h.kind, hand: h.hand });
+export function often(ctx) {
+  const [h, x] = ctx.habits || [];
+  if (!h) return { kind: 'do', text: 'Je ne t’ai pas encore assez entendu pour voir ce qui revient d’un morceau à l’autre. Joue quelques séances, et je te le dirai.', acts: ctx.title ? [act(ctx.next, 'next')] : [] };
+  return { kind: 'do', text: `${tellHabit(h)}${x ? ` Ensuite, il y a ${habitName(x)}.` : ''}`, acts: ctx.title ? [h, x].filter(Boolean).map(gymAct) : [] };
+}
+const SESSION = 'Une séance dure un quart d’heure. Deux minutes pour s’échauffer sur ce qui accrochait, huit pour avancer dans le morceau, trois pour mélanger ce que tu connais déjà, et deux pour le plaisir. Je te dis quand t’arrêter : le lendemain, ça rentre mieux.';
+// le geste dont parle la personne, pour lui faire un exercice
+const GESTURE = [[/\b(saut|sauts|sauter|loin)\b/, 'leap'], [/\baccords?\b/, 'chord'], [/\b(pouce|gammes?)\b/, 'thumb'], [/\b(notes doubles|doubles notes|deux notes|tierces?)\b/, 'pair'], [/\b(touches? noires?|dieses?|bemols?)\b/, 'black'], [/\b(deux mains|mains ensemble|coordination|independance)\b/, 'both']];
 export function hello(ctx) {
   if (!ctx.title) return { text: 'Salut ! Dis-moi ce que tu veux jouer, ou pose-moi une question sur le piano.', acts: [] };
   const r = report(ctx);
   return ctx.weak?.length ? r : { ...r, text: `On travaille ${ctx.title}. ${r.text.startsWith('Rien') ? 'Rien ne coince en ce moment.' : 'Joue un peu, et je te dirai ce qui accroche.'}` };
 }
-export const chips = (ctx) => (ctx.title ? ['Qu’est-ce que je dois refaire ?', 'Pourquoi je bloque ?', 'Où j’en suis ?', 'Propose-moi un morceau connu'] : ['Propose-moi un morceau connu', 'Un morceau facile', 'Comment coordonner mes deux mains ?', 'C’est quoi un bémol ?']);
+export const chips = (ctx) => (ctx.title ? ['Qu’est-ce que je dois refaire ?', 'Qu’est-ce que je rate souvent ?', 'Où j’en suis ?', ...(ctx.harder?.length ? ['Un morceau un peu plus dur'] : ['Propose-moi un morceau connu'])] : ['Propose-moi un morceau connu', 'Un morceau facile', 'Comment coordonner mes deux mains ?', 'C’est quoi un bémol ?']);
 
 const NOTE = { do: 'Do', re: 'Ré', mi: 'Mi', fa: 'Fa', sol: 'Sol', la: 'La', si: 'Si' };
 const WHERE = { Do: 'juste à gauche du groupe de deux touches noires', Ré: 'entre les deux touches noires du groupe de deux', Mi: 'juste à droite du groupe de deux touches noires', Fa: 'juste à gauche du groupe de trois touches noires', Sol: 'entre la première et la deuxième touche noire du groupe de trois', La: 'entre la deuxième et la troisième touche noire du groupe de trois', Si: 'juste à droite du groupe de trois touches noires' };
@@ -209,7 +225,7 @@ export function reply(text, ctx) {
   if (has(q, /^(merci|super|genial|parfait|cool|top)\b/) && q.split(' ').length < 5) return done('Avec plaisir. On continue ?');
   if (has(q, ADVICE[0][0])) return talk(ADVICE[0][1]);
   if (has(q, /^(salut|bonjour|bonsoir|coucou|hello|hey|yo)\b/) && q.split(' ').length < 4) { const h = hello(ctx); return { kind: 'do', ...h }; }
-  if (has(q, /\b(tu sais faire quoi|que sais tu faire|a quoi tu sers|aide moi$|^aide$|comment tu marches)\b/)) return done('Je te dis où tu bloques et quoi refaire, je trouve des morceaux, je lance un exercice, je règle l’application et j’explique la musique.');
+  if (has(q, /\b(tu sais faire quoi|que sais tu faire|a quoi tu sers|aide moi$|^aide$|comment tu marches)\b/)) return done('Je te dis où tu bloques et quoi refaire, je remarque ce qui revient d’un morceau à l’autre, je te fais un exercice, je trouve des morceaux, je règle l’application et j’explique la musique.');
 
   const n = q.match(/\b(ou est|ou se trouve|c est ou|c est quoi|quelle touche|trouver|trouve|comment jouer|jouer|joue|note|touche)\b(?: \w+)? (do|re|mi|fa|sol|la|si)( diese| bemol)?$/);
   if (n && (n[2] !== 'la' || n[3] || / la la$| le la$| un la$/.test(q))) { const base = NOTE[n[2]], alt = n[3]?.trim(); return talk(`${base}${alt === 'diese' ? '♯' : alt === 'bemol' ? '♭' : ''} : ${alt ? `la touche juste à ${alt === 'diese' ? 'droite' : 'gauche'} du ${base}. Le ${base} est ` : 'la touche blanche '}${WHERE[base]}.`); }
@@ -221,7 +237,9 @@ export function reply(text, ctx) {
   if (!how && !what) {
     const off = has(q, /\b(enleve|enlever|coupe|couper|retire|retirer|cache|cacher|desactive|sans|arrete|arreter|stop|plus de)\b/);
     const cmd = (t, does) => ({ kind: 'do', text: t, acts: [], run: act('', does) });
-    if (!ctx.run && has(q, /\b(plus lent\w*|ralenti\w*|moins vite|trop vite|trop rapide|plus vite|accelere\w*|plus rapide)\b/)) return done('Commence un exercice : je pourrai régler la vitesse à ce moment-là.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
+    if (has(q, /\b(mon allure|l allure|apprendre (plus|moins) (vite|lentement|doucement|tranquillement)|(apprentissage|appli|application|ca|cela|tu|il) (va|vas|est|avance|avances) (beaucoup |bien |un peu |vraiment )?(trop|plus) (vite|lentement|rapide|lent|lente))\b/) && !(ctx.run && has(q, /\b(ce|le) passage\b/))) return done('Tu choisis ton allure : tranquille, normale ou rapide. Elle décide du nombre d’étapes, des répétitions et du nouveau par jour. Dans tous les cas, le morceau attend chaque note.', act('Changer mon allure', 'way'), ...(ctx.run ? [act('Ralentir cet exercice', 'speed', -0.1)] : []));
+    if (!ctx.run && has(q, /\b(plus lent\w*|ralenti\w*|moins vite|trop vite|trop rapide|plus vite|accelere\w*|plus rapide)\b/)) return done('Pendant un exercice, je peux régler la vitesse des notes. Pour apprendre plus tranquillement, ou plus vite, change ton allure.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
+    if (ctx.title && has(q, /^(commence\w*|lance\w*|demarre\w*|fais|on fait|go|reprends?|reprendre|continue\w*)?( moi)?( ma| la| une)? ?seance( du jour)?$/)) return cmd(ctx.over ? 'Ta séance du jour est faite. On continue un peu.' : 'C’est parti.', ctx.over ? 'next' : 'session');
     if (ctx.title && has(q, /^(continue\w*|on continue|suivant|la suite|passe\w* (au|a la) (suivante?|suite)|passage suivant)$/)) return cmd('On continue.', 'next');
     if (ctx.run && has(q, /^(recommence\w*|refais|on recommence|depuis le debut|reprends)( depuis le debut| au debut)?$/)) return cmd('On reprend au début.', 'again');
     if (has(q, /^(stop|pause|arrete|arrete toi|arreter)$/)) return cmd('Pause.', 'pause');
@@ -231,11 +249,27 @@ export function reply(text, ctx) {
     for (const [re, key, label] of [[/\bmetronome\b/, 'metro', 'Métronome'], [/\b(noms? des notes|noms?)\b/, 'names', 'Nom des notes'], [/\b(doigtes?|numeros? des doigts|chiffres)\b/, 'fingers', 'Numéros de doigts'], [/\b(voix|parler|parle)\b/, 'voice', 'Guide parlé']]) if (has(q, re) && (off || has(q, /\b(mets|met|mettre|active|activer|affiche|afficher|montre|remets|allume)\b/))) return { kind: 'do', text: `C’est fait. ${label} : ${off ? 'coupé' : 'activé'}.`, acts: [], run: act('', 'set', [key, !off]) };
   }
   if (has(q, /\b(cable|micro|usb|bluetooth|brancher|branche|connecter)\b/)) return done('Branche le câble dans la prise « USB to Host » du piano, puis dans ta tablette, et allume le piano. Sur iPad, il faut ouvrir Lexo Piano dans l’application gratuite MIDIWeb Browser. Tu peux aussi jouer au micro.', act('Choisir le câble ou le micro', 'source'));
+  if (has(q, /\bseances?\b/)) return done(SESSION, ...(ctx.title && !ctx.over ? [act(ctx.going ? 'Reprendre ma séance' : 'Commencer ma séance', 'session')] : []));
+  if (has(q, /\b(souvent|toujours|tout le temps|en general|chaque morceau|tous (mes|les) morceaux|reviens?|revient|points? faibles?|defauts?|habitudes?)\b/) && has(q, /\b(rate\w*|bloque\w*|trompe\w*|plante\w*|erreurs?|fautes?|coince\w*|accroche\w*|faibles?|defauts?|habitudes?|revient|du mal|galere)\b/)) return often(ctx);
+  if (ctx.title && has(q, /\b(exercices?|entraine\w*|entrainer)\b/) && !what) {
+    const g = GESTURE.find(([re]) => has(q, re))?.[1], side = has(q, /\bgauche\b/) ? 'L' : has(q, /\bdroite\b/) ? 'R' : null, h = g ? { kind: g, hand: g === 'both' ? null : side || ctx.habits?.find((x) => x.kind === g)?.hand || 'R' } : ctx.habits?.find((x) => !side || x.hand === side);
+    if (h) return done(`Deux minutes, pas plus. ${tellHabit({ ...h, rate: 0.2, usual: 0.2 }).split('. ').pop()}`, gymAct(h));
+    return done('Dis-moi ce qui te gêne, ou choisis :', ...['leap', 'chord', 'thumb'].map((kind) => gymAct({ kind, hand: side || 'R' })));
+  }
+  if (ctx.title && has(q, /\b(par coeur|sans aide)\b/) && has(q, /\b(je (le |la )?(sais|connais)|combien|ou j en suis|deja)\b/)) return done(ctx.hearts ? `${ctx.hearts > 1 ? `Tu sais ${ctx.hearts} passages` : 'Tu sais un passage'} par cœur, sur ${ctx.total}. Les autres y viendront : l’aide s’efface un peu plus à chaque révision.` : 'Pas encore. Un passage est su par cœur quand tu l’as joué sans aucune aide, deux jours différents. L’aide s’efface un peu plus à chaque révision.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
   const hand = has(q, /\bmain gauche\b/) ? 'L' : has(q, /\bmain droite\b/) ? 'R' : has(q, /\b(deux mains|mains ensemble)\b/) ? 'both' : null;
   if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
 
   const bar = q.match(/\bmesures? (\d+)\b/);
   if (bar && ctx.title && !what) { const m = +bar[1]; return m >= 1 && m <= ctx.measures ? done(`Mesure ${m}${hand ? `, ${HAND[hand]}` : ''}.`, act(`Travailler la mesure ${m}`, 'measure', { m: m - 1, hand })) : done(`${ctx.title} va de la mesure 1 à la mesure ${ctx.measures}.`); }
+
+  // un peu plus dur que ce qu'on sait déjà jouer, ou à son niveau
+  if (has(q, /\b(un peu plus (dur|difficile)|plus (dur|difficile)s?|a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/) && !what) {
+    const l = (ctx.harder || []).map((x) => songs.find((s) => s.id === x.id)).filter(Boolean);
+    if (l.length) return done('Juste un peu au-dessus de ce que tu sais déjà jouer :', ...l.slice(0, 3).map(open));
+    const at = songs.find((s) => s.title === ctx.title), k = at?.d, up = k === undefined ? [] : songs.filter((s) => s.d > k).sort((a, b) => a.d - b.d).slice(0, 3);
+    if (up.length) return done(`Un peu plus dur que ${ctx.title} :`, ...up.map(open));
+  }
 
   const mood = MOOD.find((m) => has(q, m[0])), ask = has(q, /\b(propose\w*|recommande\w*|conseille\w*|suggere\w*|idee|idees|quel morceau|quoi jouer|que jouer|un morceau|des morceaux|une musique|des musiques|des sons|un son|autre morceau|apres|ensuite|prochain)\b/);
   const hits = findSongs(text, songs), wants = has(q, /\b(ajoute\w*|mets|mettre|met|veux|voudrais|aimerais|tu as|t as|as tu|cherche\w*|joue moi|jouer|apprendre|ouvre|ouvrir|lance\w*|trouve\w*|ecouter|ecoute|request|demande|connais|jouer)\b/), generic = has(q, /\b(morceau|morceaux|musiques?|chansons?|sons?|trucs?|noel|chose)\b/);
@@ -261,7 +295,7 @@ export function reply(text, ctx) {
   }
 
   // où ça bloque, où on en est
-  if (has(q, /\b(progres|progresse|avancement|pourcent|pourcentage)\b|\bje joue (bien|mal)\b|\bou (j en suis|en suis je|j en etais)\b|\bcombien (il me reste|de passages)\b/)) return ctx.title ? done(`${ctx.title} : ${ctx.pct || 0} % appris, ${ctx.learned} passage${ctx.learned > 1 ? 's' : ''} sur ${ctx.total}.${ctx.fixed?.length ? ` Tu as déjà réglé ${ctx.fixed.length > 1 ? `${ctx.fixed.length} endroits difficiles` : `la mesure ${ctx.fixed[0].m + 1}`}.` : ''}`, ...(ctx.next ? [act(ctx.next, 'next')] : [])) : done('Ouvre un morceau, et je te dirai où tu en es.', act('Choisir un morceau', 'list'));
+  if (has(q, /\b(progres|progresse|avancement|pourcent|pourcentage)\b|\bje joue (bien|mal)\b|\bou (j en suis|en suis je|j en etais)\b|\bcombien (il me reste|de passages)\b/)) return ctx.title ? done(`${ctx.title} : ${ctx.pct || 0} % appris, ${ctx.learned} passage${ctx.learned > 1 ? 's' : ''} sur ${ctx.total}${ctx.hearts ? `, dont ${ctx.hearts > 1 ? `${ctx.hearts} sus` : 'un su'} par cœur` : ''}.${ctx.due ? ` ${ctx.due > 1 ? `${ctx.due} passages sont` : 'Un passage est'} à rejouer aujourd’hui.` : ''}${ctx.fixed?.length ? ` Tu as déjà réglé ${ctx.fixed.length > 1 ? `${ctx.fixed.length} endroits difficiles` : `la mesure ${ctx.fixed[0].m + 1}`}.` : ''}`, ...(ctx.next ? [act(ctx.next, 'next')] : [])) : done('Ouvre un morceau, et je te dirai où tu en es.', act('Choisir un morceau', 'list'));
   if (has(q, /\bpourquoi\b/) && has(q, /\b(bloque\w*|arrive|rate\w*|hesite\w*|dur|difficile|accroche|coince)\b/) && ctx.weak?.length) { const w = ctx.weak[0], [a, b] = explain(reason(ctx.song, w.spot)); return { kind: 'talk', text: `${place(w.spot, ctx.two)}. ${a} ${b}`, acts: [spotAct(w)] }; }
   const tip = ADVICE.slice(1).find((x) => has(q, x[0]));
   if (tip && (how || !has(q, /\b(refaire|retravailler)\b/)) && !what) return talk(tip[1], ...(ctx.weak?.length ? [spotAct(ctx.weak[0])] : []));
@@ -283,9 +317,11 @@ export function reply(text, ctx) {
 export function brief(ctx) {
   const weak = (ctx.weak || []).map((w) => { const [a, b] = explain(reason(ctx.song, w.spot)); return `- ${place(w.spot, ctx.two)} : ${a} Conseil : ${b}${w.last ? ` Hésitation : ${sec(w.last)}.` : ''}`; });
   return `Tu es le prof de piano de l'application Lexo Piano. Tu parles à la personne en français simple, tu la tutoies, sans deviner son genre. Réponds en 1 à 4 phrases courtes, sans markdown, sans emoji. Sois concret : dis exactement quoi faire. N'invente rien sur sa façon de jouer : tu ne connais que ce qui est écrit ici, et tu ne vois pas ses mains. En cas de douleur, dis d'arrêter et de voir un médecin si ça dure.
-Dans l'application, le morceau attend toujours la personne à chaque note. Étapes d'un passage : main droite, main gauche, les deux mains, plus fluide.
+Dans l'application, le morceau attend toujours la personne à chaque note. Étapes d'un passage : main droite, main gauche, les deux mains (d'abord les notes où elles se retrouvent, puis l'essentiel, puis tout), un peu plus fluide, puis sans l'aide de l'écran. L'aide s'efface un peu plus à chaque révision, un autre jour ; si la personne bloque, la note revient. Un passage est su par cœur quand il a été joué sans aucune aide deux jours différents.
+Une séance dure un quart d'heure : 2 minutes sur ce qui accrochait, 8 de nouveau, 3 de révision mélangée, 2 pour le plaisir. Au-delà, mieux vaut s'arrêter et revenir le lendemain.
 Tu peux proposer un bouton avec l'outil « proposer » (au plus trois), seulement si c'est utile. N'annonce jamais avoir lancé quelque chose : la personne touche le bouton.
-${ctx.title ? `Morceau ouvert : ${ctx.title}${ctx.by ? ` (${ctx.by})` : ''}, ${ctx.pct || 0} % appris, ${ctx.learned} passages sur ${ctx.total}.\nEndroits où ça accroche :\n${weak.join('\n') || 'aucun repéré'}` : 'Aucun morceau ouvert.'}
+${ctx.title ? `Morceau ouvert : ${ctx.title}${ctx.by ? ` (${ctx.by})` : ''}, ${ctx.pct || 0} % appris, ${ctx.learned} passages sur ${ctx.total}.\nEndroits où ça accroche :\n${weak.join('\n') || 'aucun repéré'}${ctx.hearts ? `\nPassages sus par cœur : ${ctx.hearts}.` : ''}` : 'Aucun morceau ouvert.'}
+Ce qui revient dans tous ses morceaux : ${ctx.habits?.length ? ctx.habits.slice(0, 3).map((h) => `${habitName(h)} (geste ${h.kind}, main ${h.hand || 'les deux'})`).join(', ') : 'pas encore assez joué pour le dire'}.
 Morceaux disponibles (identifiant : titre, auteur, niveau de 1 à 4) :
 ${(ctx.songs || []).map((s) => `${s.id} : ${s.title}${s.by ? `, ${s.by}` : ''}${s.lv ? `, ${s.lv}` : ''}`).join('\n')}
 Un autre morceau ne peut être ajouté que par la personne, avec un fichier MIDI ou MusicXML.`;

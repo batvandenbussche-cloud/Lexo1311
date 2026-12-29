@@ -35,7 +35,7 @@ test('chaque habitude a son exercice : court, jouable, dans l’étendue du pian
   const s = buildSong(piece('nocturne-2'));
   for (const kind of Object.keys(HABITS)) for (const hand of ['R', 'L']) for (const spot of [null, { a: 8, b: 12, at: 9, hand, m: 2 }, { a: 20, b: 24, at: 21.5, hand, m: 5 }]) {
     const x = exercise(kind, hand, { song: s, spot }), t = buildSong(x.raw, { hands: x.hands }); addFingers(t);
-    assert.ok(t.measures.length >= 7 && t.measures.length <= 12, `${kind} ${t.measures.length}`); assert.ok(t.notes.length >= 16); assert.ok(t.notes.every((n) => n.midi >= 21 && n.midi <= 108 && n.f >= 1 && n.f <= 5), `${kind} ${hand}`);
+    assert.ok(t.measures.length >= 5 && t.measures.length <= 10 && t.notes.length <= 60, `${kind} ${t.measures.length}`); assert.ok(new Set(t.notes.map((n) => n.beat)).size <= 34, `${kind} : deux minutes, pas plus`); assert.ok(t.notes.length >= 16); assert.ok(t.notes.every((n) => n.midi >= 21 && n.midi <= 108 && n.f >= 1 && n.f <= 5), `${kind} ${hand}`);
     if (kind !== 'both') assert.ok(t.notes.every((n) => n.hand === hand)); else assert.ok(['R', 'L'].every((h) => t.notes.some((n) => n.hand === h)));
     for (let i = 0; i < t.notes.length; i++) { const c = t.notes.filter((n) => n.hand === t.notes[i].hand && Math.abs(n.beat - t.notes[i].beat) < 0.03).map((n) => n.midi); assert.ok(Math.max(...c) - Math.min(...c) <= 16, `${kind} ${hand}`); }
     assert.ok(makePassages(t).length <= 6); assert.ok(x.title);

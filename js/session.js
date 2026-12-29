@@ -5,14 +5,13 @@ import { habitName } from './profile.js';
 
 export const PARTS = [
   { k: 'warm', name: 'Échauffement', min: 2, tip: 'On s’échauffe.' },
-  { k: 'new', name: 'Du nouveau', min: 8, tip: 'Maintenant, du nouveau.' },
+  { k: 'new', name: 'Du nouveau', min: 8, tip: 'On avance dans le morceau.' },
   { k: 'mix', name: 'On mélange', min: 3, tip: 'On mélange : tu rejoues ce que tu connais, dans le désordre.' },
   { k: 'fun', name: 'Pour le plaisir', min: 2, tip: 'Pour finir, joue pour le plaisir. Je ne note rien.' },
 ];
 const FUN = 3, MOST = 6; // au plus six passages rejoués dans une séance
 const FEW = 15;          // secondes : moins que ça, on ne commence plus rien dans cette partie
 const COLD = 90;         // on ne commence pas un passage tout neuf avec moins que ça
-const mean = (l) => l.reduce((a, x) => a + x, 0) / (l.length || 1);
 const s = (n) => (n > 1 ? 's' : '');
 
 export class Session {
@@ -31,13 +30,14 @@ export class Session {
   tick(sec) { if (!this.over && this.k < PARTS.length) this.t[this.k] += sec; }
   // une étape qui n'en finit pas : on la laisse là, elle reprendra demain
   get late() { return this.k < FUN && this.t[this.k] > this.limit[this.k] * 1.5 + 30; }
-  // ça allait bien, et d'un coup plus rien ne va : c'est de la fatigue
-  get weary() { const l = this.scores, n = l.length; return !this.tired && this.k < FUN && this.total >= 360 && n >= 6 && l.slice(-3).every((v) => v < 60) && mean(l.slice(0, -3)) > 80; }
+  // la même étape allait bien, et trois fois de suite plus rien ne va : c'est de la fatigue, pas une difficulté
+  get weary() { const last = this.scores.slice(-3), key = last[0]?.[0]; return !this.tired && this.k < FUN && this.total >= 360 && last.length === 3 && last.every(([k, v]) => k === key && v < 60) && this.scores.slice(0, -3).some(([k, v]) => k === key && v >= 80); }
 
   did(part, kind) { return this.done.some((d) => d.part === part && (!kind || d.kind === kind)); }
-  // ce qui vient d'être fait. score : la dernière note, ou null
-  mark(it, { score = null, learned = false, held = false } = {}) { this.done.push({ part: it.part, kind: it.kind, id: it.id, ...(it.p ? { i: it.p.i } : {}), ...(it.step ? { step: it.step } : {}), ...(learned ? { learned } : {}), ...(held ? { held } : {}), ...(it.review ? { review: true } : {}) }); if (score !== null) this.score(score); }
-  score(v) { this.scores.push(v); }
+  // ce qui vient d'être fait
+  mark(it, { learned = false, held = false } = {}) { this.done.push({ part: it.part, kind: it.kind, id: it.id, ...(it.p ? { i: it.p.i } : {}), ...(it.step ? { step: it.step } : {}), ...(learned ? { learned } : {}), ...(held ? { held } : {}), ...(it.review ? { review: true } : {}) }); }
+  // la note d'un essai, et de quelle étape
+  score(v, key) { this.scores.push([key, v]); }
 
   // la suite : { part, first : première chose de cette partie, kind, id, … }, ou null quand c'est fini
   next(now = Date.now()) {

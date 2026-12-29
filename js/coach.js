@@ -161,7 +161,8 @@ export function fluency(log, two = false) {
   if (l.length >= 8) { const top = l.reduce((a, e) => (e.wait > a.wait ? e : a)); l = l.filter((e) => e !== top); } // une seule distraction ne compte pas
   const want = l.reduce((a, e) => a + e.want, 0), wait = l.reduce((a, e) => a + Math.min(4, e.wait), 0), mean = wait / l.length, pace = want / (want + wait);
   const ease = two ? 1.25 : 1, slow = l.filter((e) => e.slow).length / l.length;
-  return { pace, wait: mean, known: mean <= 0.8 * ease && (pace >= 0.3 / ease || mean <= 0.35 * ease) && slow <= 0.12 };
+  // sur des notes longues, une seconde ou deux d'attente pèsent moins : aux deux tiers de la vitesse, c'est su
+  return { pace, wait: mean, known: ((pace >= 0.66 && mean <= 2 * ease) || (mean <= 0.8 * ease && (pace >= 0.3 / ease || mean <= 0.35 * ease))) && slow <= 0.12 };
 }
 // la vitesse à laquelle faire avancer les notes : un peu moins que celle que la personne vient de tenir
 const startAt = (pace, top) => Math.max(SLOW, Math.min(top, Math.floor(pace * 0.9 * 20 + 0.01) / 20));
@@ -195,8 +196,8 @@ export function fragments(song, p, hands, only = null) {
     if (many > 10 && many / sec > 3.5 && cut > m.beat && cut < m.beat + m.len && count(m.beat, cut) > 2 && count(cut, m.beat + m.len) > 2) units.push([m.beat, cut], [cut, m.beat + m.len]);
     else units.push([m.beat, m.beat + m.len]);
   }
-  // un silence ou deux notes isolées se rattachent au fragment voisin
-  for (let i = 0; i < units.length;) { if (units.length > 1 && count(...units[i]) < 3) { if (i) { units[i - 1][1] = units[i][1]; units.splice(i, 1); } else { units[1][0] = units[0][0]; units.shift(); } } else i++; }
+  // un silence ou quelques notes isolées se rattachent au fragment voisin : un petit bout reste un vrai bout de musique
+  for (let i = 0; i < units.length;) { if (units.length > 1 && count(...units[i]) < 6) { if (i) { units[i - 1][1] = units[i][1]; units.splice(i, 1); } else { units[1][0] = units[0][0]; units.shift(); } } else i++; }
   // trois fragments au plus : au-delà, on réunit les deux voisins les plus courts
   while (units.length > 3) { let k = 0; for (let i = 1; i < units.length - 1; i++) if (units[i + 1][1] - units[i][0] < units[k + 1][1] - units[k][0] - 0.01) k = i; units[k][1] = units[k + 1][1]; units.splice(k + 1, 1); }
   const n = units.length, end = units[n - 1][1], whole = [units[0][0], end];
@@ -261,6 +262,7 @@ export class Drill {
     this.only = p && (step === 'meet' || step === 'light') ? pick(song, p, step).ids : null;
     const { units, plan } = p ? fragments(song, p, this.hands, this.only) : { units: [], plan: [null] };
     this.units = units;
+    this.short = !!p && this.hands !== 'both' && new Set(song.notes.filter((n) => n.hand === this.hands && n.m >= p.a && n.m <= p.b).map((n) => Math.round(n.t * 25))).size <= 8;
     this.whole = plan[plan.length - 1]; this.parts = plan.slice(0, -1);
     this.rate = this.flow ? rate ?? FROM[step] : 1; this.start = this.rate;
     // on ne vise pas tout de suite la vitesse finale : elle vient aux révisions
@@ -270,7 +272,7 @@ export class Drill {
     this.need = way < 2 && ['R', 'L', 'both'].includes(step) ? 2 : 1; this.wins = 0;
     this.solo = step === 'alone'; this.fade = this.solo ? veil : 0;
     this.stage = 'try'; this.k = -1; this.here = 0; this.tries = 0; this.scores = [];
-    this.side = []; this.fixes = []; this.slow = null; // endroits déjà repris dans cette séance
+    this.side = []; this.fixes = []; this.slow = null; this.wait = null; // endroits déjà repris dans cette séance
     if (spot) this.detour(spot);
     else if (zoom && this.parts.length) this.split();
   }
@@ -309,7 +311,7 @@ export class Drill {
   pushSide(score, ease) {
     const t = this.task;
     t.tries++;
-    if (score >= PASS && ease && !ease.known && t.tries < 3) return { do: 'more' };
+    if (score >= PASS && ease && !ease.known && t.tries < 2) return { do: 'more' };
     if (score >= PASS) { this.side.shift(); return { do: this.task?.kind || 'back' }; }
     if (t.tries >= 3) { this.skip(); return { do: 'leave' }; } // on ne s'acharne pas
     return t.tries === 2 ? { do: 'model' } : { do: 'again' };
@@ -321,6 +323,9 @@ export class Drill {
     if (this.task) return this.pushSide(score, ease);
     if (this.step === 'tap') return this.pushTap(score);
     if (this.solo) return this.pushAlone(score, spot);
+    if (this.only) return this.pushBridge(score, known);
+    const wait = ease?.wait ?? null, better = wait !== null && this.wait !== null && wait < this.wait * 0.8; // elle cherche moins ses notes que la fois d'avant
+    this.wait = wait;
     const stuck = this.stuck(spot);
     // ou un arrêt net au milieu d'un passage qui vient bien : on ne passe pas à la suite en le laissant
     const stop = known && !this.flow && spot?.why === 'slow' && spot.wait >= STOP;
@@ -329,11 +334,12 @@ export class Drill {
     this.here++;
     if (this.stage === 'parts') {
       if (score < PASS && this.here < 2) return { do: 'again' };
-      if (score >= PASS && !known && this.here < 3) return { do: 'more' };
+      if (score >= PASS && !known && this.here < 2) return { do: 'more' }; // le tout reviendra juste après : inutile d'insister ici
       this.skip();
       return { do: this.stage === 'last' ? 'join' : 'next' };
     }
-    const last = this.stage === 'last', cap = last ? 4 : 5;
+    // une main qui n'a que quelques notes se retient vite : inutile d'y passer cinq fois
+    const last = this.stage === 'last', cap = this.short ? 3 : last ? 4 : 5;
     if (score >= SURE && known) {
       // du premier coup et sans une hésitation : c'était déjà su
       if (++this.wins >= this.need || (this.tries === 1 && score >= 95) || this.here >= cap) return { do: 'done', score };
@@ -348,7 +354,7 @@ export class Drill {
     if (score >= PASS && !known) {
       // notes justes, mais cherchées : on refait ; si ça reste lent, par petits bouts
       if (!last && this.here >= 2 && ease.wait > 1 && this.parts.length) { this.split(); return { do: 'split' }; }
-      return { do: 'more' };
+      return { do: 'more', better, end: this.here + 1 >= cap };
     }
     if (last && score < 60) return { do: 'done', score, soft: true };
     if (score >= 40 && this.detour(spot)) return { do: 'spot', spot };
@@ -359,6 +365,8 @@ export class Drill {
     return { do: 'split' };
   }
   lose() { this.wins = 0; if (!this.solo) this.fade = 0; }
+  // une étape entre une main et deux : trois essais au plus, sans s'arrêter sur les détails, puisque tout revient juste après
+  pushBridge(score, known) { this.here++; return this.here >= 3 || (score >= PASS && known) ? { do: 'done', score } : { do: score >= PASS ? 'more' : this.here === 2 ? 'model' : 'again' }; }
   // le rythme seul : score dit s'il ressemble à celui de la partition. Trois essais au plus, jamais d'échec
   pushTap(score) { this.here++; return score >= 75 || this.here >= 3 ? { do: 'done', score } : { do: this.here === 1 ? 'beat' : 'model' }; }
   // sans aide : si elle revient trop souvent, on remontre un peu plus de partition. Trois essais au plus : la nuit fera le reste
@@ -478,8 +486,8 @@ export class Coach {
     const n = this.open()[0] || { whole: true };
     return !n.whole && !this.begun(n.p) && this.enough(now) ? { ...n, enough: true } : n;
   }
-  // la plus longue suite de passages sus, pour se faire plaisir : au plus une minute et quart de musique
-  run(max = 75) {
+  // la plus longue suite de passages sus, pour se faire plaisir : trois quarts de minute de musique, donc une à deux minutes de jeu
+  run(max = 45) {
     let best = null;
     for (let a = 0, b; a < this.passages.length; a = b + 1) {
       let sec = 0;

@@ -5,13 +5,18 @@ import { Piano } from './audio.js';
 import { MidiInput, MicInput, midiSupported } from './inputs.js';
 import { Engine } from './engine.js';
 import { View } from './view.js';
-import { Coach, Drill, STEPS, GOAL, weakSpot, fluency } from './coach.js';
+import { Coach, Drill, STEPS, GOAL, VEILS, fluency, learntIn, weakSpot } from './coach.js';
 import { addFingers } from './fingers.js';
 import { CATALOG } from './catalog.js';
 import { decode } from './catalog-format.js';
 import { info, coverOf, sceneOf, picture, fromPhoto } from './cover.js';
 import * as store from './store.js';
 import { explain, plain, reason } from './prof.js';
+import { advise, forces } from './beauty.js';
+import { compare, extract, sound } from './rhythm.js';
+import { habitName, habits, learn, nextUp, tellHabit } from './profile.js';
+import { exercise } from './gym.js';
+import { PARTS, Session } from './session.js';
 import { chat } from './chat.js';
 import { attach, prepare, quiet, speak, speaking } from './voice.js';
 
@@ -19,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 const { prefs } = store;
 const piano = new Piano();
 const view = new View($('cv'));
-const settings = { view: 'both', names: true, fingers: true, accomp: true, metro: false, tick: true, voice: true, vol: 1.5, source: null, ...prefs.get('settings2', {}) };
+const settings = { view: 'both', names: true, fingers: true, accomp: true, metro: false, tick: true, voice: true, vol: 1.5, source: null, way: 0, ...prefs.get('settings2', {}) };
 const saveSettings = () => prefs.set('settings2', settings);
 const ICON = {
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
@@ -32,19 +37,25 @@ const ICON = {
   tempo: 'M8 4h8l3 16H5zM12 16l5-9M7 16h10',
   link: 'M10 14a4 4 0 005.700 0l3-3a4 4 0 00-5.700-5.700l-1 1M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1',
   check: 'M5 12.500l4.500 4.500L19 7.500', plus: 'M12 5v14M5 12h14',
+  tap: 'M9.500 13V7.500a1.700 1.700 0 013.400 0V12l4.300 1.100a1.900 1.900 0 011.400 2.200L17.700 21h-7.200l-3.600-4.500a1.600 1.600 0 012.300-2.200M5.500 9.500a6 6 0 0111.500-3',
+  alone: 'M3.500 3.500l17 17M10.400 10.500a2.700 2.700 0 003.700 3.800M9.300 5.900A9.600 9.600 0 0112 5.500c6.300 0 10 6.500 10 6.500a17 17 0 01-2.900 3.600M6.200 7.600A16.300 16.300 0 002 12s3.700 6.500 10 6.500a9.600 9.600 0 003.900-.800',
+  gym: 'M4 9.500v5M7 7v10M7 12h10M17 7v10M20 9.500v5', heart: 'M12 20s-7.500-4.500-7.500-10A4.200 4.200 0 0112 7.200 4.200 4.200 0 0119.500 10c0 5.500-7.500 10-7.500 10z',
+  mix: 'M4 7h3c5 0 5 10 10 10h3M4 17h3c1.600 0 2.700-1 3.500-2.300M13.500 9.300C14.300 8 15.400 7 17 7h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500',
 };
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p); return s; }
 function el(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }
-const S = { rec: null, model: null, sel: 0, run: null };
+const S = { rec: null, model: null, sel: 0, run: null, ses: null, item: null };
 
 // --- messages ---------------------------------------------------------------
 let sayT;
-function say(t, ms = 2600) { const s = $('say'); s.textContent = t; s.style.top = `${(view.mode === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); else guide(t); }
+function say(t, ms = 2600) { const s = $('say'); s.textContent = t; s.style.top = `${(view.look === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); else guide(t); }
 // les consignes sont dites à voix haute, jamais pendant que l'on joue : le micro entendrait la voix
 function guide(t) { if (settings.voice && S.run && !S.run.concert && !S.run.free && !eng.playing) speak(t); }
 // fait f après ms, et après la fin de la phrase
 function then(f, ms) { clearTimeout(S.auto); S.auto = setTimeout(() => (speaking() ? then(f, 150) : f()), ms); }
 function hush() { $('say').classList.remove('on'); }
+// le temps de lire une consigne avant que ça démarre ; avec la voix, on attend de toute façon qu'elle ait fini
+const reading = (t, min = 1200) => (settings.voice ? min : Math.max(min, Math.min(7000, 900 + 42 * t.length)));
 function sheet(d) { if (d.open) d.close('no'); d.returnValue = 'no'; d.showModal(); return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true })); }
 async function ask({ title, text = '', ok = 'D’accord', no = 'Annuler', input }) {
   $('a-title').textContent = title; $('a-text').textContent = text; $('a-ok').textContent = ok;
@@ -84,7 +95,9 @@ async function modelOf(rec) {
   const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
   const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
   addFingers(song);
-  const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level) };
+  const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level, settings.way) };
+  // le nouveau appris aujourd'hui dans les autres morceaux compte aussi : la journée est la même
+  m.coach.elsewhere = (now) => records().reduce((a, r) => a + (r.id === rec.id ? 0 : learntIn(r.stats.coach?.[r.opt.level || 'full'], now)), 0);
   models.set(rec.id, m);
   return m;
 }
@@ -93,15 +106,15 @@ const pic = (rec, cls = '') => { const i = el('img', { className: `cover ${cls}`
 function map(node, m, sel) {
   const c = m.coach;
   node.replaceChildren(...c.passages.map((p, i) => {
-    const b = el('button', { type: 'button', textContent: i + 1, className: [i === sel && 'sel', p.hard === 2 && 'hard', p.same !== null && 'twin'].filter(Boolean).join(' ') }), v = Math.round(c.progress(p) * 100);
+    const b = el('button', { type: 'button', textContent: i + 1, className: [i === sel && 'sel', p.hard === 2 && 'hard', p.same !== null && 'twin', c.heart(p) && 'heart'].filter(Boolean).join(' ') }), v = Math.round(c.progress(p) * 100);
     b.style.setProperty('--p', `${v}%`);
-    b.setAttribute('aria-label', `Passage ${i + 1}, ${v} % appris${p.hard === 2 ? ', difficile' : ''}`);
+    b.setAttribute('aria-label', `Passage ${i + 1}, ${c.heart(p) ? 'su par cœur' : `${v} % appris`}${p.hard === 2 ? ', difficile' : ''}`);
     b.onclick = () => { S.sel = i; songPage(); document.querySelector('.next').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     return b;
   }));
 }
 const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)}\u00a0min\u00a0${String(Math.round(s % 60)).padStart(2, '0')}`);
-const save = (rec = S.rec) => { if (!rec) return null; if (S.model?.rec === rec) rec.pct = pct(S.model); return store.put(rec); };
+const save = (rec = S.rec) => { if (!rec || rec.kind === 'gym') return null; if (S.model?.rec === rec) rec.pct = pct(S.model); return store.put(rec); };
 
 // le nom de la prochaine chose à faire, et comment la lancer
 const nextName = (n) => (n.whole ? 'Jouer le morceau en entier' : n.section ? `Passages ${n.section.a + 1} à ${n.section.b + 1} d’un trait` : n.review ? `Réviser le passage ${n.p.i + 1}` : `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`);
@@ -150,38 +163,116 @@ for (const b of document.querySelectorAll('.tabs [data-v]')) b.onclick = () => g
 $('brand').onclick = (e) => { e.preventDefault(); goTab('now'); };
 $('nav-add').onclick = () => $('file').click();
 const TINT = { R: 'var(--right)', Rt: 'var(--right)', L: 'var(--left)', Lt: 'var(--left)' };
-const stepIcon = (s) => ({ listen: ICON.listen, R: ICON.hand, L: ICON.hand, Rt: ICON.tempo, Lt: ICON.tempo, both: ICON.both, tempo: ICON.tempo, link: ICON.link }[s]);
+const stepIcon = (s) => ({ listen: ICON.listen, R: ICON.hand, L: ICON.hand, Rt: ICON.tempo, Lt: ICON.tempo, meet: ICON.both, light: ICON.both, both: ICON.both, tap: ICON.tap, tempo: ICON.tempo, link: ICON.link, alone: ICON.alone, spot: ICON.gym, gym: ICON.gym, mix: ICON.mix, fun: ICON.heart }[s]);
 function badge(s, done) { const i = el('i', {}, svg(done ? ICON.check : stepIcon(s))); if (TINT[s] && !done) i.style.setProperty('--c', TINT[s]); if (s === 'R' && !done) i.style.transform = 'scaleX(-1)'; return i; }
+
+// --- la séance du jour ------------------------------------------------------------
+// La séance commencée aujourd'hui, si elle n'est pas finie : elle se reprend là où elle en était
+const today = () => new Date().toDateString();
+const kept = () => { const k = prefs.get('session', null); return k?.day === today() && records().some((r) => r.id === k.id) ? k : null; };
+const keepSession = () => { if (S.ses) prefs.set('session', S.ses.save()); };
+// ce qui accroche d'un morceau à l'autre. Un exercice fait hier ou aujourd'hui n'est pas proposé de nouveau
+const habitsNow = () => habits(records().map((r) => r.stats.hab));
+function toDrill() { const done = prefs.get('gym', {}); return habitsNow().find((h) => Date.now() - (done[`${h.kind}:${h.hand}`] || 0) > 40 * 36e5) || null; }
+// les autres morceaux dont un passage est à rejouer aujourd'hui
+const isDue = (r, now = Date.now()) => Object.entries(r.stats.coach?.[r.opt.level || 'full'] || {}).some(([k, g]) => /^\d+$/.test(k) && (g?.due ?? (g?.done?.tempo ? (g.u || 0) + 3 * 864e5 : Infinity)) <= now);
+async function company(rec, all) {
+  const out = [{ id: rec.id, coach: (await modelOf(rec)).coach }];
+  if (all) for (const r of records()) { if (out.length > 4) break; if (r.id === rec.id || !r.used || !isDue(r)) continue; try { out.push({ id: r.id, coach: (await modelOf(r)).coach }); } catch { /* il attendra */ } }
+  return out;
+}
+async function planFor(rec, all) { const k = kept(); return new Session(await company(rec, all), toDrill(), { saved: k && k.id === rec.id && !k.over ? k : null }); }
+const PART_ICON = (x) => (x.k === 'mix' ? 'mix' : x.k === 'fun' ? 'fun' : x.it.kind === 'step' ? x.it.step : x.it.kind === 'spot' || x.it.kind === 'gym' ? x.it.kind : 'link');
+function drawPlan(rec, ses) {
+  const l = ses.outline(), k = ses.total > 5;
+  $('day-title').textContent = k ? 'Ta séance, la suite' : 'Ta séance';
+  $('day-min').textContent = `Environ ${l.reduce((t, x) => t + x.min, 0)} minutes`;
+  $('todo').replaceChildren(...l.map((x) => {
+    const b = el('button', { type: 'button' }, badge(PART_ICON(x)), el('span', {}, el('b', { textContent: x.name }), el('small', { textContent: x.text })), el('em', { textContent: `${x.min} min` }));
+    b.onclick = () => startSession(rec, x.i);
+    return el('li', {}, b);
+  }));
+}
+function drawHabit() {
+  const h = habitsNow()[0];
+  $('habit').hidden = !h;
+  if (!h) return;
+  $('habit-line').textContent = tellHabit(h);
+  $('habit-go').onclick = async () => { ready(); const r = records().find((x) => x.used); if (r) { await openSong(r, true); startGym(h); } };
+}
+// à quelle allure apprendre : demandé une fois, avant la première séance, puis réglable
+const WAY = [
+  ['Tranquille', 'Deux passages nouveaux par jour, par toutes petites étapes. Le plus sûr pour bien retenir.'],
+  ['Normale', 'Quatre passages nouveaux par jour. Pour quelqu’un qui joue déjà un peu.'],
+  ['Rapide', 'Autant de passages que tu veux, avec moins de répétitions. Pour quelqu’un qui joue bien.'],
+];
+function setWay(v) {
+  settings.way = v; saveSettings();
+  for (const m of models.values()) m.coach.setWay(v);
+  S.model?.coach.setWay(v);
+}
+async function askWay() {
+  let picked = null;
+  $('ways').replaceChildren(...WAY.map(([t, d], k) => {
+    const b = el('button', { type: 'button', className: k === settings.way ? 'on' : '' }, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
+    b.setAttribute('aria-pressed', k === settings.way);
+    b.onclick = () => { picked = k; $('way').close('ok'); };
+    return b;
+  }));
+  await sheet($('way'));
+  prefs.set('way-asked', true);
+  if (picked !== null && picked !== settings.way) { setWay(picked); if (!$('home').hidden) await home(); else if (!$('song').hidden) songPage(); }
+}
+$('way-now').onclick = askWay;
+// from : la partie par laquelle commencer, si la personne l'a touchée
+async function startSession(rec, from = null) {
+  const wait = ready(); // dans le toucher lui-même, sinon le téléphone refuse le son
+  let ses;
+  if (!prefs.get('way-asked', false)) await askWay();
+  try { ses = await planFor(rec, true); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  await openSong(rec);
+  if (S.rec !== rec) return;
+  await Promise.race([wait, new Promise((r) => setTimeout(r, 1500))]);
+  if (from !== null) ses.k = Math.max(ses.k, from);
+  S.ses = ses;
+  advance();
+}
 
 let homeJob = 0;
 async function home() {
   const job = ++homeJob, recs = records(), at = new Map(recs.map((r) => [r.id, r]));
-  const mine = recs.filter((r) => r.kind !== 'ex' || r.used), started = recs.some((r) => r.used);
+  const mine = recs.filter((r) => r.kind !== 'ex' || r.used), started = recs.some((r) => r.used), k = kept();
   // progrès des fiches plus anciennes, qui ne le notaient pas encore
   for (const r of mine) if (r.pct === undefined && r.stats.coach) { try { r.pct = pct(await modelOf(r)); } catch { /* affiché sans progrès */ } }
-  const top = started ? recs[0] : at.get('clair-de-lune-b');
-  let m = null;
-  if (started) { try { m = await modelOf(top); } catch { /* la page du morceau dira pourquoi */ } }
+  const top = k && !k.over ? at.get(k.id) : started ? recs[0] : at.get('clair-de-lune-b');
+  let ses = null;
+  if (started) { try { ses = await planFor(top); } catch { /* la page du morceau dira pourquoi */ } }
   if (job !== homeJob) return;
-  const n = m?.coach.next();
-  $('hero-top').textContent = started ? 'Reprendre' : `${CATALOG.length} morceaux gratuits, et tes propres partitions`;
+  const over = !!k?.over, going1 = ses && !over;
+  $('hero-top').textContent = started ? (over ? 'Séance du jour faite' : 'Aujourd’hui') : `${CATALOG.length} morceaux gratuits, et tes propres partitions`;
   $('hero-title').textContent = started ? top.title : 'Apprends le morceau qui te fait rêver';
   $('hero-line').textContent = started ? [byline(top), top.pct ? `${top.pct} % appris` : ''].filter(Boolean).join(', ') : 'Une main à la fois, à ton rythme, jusqu’au bout.';
   $('hero-gauge').hidden = !top.pct; $('hero-gauge').style.setProperty('--p', `${top.pct || 0}%`);
-  $('hero-go').textContent = started ? 'Continuer' : 'Choisir un morceau';
-  $('hero-go').onclick = () => (started ? openSong(top) : goTab('all'));
+  $('hero-go').textContent = !started ? 'Choisir un morceau' : !going1 ? 'Continuer' : ses.total > 5 ? 'Reprendre ma séance' : 'Commencer ma séance';
+  $('hero-go').onclick = () => (going1 ? startSession(top) : started ? openSong(top) : goTab('all'));
+  $('hero-open').hidden = !going1; $('hero-open').onclick = () => openSong(top);
   $('hero-hear').onclick = () => { S.queue = null; listenTo(top, 'home'); };
   setBg($('hero-bg'), top);
   $('how').hidden = started;
-  $('day').hidden = !m;
-  if (m) $('todo').replaceChildren(...m.coach.today().map((t) => {
-    const b = el('button', { type: 'button' }, badge(t.whole || t.section ? 'link' : t.step), el('span', {}, el('b', { textContent: t.whole || t.section || t.review ? nextName(t) : STEPS[t.step].name }), el('small', { textContent: t.whole ? 'Du début à la fin, je t’attends' : t.section ? `Je t’attends à chaque note, environ ${m.coach.minutes(t.p, t.step)} min` : `Passage ${t.p.i + 1}, mesures ${t.p.a + 1} à ${t.p.b + 1}, environ ${m.coach.minutes(t.p, t.step)} min` })));
-    b.onclick = async () => { await openSong(top); startNext(t); };
-    return el('li', {}, b);
-  }));
+  // la séance finie, il reste la semaine : on voit qu'on a joué
+  $('day').hidden = !started; $('todo').hidden = $('way-now').hidden = !going1;
+  if (!going1) { $('day-title').textContent = over ? 'Séance du jour faite' : 'Ta semaine'; $('day-min').textContent = over ? 'Reviens demain : les passages d’aujourd’hui rentreront mieux après une nuit.' : ''; }
+  $('way-now').textContent = `Allure ${WAY[settings.way][0].toLowerCase()}`;
+  if (going1) {
+    drawPlan(top, ses);
+    // les révisions des autres morceaux demandent de les ouvrir : la page n'attend pas
+    if (recs.some((r) => r !== top && r.used && isDue(r))) planFor(top, true).then((x) => { if (job === homeJob) drawPlan(top, x); }, () => {});
+  }
+  drawHabit();
   const pick = (ids) => ids.map((id) => at.get(id)).filter(Boolean), going = mine.filter((r) => r !== top || r.kind !== 'ex');
   const scroll = [...$('shelves').querySelectorAll('.tiles')].map((u) => u.scrollLeft), kids = $('shelves').childElementCount;
-  $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
+  const harder = nextUp(recs.map((r) => ({ id: r.id, d: info(r)?.d, pct: r.pct || 0 })), 6).map((x) => at.get(x.id));
+  $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...(harder.length ? [shelf('Un peu plus dur, pour la suite', harder)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
   const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter une partition' }), el('small', { textContent: 'Fichier MIDI ou MusicXML' }));
   add.onclick = () => $('file').click();
@@ -285,7 +376,7 @@ function show(id) { for (const m of ['home', 'song', 'practice']) $(m).hidden = 
 async function openSong(rec, keep = false) {
   let m;
   try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
-  S.rec = rec; S.model = m;
+  dropSession(); S.rec = rec; S.model = m;
   if (!keep) { rec.used = Date.now(); save(); }
   try { sessionStorage.setItem('lexo.open', rec.id); } catch { /* sans importance */ }
   const n = m.coach.next();
@@ -298,7 +389,8 @@ const VERSIONS = { easy: 'La mélodie et une basse simple. Idéal pour commencer
 function songPage() {
   const { model: m, rec } = S, c = m.coach, p = c.passages[S.sel], n = c.next(), learned = c.toLearn().filter((x) => c.complete(x)).length, all = c.toLearn().length;
   $('song-title').textContent = rec.title;
-  $('song-line').textContent = n.whole ? 'Tu connais tous les passages. Bravo !' : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${all} appris, ${pct(m)} % du morceau` : all > 1 ? `${all} petits passages à apprendre, un par un` : 'Un seul petit passage à apprendre';
+  const byHeart = c.hearts(), heartLine = byHeart ? ` ${byHeart > 1 ? `${byHeart} passages sus` : '1 passage su'} par cœur.` : '';
+  $('song-line').textContent = n.whole ? `Tu connais tous les passages. Bravo !${heartLine}` : learned ? `${learned} passage${learned > 1 ? 's' : ''} sur ${all} appris, ${pct(m)} % du morceau.${heartLine}` : all > 1 ? `${all} petits passages à apprendre, un par un` : 'Un seul petit passage à apprendre';
   $('song-gauge').style.setProperty('--p', `${pct(m)}%`);
   $('song-by').textContent = info(rec) ? `${info(rec).by}, ${LEVELS[info(rec).lv].toLowerCase()}, ${clock(m.song.duration)}` : clock(m.song.duration);
   setBg($('song-bg'), rec);
@@ -323,16 +415,17 @@ function songPage() {
   else if (full && n.section && S.sel >= n.section.a && S.sel <= n.section.b) set(nextName(n), () => startNext(n), 'Tu connais chacun de ces passages. Les jouer à la suite prépare le morceau entier.');
   else if (full && n.review && !mine) set(nextName(n), () => startNext(n), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, 'Ce passage est appris. Touche une étape pour la refaire.');
-  else if (mine && n.review) set('Réviser ce passage', () => startStep(p, 'tempo'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
+  else if (mine && n.review) set('Réviser ce passage', () => startStep(p, 'alone'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
-  // le lendemain, on commence par l'endroit qui accrochait
-  const w = c.warm(), first = w && mine && !n.whole;
-  $('go-other').hidden = !first;
-  if (first) {
-    const seen = () => { c.data.warm = new Date().toDateString(); save(); };
-    set(`Commencer par la mesure ${w.spot.m + 1}`, () => { seen(); startSpot(w.p, w.spot); }, `La dernière fois, ça accrochait là${w.p.R && w.p.L ? `, ${HANDS[w.spot.hand]}` : ''}. ${explain(reason(m.song, w.spot))[0]}`);
-    $('go-other').onclick = () => { seen(); songPage(); };
-  }
+  // sur le chemin conseillé, le bouton lance la séance, qui sait par quoi commencer et quand s'arrêter
+  const k = kept(), open = k && k.id === rec.id && !k.over, over = k?.over && k.id === rec.id, here = n.whole ? S.sel === 0 : S.sel === n.p.i || mine;
+  const go = here && !over && (open || !n.enough);
+  $('go-other').hidden = !go;
+  if (go) {
+    const w = !open && c.warm();
+    $('go-other').textContent = n.whole ? 'Juste le morceau en entier' : `Juste : ${nextName(n).replace(/^Passage \d+ : /, '')}`; $('go-other').onclick = () => startNext(n);
+    set(open ? 'Reprendre ma séance' : 'Commencer ma séance', () => startSession(rec), w ? `On commence par la mesure ${w.spot.m + 1}, où ça accrochait la dernière fois${w.p.R && w.p.L ? `, ${HANDS[w.spot.hand]}` : ''}. ${explain(reason(m.song, w.spot))[0]}` : 'Un quart d’heure, par petites étapes. Je te dis quoi faire, et quand t’arrêter.');
+  } else if (here && !n.whole) $('go-why').textContent = n.enough ? 'Tu as appris assez de nouveau pour aujourd’hui. Tu peux continuer, mais le reste rentrera mieux demain.' : 'Ta séance du jour est faite. Tu peux t’arrêter là, ou continuer un peu.';
   const weak = c.weak();
   $('weak').hidden = !weak.length;
   $('weak-list').replaceChildren(...weak.map((w) => { const b = el('button', { type: 'button' }, el('b', { textContent: `Mesure ${w.spot.m + 1}${w.p.R && w.p.L ? `, ${HANDS[w.spot.hand]}` : ''}` }), el('small', { textContent: explain(reason(m.song, w.spot)).join(' ') })); b.onclick = () => { S.sel = w.p.i; startSpot(w.p, w.spot); }; return el('li', {}, b); }));
@@ -366,7 +459,7 @@ $('photo').onchange = async (e) => {
 function coverRow() { $('cover-now').src = coverOf(S.rec); $('cover-reset').hidden = !S.rec.cover; }
 $('cover-pick').onclick = () => $('photo').click();
 $('cover-reset').onclick = () => { delete S.rec.cover; save(); songPage(); coverRow(); };
-async function leaveSong() { S.rec = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
+async function leaveSong() { S.rec = S.ses = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
 $('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
 $('free').onclick = () => startFree('learn');
@@ -406,57 +499,173 @@ function enter(run) {
   $('freebar').hidden = $('strip').hidden = !run.free;
   $('player').hidden = $('seekrow').hidden = !run.concert;
   $('controls').hidden = $('source').hidden = !!run.concert;
-  $('drill').hidden = !run.drill; $('judge').hidden = true;
+  $('drill').hidden = !run.drill && !run.fun; $('judge').hidden = true;
   $('model').style.visibility = run.mode === 'listen' ? 'hidden' : '';
   show('practice');
   view.mode = settings.view; view.names = settings.names; view.fingers = settings.fingers;
-  view.labels = !run.concert; view.hands = run.hands;
+  view.labels = !run.concert; view.hands = run.hands; view.veil = run.drill?.veil || 0;
   if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
   view.setScene(null);
-  picture(m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
+  picture(run.look || m.rec).then((i) => { if (S.run === run) view.setScene(i); }, () => {});
   eng.pause();
-  eng.set({ mode: run.mode, hands: run.hands, rate: run.rate, loop: null, range: run.range || null, once: !run.free, flow: !!run.flow, accomp: !!run.free && settings.source !== 'mic' && settings.accomp, soft: false, metro: run.audition ? settings.tick : settings.metro });
+  eng.set({ ...aims(run), loop: null, range: run.range || null, once: !run.free, flow: !!run.flow, accomp: !!run.free && settings.source !== 'mic' && settings.accomp, soft: false, metro: run.audition ? settings.tick : settings.metro });
   eng.refresh(); eng.seek(eng.startT);
   focusAt = -1;
   view.setFocus(run.p ? m.song.notes.filter((n) => n.m >= run.from.a && n.m <= run.from.b && (run.hands === 'both' || n.hand === run.hands)) : null);
-  view.resize(); sizeStrip(); showRate(); showSource(); showDrill(); refreshPlay();
+  view.resize(); sizeStrip(); showRate(); showSource(); showDrill(); showSession(); refreshPlay();
   if (run.free) { setMode(run.mode); setHands(run.hands); }
-  if (run.tip) say(run.tip, 0); else hush();
+  const said = [run.lead, run.first ? 'Écoute d’abord le passage.' : run.tip].filter(Boolean).join(' ');
+  if (said) say(said, 0); else hush();
   // l'exercice démarre tout seul, après la consigne : rien à toucher
-  if (!run.concert && !run.free && run.mode !== 'listen' && settings.source !== 'self') follow(1200);
+  if (!run.concert && !run.free && (run.mode !== 'listen' || run.fun) && settings.source !== 'self') follow(reading(said));
+}
+// ce que le moteur attend de la personne : quelles notes, et ce que l'écran cache
+function aims(run) {
+  const d = run.drill;
+  return { mode: run.mode, hands: run.hands, rate: run.slowed ? 0.6 : run.rate, only: d?.only || null, veil: d?.veil || 0, tap: run.step === 'tap' ? run.tap : null };
+}
+// la touche où taper le rythme : celle qui revient le plus dans la mélodie
+function tapKey(song, p, hand) {
+  const count = new Map();
+  for (const n of song.notes) if (n.hand === hand && n.m >= p.a && n.m <= p.b && [0, 2, 4, 5, 7, 9, 11].includes(n.midi % 12)) count.set(n.midi, (count.get(n.midi) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (hand === 'L' ? 48 : 60);
 }
 function startStep(p, step, extra = {}) {
   const m = S.model, c = m.coach, q = c.passages[S.sel] && c.root(c.passages[S.sel]) === c.root(p) ? c.passages[S.sel] : p;
-  const st = STEPS[step], hands = st.hand || 'both', mode = step === 'listen' ? 'listen' : 'learn';
+  const tapped = step === 'tap' ? c.root(q).tap || (q.R ? 'R' : 'L') : null;
+  const st = STEPS[step], hands = tapped || st.hand || 'both', mode = step === 'listen' ? 'listen' : 'learn';
   const from = step === 'link' && q.i ? { ...q, a: c.passages[q.i - 1].a } : q; // enchaîner : on part du passage d'avant
-  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot, review: c.isDone(q, step) });
+  // sans écoute, la partition défile toute seule : la cacher davantage n'aurait pas de sens
+  const veil = Math.min(c.veil(q), settings.source === 'self' ? 2 : 4), self = settings.source === 'self', done = c.isDone(q, step);
+  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot, review: done, hand: tapped || undefined, veil, way: extra.again ? 2 : c.way });
+  // pour travailler le son, on reste à la vitesse où les notes viennent toutes seules
+  if (extra.care) drill.goal = drill.rate;
+  else if (extra.tail) drill.rate = drill.start = drill.goal; // « une dernière fois », et une seule
   const a = m.song.measures[from.a], z = m.song.measures[from.b];
   S.sel = q.i;
-  enter({ p: q, from, step, mode, hands, drill, flow: drill?.flow && !drill.task, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: innerWidth < 600 && st.short ? st.short : st.name, tip: extra.tip || st.tip });
+  enter({ p: q, from, step, mode, hands, drill, tap: tapped && tapKey(m.song, q, tapped), flow: drill?.flow && !drill.task, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: extra.title || (innerWidth < 600 && st.short ? st.short : st.name), lead: extra.lead, tip: extra.tip || (step === 'alone' ? VEILS[veil].tip : st.tip), care: extra.care, just: extra.just, tail: extra.tail,
+    // un passage tout neuf s'écoute avant de se jouer
+    first: !!drill && !self && !extra.spot && !done && !c.begun(q) && !c.get(q).heard });
   if (drill?.task) block();
 }
 const HANDS = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
 // retravailler tout de suite un endroit précis
-function startSpot(p, spot, asked) {
+function startSpot(p, spot, asked, lead = '') {
   S.sel = p.i;
   const two = p.R && p.L, step = spot.hand !== 'both' ? spot.hand : two ? 'both' : p.R ? 'R' : 'L';
-  startStep(p, step, { spot, tip: `Mesure ${spot.m + 1}, ${HANDS[spot.hand]}${asked ? '.' : ' : c’est là que ça accrochait.'} ${asked ? 'On ne travaille que ça.' : explain(reason(S.model.song, spot)).join(' ')}` });
+  startStep(p, step, { spot, just: !!S.ses, lead, tip: `Mesure ${spot.m + 1}, ${HANDS[spot.hand]}${asked ? '.' : ' : c’est là que ça accrochait.'} ${asked ? 'On ne travaille que ça.' : explain(reason(S.model.song, spot)).join(' ')}` });
 }
 // en entier, le morceau attend la personne. L'audition, où il n'attend pas, ne vient que si elle la demande
-function startWhole(audition) {
+function startWhole(audition, lead = '') {
   const c = S.model.coach, r = Math.min(1, S.rec.stats.whole || c.pace(0, c.passages.length - 1, 0.7));
-  enter({ whole: true, audition, flow: !audition, step: 'whole', mode: audition ? 'play' : 'learn', hands: 'both', rate: r, title: S.rec.title, tip: audition ? 'Comme en audition : le morceau avance sans t’attendre. Joue quand tu veux.' : 'Le morceau en entier. Je t’attends toujours à chaque note.' });
+  enter({ whole: true, audition, flow: !audition, step: 'whole', mode: audition ? 'play' : 'learn', hands: 'both', rate: r, title: S.rec.title, lead, tip: audition ? 'Comme en audition : le morceau avance sans t’attendre. Joue quand tu veux.' : 'Le morceau en entier. Je t’attends toujours à chaque note.' });
 }
 // quatre passages d'un trait, un peu plus lentement que chacun d'eux
-function startSection(s) {
+function startSection(s, lead = '') {
   const c = S.model.coach, need = c.pace(s.a, s.b, GOAL.section), a = c.passages[s.a], z = S.model.song.measures[c.passages[s.b].b];
-  enter({ section: s, need, flow: true, step: 'section', mode: 'learn', hands: 'both', rate: need, range: [S.model.song.measures[a.a].beat, z.beat + z.len], title: innerWidth < 600 ? `Passages ${s.a + 1} à ${s.b + 1}` : nextName({ section: s }), tip: 'Tu connais chaque passage. Joue-les à la suite. Je t’attends toujours à chaque note.' });
+  enter({ section: s, need, flow: true, step: 'section', mode: 'learn', hands: 'both', rate: need, range: [S.model.song.measures[a.a].beat, z.beat + z.len], title: innerWidth < 600 ? `Passages ${s.a + 1} à ${s.b + 1}` : nextName({ section: s }), lead, tip: 'Tu connais chaque passage. Joue-les à la suite. Je t’attends toujours à chaque note.' });
 }
+// pour le plaisir : une suite de passages déjà sus, tout affiché, et rien n'est compté. Au tout début, on écoute seulement
+function startFun(it, lead) {
+  const song = S.model.song, c = S.model.coach, hear = it.kind === 'listen', a = hear ? song.measures[0] : song.measures[c.passages[it.a].a];
+  const z = hear ? song.measures.find((m) => m.t >= Math.min(90, song.duration * 0.75)) || song.measures[song.measures.length - 1] : song.measures[c.passages[it.b].b];
+  enter({ fun: true, step: 'fun', mode: hear ? 'listen' : 'learn', hands: 'both', rate: 1, range: [a.beat, z.beat + z.len], title: S.rec.title, lead, tip: hear ? 'Écoute où tu vas arriver. Rien à jouer.' : '' });
+}
+// un petit exercice fait pour ce qui accroche. Quand on connaît l'endroit du morceau, il reprend le même geste
+const OF = { leap: ['leap'], chord: ['chord'], thumb: ['under', 'over'] };
+function startGym(h, lead = '') {
+  const back = S.model, w = back.coach.weak(6).find((x) => (h.hand === null || x.spot.hand === h.hand) && OF[h.kind]?.includes(reason(back.song, x.spot).kind));
+  const x = exercise(h.kind, h.hand, { song: back.song, spot: w?.spot }), song = buildSong(x.raw, { hands: x.hands });
+  addFingers(song);
+  const rec = { id: 'gym', kind: 'gym', title: x.title, stats: {}, opt: {} }, p = { i: 0, a: 0, b: song.measures.length - 1, R: x.hand !== 'L', L: x.hand !== 'R', same: null, off: 0, hard: 0 };
+  S.back = { rec: S.rec, model: back, sel: S.sel }; S.rec = rec;
+  S.model = { key: 'gym', rec, raw: x.raw, song, tracks: x.hands, level: 'full', coach: new Coach(song, rec, 'full', 2) };
+  const drill = new Drill(song, p, x.hand, { way: 2 });
+  enter({ gym: h, p, from: p, step: x.hand, mode: 'learn', hands: x.hand, drill, flow: false, range: drill.range, rate: 1, title: x.title, look: S.back.rec, lead, tip: `Un petit exercice, fait pour toi. ${habitTip(h)}` });
+}
+const habitTip = (h) => tellHabit(h).split('. ').pop();
+function leaveGym() { if (S.rec?.kind !== 'gym') return; const { rec, model, sel } = S.back; S.rec = rec; S.model = model; S.sel = sel; S.back = null; }
+
+// --- la séance, pas à pas ---------------------------------------------------------------
+const TIRED = 'Tu fatigues, c’est normal. On finit par ce que tu aimes.';
+// ce qu'il y a à faire maintenant. lead : ce qu'on dit d'abord, à propos de ce qui vient de se finir
+async function advance(lead = '') {
+  const ses = S.ses;
+  if (!ses) return;
+  const it = ses.next();
+  S.item = it; keepSession();
+  if (!it) { endSession(); return; }
+  // les révisions passent d'un morceau à l'autre
+  if (it.id && it.id !== S.rec.id) {
+    const rec = records().find((r) => r.id === it.id);
+    const m = rec && await modelOf(rec).catch(() => null);
+    if (S.ses !== ses || S.item !== it) return;
+    if (!m) { itemDone(); return; }
+    S.rec = rec; S.model = m;
+  }
+  const mixed = it.part === 'mix', c = S.model.coach, fresh = it.kind === 'step' && it.part === 'new' && !c.begun(it.p), before = it.p && c.toLearn().some((p) => p.i < it.p.i && !c.begun(p));
+  const intro = [
+    lead, it.first ? (ses.tired ? TIRED : it.part === 'new' && !c.toLearn().some((p) => c.begun(p)) ? 'On commence.' : PARTS.find((p) => p.k === it.part).tip) : '',
+    mixed ? (ses.songs.length > 1 ? `${S.rec.title}, passage ${it.p.i + 1}.` : `Passage ${it.p.i + 1}.`) : '',
+    // un passage dur se commence avant son tour : on dit pourquoi, sinon le saut surprend
+    fresh && before && it.p.hard === 2 ? `Voici le passage ${it.p.i + 1}, un des plus durs. On le commence tôt, pour lui laisser du temps.` : '',
+  ].filter(Boolean).join(' ');
+  if (it.p) S.sel = it.p.i;
+  if (it.kind === 'spot') startSpot(it.p, it.spot, false, intro);
+  else if (it.kind === 'gym') startGym(it.habit, intro);
+  else if (it.kind === 'section') startSection(it.section, intro);
+  else if (it.kind === 'whole') startWhole(false, intro);
+  else if (it.kind === 'play' || it.kind === 'listen') startFun(it, intro);
+  else startStep(it.p, it.step, { lead: intro, again: !!it.again && it.step === 'tempo', ...(mixed ? { title: S.rec.title } : {}), ...(it.part === 'warm' ? { tip: 'Un passage que tu connais, pour chauffer tes doigts.' } : {}) });
+}
+// une chose est faite : on la note, et on passe à la suivante
+function itemDone({ lead = '', learned = false, held = false } = {}) {
+  const ses = S.ses, it = S.item;
+  clearTimeout(S.auto); eng.pause();
+  if (S.run?.gym) { const h = S.run.gym; prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() }); leaveGym(); }
+  if (!ses || !it) { leavePractice(); return; }
+  ses.mark(it, { learned, held });
+  advance(lead);
+}
+async function endSession() {
+  const ses = S.ses, rec = records().find((r) => r.id === ses.id) || S.rec;
+  S.ses = S.item = null; showSession();
+  if (mic.on) stopMic();
+  if (rec !== S.rec) { const m = await modelOf(rec).catch(() => null); if (m) { S.rec = rec; S.model = m; } }
+  const n = S.model.coach.next(), again = n.whole ? 'Jouer encore un peu' : 'Continuer encore un peu';
+  S.sel = n.whole ? 0 : n.p.i;
+  result({ title: 'C’est fini pour aujourd’hui', line: `${ses.summary()} Cette nuit, tes doigts retiennent tout seuls.`, acts: [{ label: 'Terminer', on: leavePractice }, { label: again, soft: true, on: () => startNext(n) }] });
+}
+function dropSession() { if (S.ses) { keepSession(); S.ses = S.item = null; } showSession(); }
+// les quatre temps de la séance, en haut de l'écran : ils se remplissent avec le temps joué
+function showSession() {
+  const ses = S.ses;
+  $('ses').hidden = !ses;
+  if (!ses) return;
+  $('ses').replaceChildren(...PARTS.map((p, k) => { const i = el('i', { className: k === ses.k ? 'now' : '' }); i.style.flexGrow = p.min; i.style.setProperty('--p', `${Math.round(k < ses.k ? 100 : k > ses.k ? 0 : 100 * Math.min(1, ses.t[k] / ses.limit[k]))}%`); return i; }));
+}
+// le temps ne passe que si l'on joue ou que l'on écoute : aller boire un verre d'eau ne compte pas
+let lastTick = 0, lastShown = 0;
+const awake = () => { S.awake = performance.now(); };
+function tickSession() {
+  const now = performance.now(), dt = Math.min(0.5, (now - lastTick) / 1000);
+  lastTick = now;
+  if (!S.ses || !S.run) return;
+  if (eng.playing && eng.opt.mode !== 'learn') awake();
+  if (now - (S.awake || 0) < 25000 && !document.querySelector('dialog[open]')) S.ses.tick(dt);
+  if (now - lastShown > 2000) { lastShown = now; showSession(); }
+}
+
 // où on en est dans l'étape : les fragments, ou les paliers de tempo
 function showDrill() {
-  const run = S.run, d = run?.drill;
+  const run = S.run, d = run?.drill, dots = [];
+  $('show').hidden = !(d?.veil > 0) || !!run.model || !!run.first;
+  if (run?.fun || run?.model || run?.first) {
+    $('drill-line').textContent = run.fun && run.mode === 'learn' ? 'Joue, rien n’est compté' : 'Écoute, rien à jouer';
+    $('dots').replaceChildren(); $('skip').textContent = run.fun ? 'Terminer' : 'Passer'; $('drill').classList.remove('spot');
+    return;
+  }
   if (!d) return;
-  const dots = [];
   $('skip').textContent = d.right ? 'Je le sais' : 'Passer';
   if (d.task) {
     const t = d.task, both = run.p.R && run.p.L;
@@ -467,7 +676,10 @@ function showDrill() {
     return;
   }
   $('drill').classList.remove('spot');
-  if (d.flow) {
+  if (d.solo || run.step === 'tap') {
+    $('drill-line').textContent = d.solo ? VEILS[d.veil].name : settings.source === 'mic' ? `Tape sur le ${noteName(run.tap)}` : 'Tape sur n’importe quelle touche';
+    for (let i = 0; i < 3; i++) dots.push(i < d.here ? 'ok' : i === d.here ? 'now' : '');
+  } else if (d.flow) {
     $('drill-line').textContent = 'Je t’attends à chaque note';
     for (let r = Math.min(d.start, d.rate); r <= d.goal + 0.001; r += 0.1) dots.push(r < d.rate - 0.001 ? 'ok' : r < d.rate + 0.099 ? 'now' : '');
   } else if (d.stage === 'parts') {
@@ -475,28 +687,35 @@ function showDrill() {
     $('drill-line').textContent = `Fragment ${d.k + 1} sur ${d.parts.length}, ${a === b ? `mesure ${a}` : `mesures ${a} à ${b}`}`;
     d.parts.forEach((_, i) => dots.push(i < d.k ? 'ok' : i === d.k ? 'now' : '')); dots.push('');
   } else {
-    $('drill-line').textContent = d.stage === 'last' ? 'Tout le passage, d’un trait' : d.here ? 'On répète le passage' : 'Le passage en entier';
+    $('drill-line').textContent = d.only ? 'Seulement les notes en couleur' : d.veil ? 'Sans les touches allumées' : d.stage === 'last' ? 'Tout le passage, d’un trait' : d.here ? 'On répète le passage' : 'Le passage en entier';
     if (d.stage === 'last') d.parts.forEach(() => dots.push('ok'));
     else for (let i = 1; i < Math.max(2, d.here + 1); i++) dots.push(i <= d.here ? 'ok' : '');
     if (d.stage === 'last' || d.here) dots.push('now'); else dots.unshift('now');
   }
   $('dots').replaceChildren(...dots.map((c) => el('i', { className: c })));
 }
-// « Passer » marche toujours : le fragment en cours, ou l'étape entière
+// « Passer » marche toujours : l'écoute, le fragment en cours, ou l'étape entière
 $('skip').onclick = () => {
-  const run = S.run, d = run.drill; eng.pause(); clearTimeout(S.auto);
+  const run = S.run, d = run.drill; clearTimeout(S.auto); eng.pause();
+  if (run.fun) { itemDone(); return; }
+  if (run.model || run.first) { S.model.coach.get(run.p).heard = 1; run.first = run.keep = run.heard = false; endModel(); goOn(`À toi. ${run.tip}`, 900); return; }
   // les notes sont justes et la personne dit qu'elle les sait : c'est elle qui décide
   if (d.right) { stepDone(run.p, run.step, d.scores[d.scores.length - 1], S.last, d); return; }
-  if (d.task || d.stage === 'parts') { d.skip(); goOn(d.stage === 'parts' ? 'Fragment suivant.' : 'On reprend tout le passage.'); } else stepDone(run.p, run.step, 0, null, { ...d, flow: true, tries: 9 }, 'skip');
+  if (run.just) { itemDone(); return; }
+  if (d.task || d.stage === 'parts') { d.skip(); goOn(d.stage === 'parts' ? 'Fragment suivant.' : 'On reprend tout le passage.'); } else stepDone(run.p, run.step, 0, null, d, 'skip');
 };
+// sans aide, on peut demander la note où l'on est, sans rien recommencer
+$('show').onclick = () => { if (!eng.playing) toggle(); else if (!eng.help()) say('La note est allumée sur le clavier.', 1600); };
+const veilTo = (v) => { if (view.veil !== v) { view.veil = v; view.layout(); } };
 // place le moteur sur le fragment ou le palier en cours
 function block() {
   const run = S.run, d = run.drill, song = eng.song;
   run.flow = d.flow && !d.task;
   run.range = d.range; run.mode = 'learn'; run.hands = d.hand; run.rate = run.flow ? d.rate : 1;
-  eng.set({ mode: 'learn', flow: run.flow, hands: d.hand, range: d.range, rate: run.slowed ? 0.6 : run.rate, accomp: false, metro: settings.metro });
+  view.veil = d.veil;
+  eng.set({ ...aims(run), flow: run.flow, range: d.range, accomp: false, metro: settings.metro });
   eng.seek(eng.startT);
-  const near = song.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] && (d.hand === 'both' || n.hand === d.hand));
+  const near = song.notes.filter((n) => n.beat >= d.range[0] - 0.02 && n.beat < d.range[1] && (d.hand === 'both' || n.hand === d.hand) && (!d.only || d.only.has(n.id)));
   view.frame(near.length ? near : view.focus, d.hand); focusAt = -2; showRate(); showDrill();
 }
 // et enchaîne tout seul : pas besoin de quitter le clavier du piano
@@ -534,10 +753,13 @@ $('seek').onchange = () => { if (scrub) eng.play(); scrub = null; };
 function leavePractice() {
   clearTimeout(S.auto); $('judge').hidden = true;
   eng.pause(); if (mic.on) stopMic(); hush(); quiet();
-  const run = S.run;
-  S.run = null;
+  const run = S.run, ses = S.ses;
+  S.run = null; dropSession(); leaveGym();
   if (run?.concert && run.from === 'home') { leaveSong(); return; }
   if (!run?.concert) save();
+  // la séance passe d'un morceau à l'autre : on revient à celui du jour
+  const main = ses && ses.id !== S.rec.id && records().find((r) => r.id === ses.id);
+  if (main) { openSong(main, true); return; }
   show('song'); songPage();
 }
 $('back').onclick = leavePractice;
@@ -565,6 +787,7 @@ async function toggle() {
   if (run.mode !== 'listen') { if (!(await ensureSource())) return; } else if (mic.on) stopMic();
   await wait;
   if (S.run !== run) return;
+  if (run.first) { hearFirst(run); return; }
   hush();
   // sans écoute, l'application fait défiler et la personne se juge elle-même
   const mode = settings.source === 'self' && run.mode !== 'listen' ? 'follow' : run.mode;
@@ -572,8 +795,14 @@ async function toggle() {
   if (mode === 'follow' && run.mode === 'learn' && !run.flow && !run.slowed) { run.slowed = true; run.rate = 0.6; eng.set({ rate: 0.6 }); showRate(); }
   eng.play();
 }
-// écouter le modèle, puis revenir à l'exercice
-async function playModel() {
+// un passage tout neuf : on l'écoute d'abord, à deux mains et à sa vraie vitesse, pour l'avoir dans l'oreille
+function hearFirst(run) {
+  run.first = false; run.keep = run.heard = true;
+  S.model.coach.get(run.p).heard = 1; save();
+  then(() => { if (S.run === run) playModel(true); }, 200);
+}
+// écouter le modèle, puis revenir à l'exercice. whole : les deux mains, à la vitesse du morceau
+async function playModel(whole = false) {
   const run = S.run;
   if (run.model) { eng.pause(); endModel(); return; }
   eng.pause();
@@ -581,14 +810,17 @@ async function playModel() {
   if (mic.on && !run.keep) stopMic();
   run.model = true; run.back = eng.pos; hush(); quiet();
   const wait = ready();
-  eng.set({ mode: 'listen', rate: run.mode === 'learn' && !run.flow ? 0.8 : run.rate });
+  veilTo(Math.min(2, view.veil));
+  eng.set({ mode: 'listen', only: null, veil: 0, tap: null, hands: whole ? 'both' : run.hands, rate: whole ? 1 : run.mode === 'learn' && !run.flow ? 0.8 : run.rate });
+  if (whole) { const r = run.range, all = eng.song.notes.filter((n) => n.beat >= r[0] - 0.02 && n.beat < r[1]); view.frame(all, 'both'); focusAt = -2; }
+  showDrill();
   eng.seek(run.free ? run.back : eng.startT);
   await wait;
   if (S.run === run && run.model) { eng.play(); refreshPlay(); }
 }
-function endModel() { const run = S.run; if (!run?.model) return; run.model = false; eng.set({ mode: run.mode, rate: run.rate }); eng.seek(run.free ? run.back : eng.startT); refreshPlay(); }
+function endModel() { const run = S.run; if (!run?.model) return; run.model = false; veilTo(run.drill?.veil || 0); eng.set(aims(run)); eng.seek(run.free ? run.back : eng.startT); refreshPlay(); showDrill(); }
 $('play').onclick = toggle;
-$('model').onclick = playModel;
+$('model').onclick = () => playModel();
 
 const setMode = seg('mode', 'learn', (v) => { S.run.flow = v === 'flow'; eng.set({ mode: 'learn', flow: S.run.flow }); });
 const setHands = seg('hands', 'both', (v) => { S.run.hands = view.hands = v; eng.set({ hands: v }); view.layout(); });
@@ -605,7 +837,13 @@ $('faster').onclick = () => setRate(eng.opt.rate + 0.05);
 function finished(res) {
   const run = S.run;
   if (!run) return;
-  if (run.model) { const auto = run.keep; run.keep = false; endModel(); if (auto || (!run.free && settings.source !== 'self')) goOn('À toi.'); else say('À toi. Touche le bouton rond quand tu veux.', 0); return; }
+  if (run.model) {
+    const auto = run.keep, text = run.heard ? `À toi. ${run.tip}` : 'À toi.';
+    run.keep = run.heard = false; endModel();
+    if (auto || (!run.free && settings.source !== 'self')) goOn(text, reading(text, 1500)); else say('À toi. Touche le bouton rond quand tu veux.', 0);
+    return;
+  }
+  if (run.fun) { itemDone({ lead: run.mode === 'learn' ? 'Très beau.' : '' }); return; }
   if (run.concert) {
     eng.seek(0);
     const nx = neighbour(1);
@@ -630,78 +868,152 @@ function where(spot, two) {
   return { notes: `Tu as eu du mal mesure ${spot.m + 1}${h}${n}.`, slow: `Tu as hésité mesure ${spot.m + 1}${h}${n}.`, time: `Le rythme bouge un peu mesure ${spot.m + 1}${h}.` }[spot.why];
 }
 
+// au câble, on connaît la force de chaque note : un conseil pour jouer beau, un seul, et quand les notes sont là
+function polish(score, res, last) {
+  if (settings.source !== 'midi' || score < 85 || res?.mode !== 'learn') return null;
+  const a = advise(eng.song, res, last || null), told = S.rec.stats.told ??= {};
+  if (!a || (!last && a.kind !== 'good' && told[a.kind] === today())) return null;
+  told[a.kind] = today();
+  return { ...a, dots: forces(eng.song, res) };
+}
+// un essai se termine : que faire ensuite ?
 function judged(score, res) {
-  const run = S.run, d = run.drill, c = S.model.coach;
-  const again = { label: 'Refaire', soft: true, on: () => { eng.seek(eng.startT); toggle(); } };
-  if (!d) {
-    if (mic.on) stopMic();
-    let next = null;
-    const pace = res?.mode === 'learn' ? fluency(res.log)?.pace ?? 0 : 1, held = pace >= 0.7;
-    if (run.whole && score >= 75 && held) { S.rec.stats.whole = Math.min(1, Math.max(S.rec.stats.whole || 0, Math.round(run.rate * 10 + 1) / 10)); save(); if (run.rate < 1) next = { label: `Encore, à ${Math.round(S.rec.stats.whole * 100)} %`, on: () => startWhole(run.audition) }; }
-    if (run.section && score >= 70 && run.rate >= run.need - 0.001) { c.finishSection(run.section); save(); const n = c.next(); next = { label: nextName(n), on: () => startNext(n) }; }
-    const seen = run.whole || run.section ? weakSpot(eng.song, res.log) : null, spot = seen && (score < 90 || seen.v >= 2) ? seen : null, hole = spot && c.passages.find((p) => spot.m >= p.a && spot.m <= p.b);
-    if (hole) { c.remember(hole, spot, [spot.a, spot.b]); save(); }
-    result({ title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', line: `${score} % de notes justes${biasText(res)}${run.whole && !run.audition && !held ? ' Rejoue-le jusqu’à ne plus chercher tes notes.' : ''}${run.section && next ? ' Ces passages tiennent ensemble.' : ''}${hole ? ` ${where(spot, true)}` : ''}`, score, acts: [...(next ? [next] : []), ...(hole ? [{ label: `Retravailler la mesure ${spot.m + 1}`, soft: !!next, on: () => { S.sel = hole.i; startSpot(hole, spot); } }] : []), ...(run.section && !next ? [{ label: 'Passer à la suite', soft: true, on: () => { c.finishSection(run.section); save(); startNext(c.next()); } }] : []), ...(run.whole && !run.audition && score >= 75 && held ? [{ label: 'Comme en audition, sans t’attendre', soft: true, on: () => startWhole(true) }] : []), { label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }, again], auto: (next || hole) && settings.source !== 'self' ? 8 : 0 });
-    return;
-  }
-  const { p, step } = run, spot = res?.log ? weakSpot(eng.song, res.log) : null, two = d.hand === 'both' && p.R && p.L;
+  const run = S.run, d = run.drill, c = S.model.coach, live = res?.mode === 'learn' && res.log?.length > 0;
+  // ce qui accroche chez la personne se compte dans tous ses morceaux, mais pas dans les exercices ni sur le rythme tapé
+  if (live && !run.gym && run.step !== 'tap') learn(S.rec.stats.hab ??= {}, eng.song, res.log);
+  if (!d) { judgedWhole(score, res); return; }
+  const { p, step } = run, tap = step === 'tap', two = d.hand === 'both' && p.R && p.L;
+  const cmp = live && (tap || step === 'tempo') && !d.task ? compare(eng.song, res.log) : null;
+  if (tap && cmp) score = cmp.score; // on juge les durées, jamais les notes
+  const spot = live && !tap ? weakSpot(eng.song, res.log) : null;
   // un endroit juste avant ce passage appartient au passage précédent
   const home = spot && c.passages.find((x) => spot.m >= x.a && spot.m <= x.b);
-  if (res?.log) c.remember(home || p, spot, run.range || d.range);
-  S.last = res; const ease = res?.mode === 'learn' ? fluency(res.log, d.hand === 'both' && p.R && p.L) : null;
+  if (live && !tap) c.remember(home || p, spot, run.range || d.range);
+  S.last = res;
+  if (S.ses && !d.task && d.stage !== 'parts') S.ses.score(score, `${S.rec.id}:${p.i}:${step}`);
+  const ease = live && !tap ? fluency(res.log, two) : null;
   const r = d.push(score, spot, ease), late = Math.abs(res?.bias || 0) > 0.09 ? (res.bias < 0 ? ' Tu joues un peu en avance.' : ' Tu joues un peu en retard.') : '';
   if (d.flow && r.do === 'faster') { c.reach(p, step, d.rate); save(); }
-  if (r.do === 'done') { stepDone(p, step, score, res, d, r.soft ? 'soft' : null); return; }
-  if (res?.log) save();
-  if (r.do === 'model') { run.keep = true; block(); say('Écoute-le encore une fois.', 0); then(() => { if (S.run === run) playModel(); }, 600); return; }
-  goOn({
-    spot: spot && `${where(spot, two)} ${explain(reason(eng.song, spot)).join(' ')}`,
-    wide: 'Bien. Maintenant, avec un peu d’avant et d’après.',
-    join: d.task ? 'Bien. Au même endroit, avec les deux mains.' : 'Maintenant, tout le passage.',
-    back: 'L’endroit est réparé. On reprend tout le passage.', leave: 'On laisse reposer, on y reviendra. On reprend le passage.',
-    split: 'On le prend par petits bouts.', next: 'Fragment suivant.', again: `Encore une fois.${late}`, more: 'Les notes y sont. Encore une fois, pour les avoir dans les doigts.',
-    faster: 'Propre ! On accélère un peu.', slower: 'On ralentit un peu.',
-  }[r.do], r.do === 'spot' ? 4800 : ['split', 'join', 'wide', 'back', 'leave', 'more'].includes(r.do) ? 2600 : 1500);
+  const go = () => {
+    if (r.do === 'done') { stepDone(p, step, score, res, d, r.soft ? 'soft' : null, r.veil ?? null, cmp); return; }
+    if (live) save();
+    // un endroit retravaillé pour s'échauffer : une fois réparé, on passe à la suite
+    if (run.just && (r.do === 'back' || r.do === 'leave')) { itemDone({ lead: r.do === 'back' ? 'Bien. L’endroit est réparé.' : 'On laisse reposer, on y reviendra.' }); return; }
+    // la séance décide quand s'arrêter, à la fin d'un essai
+    if (S.ses?.weary) { itemDone(); return; }
+    if (run.gym && S.ses && S.ses.left < 15) { gymDone(score); return; }
+    if (S.ses?.late) { itemDone({ lead: 'On s’arrête là pour ce passage, on le reprendra demain.' }); return; }
+    if (r.do === 'model') { run.keep = true; block(); say('Écoute-le encore une fois.', 0); then(() => { if (S.run === run) playModel(); }, 600); return; }
+    const text = {
+      spot: spot && `${where(spot, two)} ${explain(reason(eng.song, spot)).join(' ')}`,
+      wide: 'Bien. Maintenant, avec un peu d’avant et d’après.',
+      join: d.task ? 'Bien. Au même endroit, avec les deux mains.' : 'Maintenant, tout le passage.',
+      back: 'L’endroit est réparé. On reprend tout le passage.', leave: 'On laisse reposer, on y reviendra. On reprend le passage.',
+      split: 'On le prend par petits bouts.', next: 'Fragment suivant.', again: `Encore une fois.${late}`,
+      more: d.task || d.stage === 'parts' || d.only ? 'Bien. Encore une fois.' : r.end ? 'Une dernière fois, puis on avance.' : r.better ? 'Mieux : tu cherches moins tes notes. Encore une fois.' : d.here > 1 ? 'Encore une fois. Lis déjà la note d’après pendant que tu joues.' : 'Les notes y sont. Encore une fois, pour les avoir dans les doigts.',
+      faster: score >= 97 ? 'Propre ! On accélère un peu.' : 'Bien. On accélère un peu.', slower: 'On ralentit un peu.',
+      dim: 'Très bien. Encore une fois, sans les touches allumées.', relight: 'On rallume les touches. Encore une fois.', almost: 'Presque. Encore une fois.',
+      show: 'Je te remontre un peu plus de partition. Encore une fois.', beat: 'Encore une fois. Tiens bien les notes longues.',
+    }[r.do];
+    goOn(text, reading(text, r.do === 'spot' ? 4800 : ['split', 'join', 'wide', 'back', 'leave', 'more', 'dim', 'relight', 'show', 'beat'].includes(r.do) ? 2600 : 1500));
+  };
+  // le rythme : on montre l'endroit le plus net, une seule fois par étape. Ce n'est jamais un échec
+  if (cmp?.focus && !run.card && (tap ? r.do === 'beat' : r.do === 'done' && !r.soft && cmp.score < 85 && !run.care)) { run.card = true; showRhythm(cmp, go); return; }
+  go();
+}
+// plusieurs passages à la suite, le morceau entier, ou le jeu libre
+function judgedWhole(score, res) {
+  const run = S.run, c = S.model.coach, ses = S.ses, again = { label: 'Refaire', soft: true, on: () => { eng.seek(eng.startT); toggle(); } };
+  if (mic.on && !ses) stopMic();
+  let next = null;
+  const pace = res?.mode === 'learn' ? fluency(res.log)?.pace ?? 0 : 1, held = pace >= 0.7, onward = (o) => ({ label: 'Continuer la séance', on: () => itemDone(o) });
+  if (run.whole && score >= 75 && held) { S.rec.stats.whole = Math.min(1, Math.max(S.rec.stats.whole || 0, Math.round(run.rate * 10 + 1) / 10)); if (run.rate < 1 && !ses) next = { label: `Encore, à ${Math.round(S.rec.stats.whole * 100)} %`, on: () => startWhole(run.audition) }; }
+  if (run.section && score >= 70 && run.rate >= run.need - 0.001) { c.finishSection(run.section); const n = c.next(); next = ses ? onward() : { label: nextName(n), on: () => startNext(n) }; }
+  if (run.whole && ses) next = onward();
+  const seen = run.whole || run.section ? weakSpot(eng.song, res.log) : null, spot = seen && (score < 90 || seen.v >= 2) ? seen : null, hole = spot && c.passages.find((p) => spot.m >= p.a && spot.m <= p.b);
+  if (hole) c.remember(hole, spot, [spot.a, spot.b]);
+  save();
+  const more = run.audition ? null : polish(score, res, S.care);
+  S.care = more && more.kind !== 'good' ? more.kind : null;
+  result({
+    title: score >= 90 ? 'Superbe' : score >= 70 ? 'Bien joué' : 'Ça vient', more, score,
+    line: `${score} % de notes justes${biasText(res)}${run.whole && !run.audition && !held ? ' Rejoue-le jusqu’à ne plus chercher tes notes.' : ''}${run.section && next ? ' Ces passages tiennent ensemble.' : ''}${hole ? ` ${where(spot, true)}` : ''}`,
+    acts: [
+      ...(next ? [next] : []),
+      ...(hole ? [{ label: `Retravailler la mesure ${spot.m + 1}`, soft: !!next, on: () => { S.sel = hole.i; startSpot(hole, spot); } }] : []),
+      ...(run.section && !next ? [{ label: 'Passer à la suite', soft: true, on: () => { c.finishSection(run.section); save(); if (ses) itemDone(); else startNext(c.next()); } }] : []),
+      ...(run.whole && !run.audition && score >= 75 && held ? [{ label: 'Comme en audition, sans t’attendre', soft: true, on: () => startWhole(true) }] : []),
+      ...(ses ? [] : [{ label: 'Revenir au morceau', soft: !!(next || hole), on: leavePractice }]), again,
+    ],
+    auto: (next || hole) && settings.source !== 'self' ? 8 : 0,
+  });
 }
 
-const PRAISE = ['Bien joué', 'Bravo', 'Superbe', 'Très beau'];
-function stepDone(p, step, score, res, d, how) {
-  const c = S.model.coach, was = c.complete(p), stop = { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice };
-  const alone = settings.source !== 'self', num = p.i + 1;
-  if (how && !was && c.putAside(p, step)) {
-    // on ne s'acharne pas : le passage suivant tout de suite, celui-ci revient après
-    save(); eng.seek(eng.startT);
-    const n = c.next();
-    startNext(n, { tip: n.back ? `On laisse le passage ${num} pour l’instant. On retente le ${n.p.i + 1}.` : `On laisse le passage ${num} pour l’instant, on y reviendra. Voici le passage ${n.p.i + 1}.` });
-    if (alone) follow(3200);
+// on ne félicite que ce qui est réussi : le reste avance, et c'est ce qu'on dit
+const PRAISE = [['Superbe.', 'Très beau.', 'Bravo.'], ['Bien joué.', 'Bravo.', 'C’est bien.'], ['Ça avance.', 'Ça vient.']];
+let lastPraise = '';
+const praise = (v = 100) => { const l = PRAISE[v >= 95 ? 0 : v >= 80 ? 1 : 2].filter((x) => x !== lastPraise); return (lastPraise = l[Math.floor(Math.random() * l.length)]); };
+// une étape est finie. how : « soft », sans que ce soit vraiment su, ou « skip », passée par la personne. veil : ce que l'écran cachait
+function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
+  const run = S.run, c = S.model.coach, was = c.complete(p), alone = settings.source !== 'self', solo = step === 'alone', num = p.i + 1, now = Date.now(), ses = S.ses;
+  eng.seek(eng.startT);
+  if (run.gym) { gymDone(score); return; }
+  // ça ne passe pas : on ne s'acharne pas. Les petites étapes intermédiaires se sautent toutes seules ; sinon le passage suivant, et celui-ci revient après
+  if (how && !was && !solo && !['meet', 'light', 'tap'].includes(step) && c.putAside(p, step)) {
+    save();
+    const lead = `On laisse le passage ${num} pour l’instant, on y reviendra.`, n = c.next();
+    if (ses) { itemDone({ lead }); return; }
+    if (n.enough) { enough(lead, n); return; }
+    startNext(n, { lead: `${lead} ${n.back ? `On retente le passage ${n.p.i + 1}.` : `Voici le passage ${n.p.i + 1}.`}` });
     return;
   }
-  if (!how || was) c.finish(p, step, Date.now(), !how && d.tries <= 2);
+  const speedy = solo && was && !how && now >= c.due(p) && (c.get(p).v?.tempo || GOAL.tempo) < GOAL.tempo - 0.001;
+  if (!how || was || solo || c.stepFor(p) === step) c.finish(p, step, now, !how && (solo || d.tries <= 2), solo ? (how === 'skip' ? 1 : veil ?? d.fade) : null);
   const got = c.learnFrom(p, step, { score, tries: d.tries, hes: res?.hes, log: res?.log }, d.flow);
-  if (d.flow && !how) { const g = c.get(p); (g.v ??= {})[step] = step === 'tempo' && was ? Math.max(g.v[step] || 0, d.rate) : d.rate; }
-  save(); eng.seek(eng.startT);
-  const n = c.next();
-  if (c.complete(p)) {
-    if (!alone && mic.on) stopMic();
-    const left = c.toLearn().filter((x) => !c.complete(x)).length;
-    result({ title: was ? 'Révision faite' : 'Passage appris !', line: n.whole ? 'Tu as vu tout le morceau. Joue-le en entier.' : n.back ? `On revient au passage ${n.p.i + 1}, laissé de côté tout à l’heure.` : was ? 'Ce passage tient bien.' : `Tu as fait ${pct(S.model)} % du morceau. ${left > 1 ? `Encore ${left} passages.` : 'Encore un passage.'}`, auto: alone ? 6 : 0, acts: [{ label: nextName(n), on: () => { startNext(n); if (alone) follow(); } }, { label: 'Refaire', soft: true, on: () => startStep(p, step) }, stop] });
+  if (d.flow && !how && step !== 'tap') { const g = c.get(p); (g.v ??= {})[step] = step === 'tempo' && was ? Math.max(g.v[step] || 0, d.rate) : d.rate; }
+  save();
+  const held = solo ? !how : !!run.tail, drift = cmp?.drift ? (cmp.drift === 'fast' ? 'Tu accélères en route : garde la même allure du début à la fin.' : 'Tu ralentis en route : garde la même allure du début à la fin.') : '';
+  if (!c.complete(p)) {
+    // la suite part toute seule, sans fenêtre à fermer
+    const lead = how ? '' : drift || (got.skipped ? 'Sans une hésitation !' : praise(score));
+    if (ses) itemDone({ lead }); else startStep(p, c.stepFor(p), { lead });
     return;
   }
-  // la suite part toute seule, sans fenêtre à fermer
-  const s = c.stepFor(p), text = `${how ? '' : `${PRAISE[Math.floor(Math.random() * PRAISE.length)]}. `}${whyNext(step, s, got)}`;
-  startStep(p, s, { tip: text });
-  if (alone) follow(2600);
+  const more = solo || step === 'tempo' || step === 'link' ? polish(score, res, run.care) : null, care = more && more.kind !== 'good' && !run.care;
+  // le passage tient sans aide : une fois de plus, pour la vitesse ou pour le son. Dans une séance, seulement s'il reste du temps
+  const time = !ses || ses.left > p.sec * 4 + 20;
+  if (was && solo && held && alone && time) {
+    if (speedy) { startStep(p, 'tempo', { tail: true, title: ses ? S.rec.title : undefined, lead: 'Ce passage tient bien.', tip: 'Une dernière fois, un peu plus vite. Je t’attends toujours à chaque note.' }); return; }
+    if (care && ses) { startStep(p, 'tempo', { tail: true, title: S.rec.title, care: more.kind, lead: 'Ce passage tient bien.', tip: more.text }); return; }
+  }
+  if (was && ses) { itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
+  if (!alone && mic.on) stopMic();
+  const n = c.next(), left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
+  const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain, avec un peu moins d’aide. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
+  const title = was ? (run.care ? 'Bien joué' : 'Révision faite') : 'Passage appris !';
+  if (ses) { result({ title, line, more, auto: alone ? 7 : 0, acts: [{ label: 'Continuer la séance', on: () => itemDone({ learned: true }) }, ...(soigner ? [soigner] : [])] }); return; }
+  if (n.enough) { enough('', n, { title, more, soigner }); return; }
+  result({ title, line: n.whole ? 'Tu as vu tout le morceau. Joue-le en entier.' : n.back ? `${line} On revient au passage ${n.p.i + 1}, laissé de côté tout à l’heure.` : line, more, auto: alone ? 7 : 0, acts: [{ label: nextName(n), on: () => startNext(n) }, ...(soigner ? [soigner] : [{ label: 'Refaire', soft: true, on: () => startStep(p, step) }]), { label: 'C’est tout pour aujourd’hui', soft: true, on: leavePractice }] });
+}
+// assez de nouveau pour aujourd'hui : on le dit, et la personne reste libre
+function enough(lead, n, { title = 'C’est assez pour aujourd’hui', more = null, soigner = null } = {}) {
+  if (mic.on) stopMic();
+  result({ title, more, line: `${lead ? `${lead} ` : ''}Tu as appris assez de nouveau pour aujourd’hui. Le reste rentrera mieux demain, après une nuit.`, acts: [{ label: 'C’est tout pour aujourd’hui', on: leavePractice }, ...(soigner ? [soigner] : []), { label: 'Continuer quand même', soft: true, on: () => startNext(n) }] });
+}
+function gymDone(score) {
+  if (S.ses) { itemDone({ lead: praise(score) }); return; }
+  const h = S.run.gym;
+  prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() });
+  if (mic.on) stopMic();
+  result({ title: 'Exercice fait', score, line: 'Deux minutes de temps en temps suffisent. Tu retrouveras le même geste dans tes morceaux.', acts: [{ label: 'Revenir au morceau', on: leavePractice }, { label: 'Le refaire', soft: true, on: () => { leaveGym(); startGym(h); } }] });
 }
 function follow(ms = 1800) { const run = S.run; then(() => { if (S.run === run && !eng.playing && !document.hidden && !document.querySelector('dialog[open]')) toggle(); }, ms); }
-function whyNext(step, s, got) {
-  if (got.skipped) return `Sans une hésitation ! ${s === 'L' ? 'Main gauche maintenant.' : s === 'both' ? 'Les deux mains maintenant.' : 'On continue.'}`;
-  return { R: 'Main droite.', L: 'Main gauche maintenant.', Rt: STEPS.Rt.tip, Lt: STEPS.Lt.tip, both: 'Les deux mains maintenant.', tempo: STEPS.tempo.tip, link: 'On le colle au passage d’avant.' }[s] || '';
-}
 const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.bias < 0 ? ', un peu en avance sur le temps.' : ', un peu en retard sur le temps.') : '.');
 
-function result({ title, line, acts = [], score, auto = 0 }) {
+function result({ title, line, acts = [], score, auto = 0, more = null }) {
   clearTimeout(S.auto);
-  $('r-title').textContent = title; $('r-line').textContent = line;
+  $('r-title').textContent = title; $('r-line').textContent = line; $('r-line').hidden = !line;
+  $('r-more').hidden = !more; if (more) { $('r-tip').textContent = more.text; drawForces($('r-graph'), more.dots); }
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
   $('r-medal').dataset.t = `${v} %`; $('r-medal').style.setProperty('--p', `${v}%`);
@@ -709,7 +1021,52 @@ function result({ title, line, acts = [], score, auto = 0 }) {
   d.showModal();
   const b = $('r-act').firstChild;
   if (auto) { b.classList.add('count'); b.style.setProperty('--s', `${auto}s`); then(() => { if (d.open && !document.hidden) b.click(); }, auto * 1000); }
-  guide(`${title.replace(/[ !?.]+$/, '')}. ${line}${auto && acts[0] ? ` On continue : ${acts[0].label}.` : ''}`);
+  guide([`${title.replace(/[ !?.]+$/, '')}.`, line, more?.text, auto && acts[0] ? `On continue : ${acts[0].label}.` : ''].filter(Boolean).join(' '));
+}
+// la force de chaque note, du début à la fin : la mélodie en rose, la main gauche en bleu
+const NS = 'http://www.w3.org/2000/svg';
+function drawForces(box, dots) {
+  const W = 320, H = 92, x = (v) => 8 + v * (W - 16), y = (v) => H - 8 - v * (H - 16), s = document.createElementNS(NS, 'svg');
+  const add = (tag, o, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(o)) e.setAttribute(k, v); if (text) { const t = document.createElementNS(NS, 'title'); t.textContent = text; e.append(t); } s.append(e); };
+  s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.setAttribute('role', 'img');
+  const lead = dots.filter((d) => d.lead), left = dots.filter((d) => d.hand === 'L'), mean = (l) => l.reduce((a, d) => a + d.v, 0) / (l.length || 1);
+  s.setAttribute('aria-label', `Force des notes. Mélodie : ${Math.round(mean(lead) * 100)} sur 100.${left.length ? ` Main gauche : ${Math.round(mean(left) * 100)} sur 100.` : ''}`);
+  add('line', { x1: 0, x2: W, y1: H - 1, y2: H - 1, class: 'axis' });
+  // une ligne par main : on voit d'un coup d'œil laquelle est au-dessus
+  for (const [l, c] of [[left, 'l'], [lead, 'r']]) {
+    const on = []; for (const d of l) { const q = on[on.length - 1]; if (q && Math.abs(q.x - d.x) < 0.004) q.v = Math.max(q.v, d.v); else on.push({ ...d }); }
+    if (on.length > 1) add('polyline', { points: on.map((d) => `${x(d.x).toFixed(1)},${y(d.v).toFixed(1)}`).join(' '), class: c });
+    if (on.length < 40) for (const d of on) add('circle', { cx: x(d.x).toFixed(1), cy: y(d.v).toFixed(1), r: 4, class: c }, `${c === 'r' ? 'Mélodie' : 'Main gauche'} : ${Math.round(d.v * 100)} sur 100`);
+  }
+  box.replaceChildren(s);
+  $('r-left').hidden = !left.length;
+}
+// ta version et celle de la partition, l'une sous l'autre : on voit la différence, puis on l'entend. Rien à toucher
+function showRhythm(cmp, next) {
+  const x = extract(cmp), d = $('rhythm'), rows = [$('rh-mine'), $('rh-good')], full = Math.max(...['got', 'want'].map((k) => x.cells.reduce((a, c) => a + c[k], 0)));
+  clearTimeout(S.auto);
+  $('rh-line').textContent = cmp.focus.text;
+  rows.forEach((row, k) => {
+    const key = k ? 'want' : 'got', wide = x.cells.reduce((a, c) => a + c[key], 0);
+    row.replaceChildren(...x.cells.map((c) => { const i = el('i', { className: `${c.hand === 'L' ? 'l' : 'r'}${c.bad ? ' bad' : ''}` }, el('b', { textContent: c.name })); i.style.flexGrow = Math.max(0.04, c[key] / full); return i; }));
+    row.style.width = `${100 * wide / full}%`;
+  });
+  const quietly = () => { clearTimeout(S.auto); quiet(); piano.stopAll(); rows.forEach((r) => r.classList.remove('on')); };
+  const hear = (mine) => {
+    const s = sound(x, mine), row = rows[mine ? 0 : 1], span = s.notes[s.notes.length - 1].at;
+    quietly(); awake();
+    for (const n of s.notes) piano.note(n.midi, Math.max(60, n.vel), piano.time + 0.12 + n.at, Math.max(0.2, n.dur));
+    row.style.setProperty('--s', `${span + 0.12}s`); void row.offsetWidth; row.classList.add('on');
+    return (s.length + 0.35) * 1000;
+  };
+  const close = () => { quietly(); d.oncancel = null; if (d.open) d.close(); next(); };
+  $('rh-a').onclick = () => { const t = hear(true); then(() => rows[0].classList.remove('on'), t); };
+  $('rh-b').onclick = () => { const t = hear(false); then(() => rows[1].classList.remove('on'), t); };
+  $('rh-ok').onclick = close; d.oncancel = (e) => { e.preventDefault(); close(); };
+  d.showModal(); guide(cmp.focus.text);
+  if (settings.source === 'self') return;
+  // les deux versions s'enchaînent, puis l'exercice reprend
+  then(() => then(() => then(close, hear(false) + 1600), hear(true) + 500), reading(cmp.focus.text, 1500));
 }
 $('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout(S.auto); $('result').close(); leavePractice(); });
 
@@ -717,14 +1074,14 @@ $('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout
 const touch = new Map();
 let checking = false;
 // pendant l'exercice, seule la bonne note compte : le nom des autres sons n'aide pas, et se trompe quand on parle
-const mic = new MicInput(piano, () => eng.expected(), (m, late) => eng.noteOn(m, 'mic', late), (m) => { if (checking) heardIt(m); });
-let plugged = 0;
-const midi = new MidiInput((n) => { if (checking) { heardIt(n); return; } eng.noteOn(n, 'midi'); }, (n) => eng.noteOff(n), (names) => {
-  if (settings.source === 'midi' && plugged && !names.length && eng.playing && !S.run?.concert) { eng.pause(); say('Ton piano s’est débranché. Rebranche le câble, puis touche le bouton rond.', 0); }
-  if (!plugged && names.length && settings.source === 'midi' && !$('practice').hidden && !eng.playing) say('Ton piano est branché. Touche le bouton rond.', 2600);
+const mic = new MicInput(piano, () => eng.expected(), (m, late) => { awake(); eng.noteOn(m, 'mic', late); }, (m) => { if (checking) heardIt(m); });
+let plugged = 0, unplugged = false;
+const midi = new MidiInput((n, v) => { awake(); if (checking) { heardIt(n); return; } eng.noteOn(n, 'midi', 0, v); }, (n) => eng.noteOff(n), (names) => {
+  if (settings.source === 'midi' && plugged && !names.length && eng.playing && !S.run?.concert) { eng.pause(); unplugged = true; say('Ton piano s’est débranché. Rebranche le câble, puis touche le bouton rond.', 0); }
+  if (unplugged && names.length && !$('practice').hidden && !eng.playing) { unplugged = false; say('Ton piano est branché. Touche le bouton rond.', 2600); }
   plugged = names.length; showSource();
   if (checking === 'cable') cableLine();
-});
+}, (on) => eng.pedal(on));
 function heardIt(n) { $('heard-note').textContent = nameFr(spell(n)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; $('heard').style.setProperty('--v', '100%'); }
 async function checkNote(cable) {
   checking = cable ? 'cable' : 'mic'; $('heard-note').textContent = '…'; $('heard').style.setProperty('--v', '0%');
@@ -826,12 +1183,13 @@ cv.addEventListener('pointerdown', async (e) => {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, k = view.keyAt(x, y);
   cv.setPointerCapture(e.pointerId);
   if (k !== null) {
-    const p = piano.start();
+    const p = piano.start(), tap = eng.playing && eng.opt.mode === 'learn' && eng.opt.tap !== null ? eng.steps[eng.stepIdx] : null, keys = tap ? tap.notes.map((n) => n.midi) : [k];
+    awake();
     if (settings.source === 'touch' || !eng.playing) eng.noteOn(k, 'touch');
     touch.set(e.pointerId, { k });
     await p;
-    const v = piano.note(k, 85, 0, null), t = touch.get(e.pointerId);
-    if (t && t.k === k) t.v = v; else piano.release(v);
+    const v = keys.map((m) => piano.note(m, 85, 0, null)), t = touch.get(e.pointerId);
+    if (t && t.k === k) t.v = v; else v.forEach((x) => piano.release(x));
   } else if (y < view.ky) touch.set(e.pointerId, { drag: true, x, y, sheet: y < view.sh, pos: eng.pos, beat: eng.song.toBeat(eng.pos) });
 });
 cv.addEventListener('pointermove', (e) => {
@@ -846,7 +1204,7 @@ cv.addEventListener('pointermove', (e) => {
 for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => {
   const t = touch.get(e.pointerId);
   touch.delete(e.pointerId);
-  if (t && t.k !== undefined) { eng.noteOff(t.k); piano.release(t.v); }
+  if (t && t.k !== undefined) { eng.noteOff(t.k); (t.v || []).forEach((x) => piano.release(x)); }
   if (ev === 'pointerup' && t?.drag && !t.moved) toggle();
 });
 
@@ -875,6 +1233,7 @@ const inTime = () => !!S.run?.audition;
 $('gear').onclick = () => {
   eng.pause(); clearTimeout(S.auto);
   seg('view-seg', settings.view, (v) => { settings.view = view.mode = v; view.layout(); saveSettings(); });
+  seg('way-seg', String(settings.way), (v) => setWay(+v));
   $('voice').checked = settings.voice; $('names').checked = settings.names; $('fingers').checked = settings.fingers; $('accomp').checked = settings.accomp; $('metro').checked = inTime() ? settings.tick : settings.metro; $('vol').value = settings.vol;
   $('accomp-row').hidden = !S.run?.free;
   sheet($('settings'));
@@ -912,11 +1271,13 @@ async function profContext() {
   const recs = records(), rec = S.rec || recs.find((r) => r.used);
   let m = null;
   try { m = rec && (S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
-  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv }));
-  if (!m) return { songs };
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: info(r)?.d }));
+  const harder = nextUp(recs.map((r) => ({ id: r.id, d: info(r)?.d, pct: r.pct || 0 }))), kp = kept();
+  if (!m) return { songs, harder, habits: habitsNow() };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
   return {
-    songs, rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
+    songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!kp && !kp.over && kp.id === rec.id,
+    rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
     pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole ? 'Jouer le morceau en entier' : `Continuer au passage ${n.p.i + 1}`,
   };
@@ -934,12 +1295,15 @@ async function profDo(a, ctx, close) {
   if (a.do === 'import') { $('file').click(); return false; }
   resume = false; close();
   if (a.do === 'source') { await chooseSource(); return true; }
+  if (a.do === 'way') { await askWay(); return true; }
   if (a.do === 'list') { if (!$('practice').hidden) leavePractice(); if (!$('song').hidden) await leaveSong(); goTab('all'); return true; }
   if (a.do === 'open') { if (!$('practice').hidden) leavePractice(); await openSong(find(a.arg)); return true; }
   if (a.do === 'hear') { S.queue = null; await listenTo(find(a.arg), $('home').hidden ? 'song' : 'home'); return true; }
   // le reste concerne le morceau dont on parle
   if (S.rec !== ctx.rec || S.run?.concert) { if (S.run) { eng.pause(); hush(); S.run = null; } await openSong(ctx.rec, true); }
   const c = S.model.coach, p = S.run?.p || c.passages[S.sel];
+  if (a.do === 'gym') { dropSession(); leaveGym(); startGym(a.arg); return true; }
+  if (a.do === 'session') { dropSession(); leaveGym(); await startSession(S.rec); return true; }
   if (a.do === 'spot') startSpot(a.arg.p, a.arg.spot);
   else if (a.do === 'next') startNext(c.next());
   else if (a.do === 'again') { eng.seek(eng.startT); toggle(); }
@@ -990,13 +1354,13 @@ function loop() {
   requestAnimationFrame(loop);
   if (mic.on) { const v = `${Math.max(0, Math.min(100, Math.round(140 + 40 * Math.log10(mic.level + 1e-5))))}%`; $('level').style.setProperty('--v', v); if (checking) $('heard').style.setProperty('--v', v); }
   if ($('practice').hidden || !eng.song) return;
-  eng.frame();
+  eng.frame(); tickSession();
   followKeys();
   // un saut du morceau (note jouée en avance) se voit comme un glissement
   const at = eng.pos; eng.pos += eng.lag || 0; view.draw(eng); eng.pos = at;
   if (S.run?.concert) { if (scrub === null) $('seek').value = eng.pos; $('seek').style.setProperty('--p', `${100 * eng.pos / eng.song.duration}%`); const t = mmss(eng.pos); if ($('t-now').textContent !== t) $('t-now').textContent = t; }
   if (S.run?.free && (stripDirty || stripPos !== eng.pos)) { drawStrip(); stripPos = eng.pos; stripDirty = false; }
-  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.run?.p ? `Passage ${S.run.p.i + 1}, mesure` : 'Mesure'} ${m + 1}${S.run?.p ? '' : ` sur ${s.measures.length}`}`;
+  const s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos))), w = `${S.ses ? `${S.ses.part.name} : ` : ''}${S.run?.gym ? 'exercice, mesure' : S.run?.p ? `${S.ses ? 'p' : 'P'}assage ${S.run.p.i + 1}, mesure` : S.ses ? 'mesure' : 'Mesure'} ${m + 1}${S.run?.p && !S.run.gym ? '' : ` sur ${s.measures.length}`}`;
   if (w !== lastWhere) $('where').textContent = lastWhere = w;
 }
 
@@ -1027,4 +1391,4 @@ async function keepAll() {
 if ('serviceWorker' in navigator && isSecureContext && window === top) navigator.serviceWorker.register('sw.js').then(() => setTimeout(() => keepAll().catch(() => {}), 4000)).catch(() => {});
 // ouvert depuis le bouton « Ouvrir avec le câble » : on teste le piano tout de suite
 if (/[?&]cable\b/.test(location.search) && midiSupported()) { settings.source = 'midi'; saveSettings(); midi.start().then(() => { midi.seen = true; return checkNote(true); }).catch(() => {}); }
-window.lexo = { eng, view, mic, piano, S, settings, store };
+window.lexo = { eng, view, mic, piano, S, settings, store, home };

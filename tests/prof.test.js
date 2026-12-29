@@ -67,3 +67,21 @@ test('un arrêt net dans un passage qui vient bien est travaillé avant de passe
   const d = new Drill(s, q, 'R'); assert.equal(d.push(100, spot(2.5), ok).do, 'spot'); assert.equal(d.push(100, null, ok).do, 'wide'); assert.equal(d.push(100, null, ok).do, 'back'); assert.equal(d.push(100, spot(2.5), ok).do, 'dim'); assert.equal(d.push(100, null, ok).do, 'done');
   assert.equal(new Drill(s, q, 'R').push(100, spot(0.9), ok).do, 'done');
 });
+test('il connaît la séance, le par cœur, l’allure et le rythme', () => {
+  assert.equal(reply('lance ma séance', ctx).run?.do, 'session'); assert.equal(reply('séance', { ...ctx, over: true }).run?.do, 'next'); assert.match(reply('c’est quoi une séance ?', ctx).text, /quart d’heure/);
+  assert.equal(first('l’application va trop vite'), 'way'); assert.equal(first('je veux apprendre plus lentement', { ...ctx, run: false }), 'way'); assert.equal(reply('trop vite', ctx).run?.do, 'speed'); assert.equal(first('trop vite', { ...ctx, run: false }), 'way');
+  for (const [q, re] of [['comment apprendre par cœur', /s’efface/], ['je n’arrive pas à jouer en rythme', /une seule touche/], ['comment jouer plus beau', /chanter la mélodie/], ['comment faire ressortir la mélodie', /chanter la mélodie/], ['je suis fatigué', /Arrête-toi/], ['c’est quoi les nuances', /^Les nuances/]]) assert.match(reply(q, ctx).text, re, q);
+  assert.match(reply('est-ce que je le sais par cœur', { ...ctx, hearts: 3 }).text, /3 passages par cœur/); assert.match(reply('où j’en suis', { ...ctx, hearts: 1, due: 2 }).text, /un su par cœur.*2 passages sont à rejouer/);
+});
+test('il remarque ce qui revient d’un morceau à l’autre, et propose un exercice', () => {
+  const h = { kind: 'leap', hand: 'L', rate: 0.33, usual: 0.1, seen: 40, w: 1 }, c = { ...ctx, habits: [h] };
+  const r = reply('qu’est-ce que je rate souvent ?', c); assert.match(r.text, /les grands sauts à la main gauche/); assert.deepEqual(r.acts[0].arg, { kind: 'leap', hand: 'L' });
+  assert.match(reply('mes points faibles', ctx).text, /pas encore assez entendu/);
+  assert.deepEqual(reply('donne-moi un exercice', c).acts[0].arg, { kind: 'leap', hand: 'L' }); assert.deepEqual(reply('un exercice pour les accords de la main gauche', c).acts[0].arg, { kind: 'chord', hand: 'L' }); assert.equal(reply('un exercice', ctx).acts.length, 3);
+  assert.deepEqual(reply('un exercice pour le passage du pouce', ctx).acts[0].arg, { kind: 'thumb', hand: 'R' }); assert.deepEqual(reply('un exercice pour les deux mains', ctx).acts[0].arg, { kind: 'both', hand: null });
+  assert.match(brief(c), /les grands sauts à la main gauche/); assert.equal(first('un morceau un peu plus dur', { ...ctx, harder: [{ id: 'gymnopedie-1' }] }), 'open gymnopedie-1');
+  assert.equal(first('qu’est-ce que je dois refaire'), `spot ${p.a}`);
+});
+test('une octave se dit comme une octave', () => {
+  const s = load('clair-de-lune-b'), n = s.notes.filter((x) => x.hand === 'L'), at = n[4].beat, r = explain(reason(s, { a: at - 1, b: at + 1, at, hand: 'L', m: 1 })).join(' '); assert.match(r, /^Une octave, d’un .+ à l’autre/);
+});

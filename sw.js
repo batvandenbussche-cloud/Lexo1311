@@ -9,8 +9,9 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   const keep = (r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); } return r; };
   const fixed = /\/assets\//.test(e.request.url);
+  // on redemande toujours si le fichier a changé : une mise à jour n'arrive jamais à moitié
   // réseau lent : au bout de trois secondes, la version gardée prend le relais
-  const old = () => caches.match(e.request, { ignoreSearch: true }), live = () => fetch(e.request).then(keep);
+  const old = () => caches.match(e.request, { ignoreSearch: true }), live = () => fetch(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' }).then(keep);
   const soon = () => { const net = live(); return Promise.race([net, new Promise((ok) => setTimeout(ok, 3000)).then(old).then((r) => r || net)]).catch(old); };
   e.respondWith(fixed ? caches.match(e.request).then((r) => r || fetch(e.request).then(keep)) : soon());
 });

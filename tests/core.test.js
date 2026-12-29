@@ -108,3 +108,10 @@ test('la sauvegarde contient tout et ne remplace jamais une version plus récent
   assert.equal(await store.restore(text), 1); assert.deepEqual([...new Uint8Array(store.get('a').data)], [1, 2, 250]); assert.equal(store.get('a').stats.whole, 0.5);
   await assert.rejects(store.restore('{"x":1}'));
 });
+
+test('rien, dans le code, qu’un iPad de 2021 ne sache pas lire', async () => {
+  const fs = await import('node:fs'), dir = new URL('../js/', import.meta.url);
+  // une seule de ces écritures, et l'application entière ne s'ouvre pas, ou casse en route
+  const no = [/\(\?<[=!]/, /\.at\(/, /\.findLast/, /structuredClone\(/, /\.(toSorted|toReversed|toSpliced)\(/, /Object\.(groupBy|hasOwn)\(/];
+  for (const f of fs.readdirSync(dir)) { const src = fs.readFileSync(new URL(f, dir), 'utf8'); for (const r of no) assert.ok(!r.test(src), `${f} : ${r}`); }
+});

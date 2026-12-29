@@ -265,3 +265,26 @@ test('on n’enchaîne jamais plus vite que ce qui a été tenu', () => {
   const c = new Coach(buildSong(piece('elise')), { stats: {} }, 'full'); for (const p of c.toLearn()) { for (const x of c.steps(p)) c.finish(p, x); c.get(p).v = { tempo: 0.55 }; }
   assert.equal(c.pace(0, 3, 0.7), 0.55); assert.equal(c.rate(c.passages[0], 'tempo'), 0.55);
 });
+
+test('sans écoute : un passage qui tient revient de moins en moins souvent, et la partition reste à l’écran', () => {
+  const s = buildSong(piece('ex-ode')), day = 864e5, t0 = new Date(2026, 4, 4, 18).getTime(), c = new Coach(s, { stats: {} }, 'full', 1); c.cap = () => 2;
+  const p = c.toLearn()[0]; for (const x of c.steps(p)) c.finish(p, x, t0, true, x === 'alone' ? c.veil(p) : null);
+  let t = t0, last = t0; const gaps = [];
+  for (let d = 1; d < 90 && gaps.length < 6; d++) { t = t0 + d * day; if (c.reviews(t).includes(p)) { assert.equal(c.veil(p), 2); gaps.push(Math.round((t - last) / day)); last = t; c.finish(p, 'alone', t, true, 2); } }
+  assert.deepEqual(gaps, [1, 2, 4, 7, 14, 30]); assert.ok(!c.heart(p), 'jamais dit su par cœur');
+  // raté : il revient demain, et l'écart repart du début
+  t = c.due(p) + day / 2; c.finish(p, 'alone', t, false, 2); assert.equal(Math.ceil((c.due(p) - t) / day), 1); t = c.due(p) + day / 2; c.finish(p, 'alone', t, true, 2); assert.equal(Math.ceil((c.due(p) - t) / day), 2);
+  // de retour au câble, on reprend là où on en était : un cran d'aide en moins
+  c.cap = () => 4; assert.equal(c.veil(p), 3);
+});
+
+test('un long silence de la partition n’a rien à apprendre ni à réviser', () => {
+  const N = (beat, midi, hand) => ({ beat, dur: 0.9, midi, vel: 70, ch: 0, hand }), notes = [];
+  for (let b = 0; b < 32; b++) notes.push(N(b, 60 + (b * 5) % 12, 'R')); for (let b = 0; b < 32; b += 2) notes.push(N(b, 48 + (b % 7), 'L'));
+  for (let b = 160; b < 192; b++) notes.push(N(b, 62 + (b * 7) % 11, 'R')); for (let b = 160; b < 192; b += 2) notes.push(N(b, 47 + (b % 5), 'L'));
+  const raw = { tracks: ['R', 'L'].map((h) => ({ name: h, notes: notes.filter((n) => n.hand === h) })), tempos: [{ beat: 0, spq: 0.5 }], timesigs: [{ beat: 0, num: 4, den: 4 }], keysigs: [], pedals: [] };
+  const s = buildSong(raw, { hands: ['R', 'L'] }), c = new Coach(s, { stats: {} }, 'full'), quiet = c.passages.filter((p) => !p.R && !p.L);
+  assert.ok(quiet.length >= 1, 'il y a bien un passage muet'); assert.equal(c.total(), 0); assert.ok(quiet.every((p) => c.complete(p) && !c.toLearn().includes(p)));
+  const t0 = new Date(2026, 4, 4, 18).getTime(); let k = 0; for (let n; !(n = c.next(t0)).whole; k++) { assert.ok(k < 200); assert.notEqual(n.step, 'listen'); if (n.section) c.finishSection(n.section); else c.finish(n.p, n.step, t0, true, n.step === 'alone' ? 2 : null); }
+  assert.equal(c.total(), 1); for (let d = 1; d < 9; d++) assert.ok(c.reviews(t0 + d * 864e5).every((p) => p.R || p.L)); assert.ok(quiet.every((p) => c.easy(t0 + 3600) !== p));
+});

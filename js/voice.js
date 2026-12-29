@@ -49,7 +49,7 @@ const key = (t) => t.replace(/[\s.!?]+$/, '').replace(/^\s+/, '');
 const EXACT = new Map(LINES.map(([id, text]) => [key(text), id]));
 // les phrases à dire pour un texte affiché ; ce qui n'est pas enregistré (numéros, pourcentages) reste à lire
 export function script(text) {
-  return text.split(/(?<=[.!?])\s+/).map(key).filter(Boolean).map((s) => EXACT.get(s) || LINES.find((l) => l[2]?.test(s))?.[0]).filter(Boolean);
+  return text.replace(/([.!?])\s+/g, '$1\n').split('\n').map(key).filter(Boolean).map((s) => EXACT.get(s) || LINES.find((l) => l[2]?.test(s))?.[0]).filter(Boolean);
 }
 
 let piano = null, until = 0, turn = 0, playing = [];

@@ -108,6 +108,16 @@ export class View {
     this.focus = notes; this.goal = g;
   }
 
+  // et il y va en glissant, même quand seule la partition est affichée : la touche qui aide doit toujours être à l'écran
+  pan() {
+    const now = performance.now(), dt = Math.min(0.05, (now - (this.panned || now)) / 1000);
+    this.panned = now;
+    if (Math.abs(this.cam[0] - this.goal[0]) + Math.abs(this.cam[1] - this.goal[1]) <= 0.01) return;
+    const e = this.calm ? 1 : 1 - Math.exp(-dt * 3.2);
+    this.cam = this.cam.map((v, i) => v + (this.goal[i] - v) * e);
+    this.placeKeys();
+  }
+
   placeKeys() {
     const [a, b] = this.cam, kw = this.kw = this.w / (b - a);
     this.keys = new Map();
@@ -238,6 +248,7 @@ export class View {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = C.night; g.fillRect(0, 0, this.w, this.h);
+    this.pan();
     if (this.look !== 'sheet') this.drawFall(eng);
     if (this.look !== 'keys') this.drawSheet(eng);
     if (this.kh) this.drawKeys(eng);
@@ -364,7 +375,8 @@ export class View {
   lights(eng) {
     const lit = new Map();
     if (eng.playing && eng.opt.mode !== 'learn') for (const n of eng.sound) { if (n.t > eng.pos) break; if (Math.max(n.end, n.t + 0.12) > eng.pos) lit.set(n.midi, { id: n.id, c: C[n.hand] }); }
-    for (const [m, p] of eng.pressed) if (p.kind === 'hit' || p.kind === 'wrong') lit.set(m, { id: p, c: p.kind === 'hit' ? C.hit : C.wrong, wrong: p.kind === 'wrong' });
+    // le rythme se tape où l'on veut : c'est la barre qui répond
+    for (const [m, p] of eng.pressed) if (p.kind === 'hit' || p.kind === 'wrong') lit.set(this.taps(eng) ? eng.opt.tap : m, { id: p, c: p.kind === 'hit' ? C.hit : C.wrong, wrong: p.kind === 'wrong' });
     return lit;
   }
 
@@ -384,11 +396,6 @@ export class View {
     const { g, w } = this, s = this.song, y0 = Math.max(0, this.sh - 24), y1 = this.ky, H = y1 - y0;
     const now = performance.now(), dt = Math.min(0.05, (now - (this.tick || now)) / 1000);
     this.tick = now;
-    if (Math.abs(this.cam[0] - this.goal[0]) + Math.abs(this.cam[1] - this.goal[1]) > 0.01) {
-      const e = this.calm ? 1 : 1 - Math.exp(-dt * 3.2);
-      this.cam = this.cam.map((v, i) => v + (this.goal[i] - v) * e);
-      this.placeKeys();
-    }
     g.save();
     g.beginPath(); g.rect(0, y0, w, H); g.clip();
     const size = `${w}x${H}`;
@@ -454,8 +461,7 @@ export class View {
 
   // le rythme seul : une barre par note, toutes sur la même touche, aussi longues que les notes de la partition
   drawTaps(eng, Y, tMax) {
-    const { g } = this, k = this.keys.get(eng.opt.tap), st = eng.steps;
-    if (!k) return;
+    const { g } = this, k = this.keys.get(eng.opt.tap) || { x: this.w / 2 - 22, w: 44 }, st = eng.steps;
     const bw = Math.max(44, Math.min(96, k.w * 1.6)), x = Math.max(4, Math.min(this.w - bw - 4, k.x + k.w / 2 - bw / 2));
     for (let i = Math.max(0, eng.stepIdx); i < st.length && st[i].t < tMax; i++) {
       const s = st[i], next = st[i + 1]?.t ?? Infinity, end = Math.min(next, Math.max(...s.notes.map((n) => n.end)));

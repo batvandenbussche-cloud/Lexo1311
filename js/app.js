@@ -72,7 +72,7 @@ function seg(id, value, on) {
   set(value);
   return set;
 }
-for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { if (e.target === d && d.id !== 'result') d.close('no'); });
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { if (e.target === d && !['result', 'rhythm'].includes(d.id)) d.close('no'); });
 
 // --- morceaux -----------------------------------------------------------------
 const models = new Map();
@@ -91,8 +91,10 @@ function records() {
   const mine = store.all().filter((r) => r.kind !== 'ex');
   return [...mine, ...ex].map((r) => { r.stats ??= {}; r.opt ??= {}; return r; }).sort((a, b) => (b.used || b.added || 0) - (a.used || a.added || 0));
 }
-// la difficulté, de 0 à 100 : connue d'avance pour nos morceaux, mesurée à l'ouverture pour les partitions ajoutées
-const hardness = (r) => info(r)?.d ?? r.d;
+// la difficulté, de 0 à 100 : connue d'avance pour nos morceaux, mesurée à l'ouverture pour les partitions ajoutées et les versions plus faciles
+const hardness = (r) => info(r)?.d ?? r.ds?.full, played = (r) => ((r.opt.level || 'full') === 'full' ? hardness(r) : r.ds?.[r.opt.level]);
+// ce que la personne sait compte dans la version qu'elle joue : une version facile ne fait pas proposer les morceaux les plus durs
+const ladder = (recs) => recs.map((r) => ({ id: r.id, d: r.pct ? played(r) : hardness(r), pct: r.pct || 0 }));
 async function modelOf(rec) {
   const key = JSON.stringify([rec.opt.level, rec.opt.tracks, rec.u && rec.kind]), had = models.get(rec.id);
   if (had && had.key === key && had.rec === rec) return had;
@@ -100,9 +102,10 @@ async function modelOf(rec) {
   const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
   const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
   addFingers(song);
-  if (rec.kind !== 'ex' && level === 'full') rec.d ??= difficulty(song);
+  if (rec.kind !== 'ex' || level !== 'full') (rec.ds ??= {})[level] ??= difficulty(song);
   const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level, settings.way) };
   // le nouveau appris aujourd'hui dans les autres morceaux compte aussi : la journée est la même
+  m.coach.cap = () => (settings.source === 'self' ? 2 : 4); // sans écoute, la partition défile toute seule : la cacher davantage n'aurait pas de sens
   m.coach.elsewhere = (now) => records().reduce((a, r) => a + (r.id === rec.id ? 0 : learntIn(r.stats.coach?.[r.opt.level || 'full'], now)), 0);
   models.set(rec.id, m);
   return m;
@@ -277,7 +280,7 @@ async function home() {
   drawHabit();
   const pick = (ids) => ids.map((id) => at.get(id)).filter(Boolean), going = mine.filter((r) => r !== top || r.kind !== 'ex');
   const scroll = [...$('shelves').querySelectorAll('.tiles')].map((u) => u.scrollLeft), kids = $('shelves').childElementCount;
-  const harder = nextUp(recs.map((r) => ({ id: r.id, d: hardness(r), pct: r.pct || 0 })), 6).map((x) => at.get(x.id));
+  const harder = nextUp(ladder(recs), 6).map((x) => at.get(x.id));
   $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...(harder.length ? [shelf('Un peu plus dur, pour la suite', harder)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
   const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter une partition' }), el('small', { textContent: 'Fichier MIDI ou MusicXML' }));
@@ -405,10 +408,10 @@ function songPage() {
   map($('song-segs'), m, S.sel);
   $('p-title').textContent = `Passage ${S.sel + 1}`;
   const twin = p.same !== null;
-  $('p-line').textContent = (p.a === p.b ? `Mesure ${p.a + 1}` : `Mesures ${p.a + 1} à ${p.b + 1}`) + (twin ? `, comme le passage ${p.same + 1}` : p.hard === 2 ? ', un des plus durs' : '');
+  $('p-line').textContent = (p.a === p.b ? `Mesure ${p.a + 1}` : `Mesures ${p.a + 1} à ${p.b + 1}`) + (!c.plays(p) ? ', un silence' : twin ? `, comme le passage ${p.same + 1}` : p.hard === 2 ? ', un des plus durs' : '');
   $('p-prev').disabled = S.sel === 0; $('p-next').disabled = S.sel === c.passages.length - 1;
   const now = c.stepFor(p), full = c.complete(p);
-  $('steps').replaceChildren(...c.steps(p).map((s) => {
+  $('steps').replaceChildren(...(c.plays(p) ? c.steps(p) : []).map((s) => {
     const done = c.isDone(p, s), st = STEPS[s], g = GOAL[s] && Math.max(c.rate(p, s), Math.min(GOAL[s], c.rate(p, s) + 0.3));
     const b = el('button', { type: 'button' }, badge(s, done), el('span', {}, el('b', { textContent: st.name }), el('small', { textContent: st.why })), el('em', { textContent: done ? '' : g ? `${beats(m, p, c.rate(p, s))} → ${beats(m, p, g)}` : `${c.minutes(p, s)} min` }));
     if (g && !done) b.lastChild.setAttribute('aria-label', `de ${beats(m, p, c.rate(p, s))} à ${beats(m, p, g)} battements par minute`);
@@ -420,7 +423,7 @@ function songPage() {
   if (n.whole) set('Jouer le morceau en entier', () => startWhole(), 'Du début à la fin. Je t’attends à chaque note.');
   else if (full && n.section && S.sel >= n.section.a && S.sel <= n.section.b) set(nextName(n), () => startNext(n), 'Tu connais chacun de ces passages. Les jouer à la suite prépare le morceau entier.');
   else if (full && n.review && !mine) set(nextName(n), () => startNext(n), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
-  else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, 'Ce passage est appris. Touche une étape pour la refaire.');
+  else if (full && !(mine && n.review)) set(`Aller au passage ${n.p.i + 1}`, () => { S.sel = n.p.i; songPage(); }, c.plays(p) ? 'Ce passage est appris. Touche une étape pour la refaire.' : 'Rien à jouer ici : la musique se tait.');
   else if (mine && n.review) set('Réviser ce passage', () => startStep(p, 'alone'), 'C’est le bon moment : le rejouer juste avant de l’oublier le fixe pour de bon.');
   else set(STEPS[now].go, () => startStep(p, now), `${STEPS[now].why} Environ ${c.minutes(p, now)} min.`);
   // sur le chemin conseillé, le bouton lance la séance, qui sait par quoi commencer et quand s'arrêter
@@ -541,8 +544,7 @@ function startStep(p, step, extra = {}) {
   const tapped = step === 'tap' ? c.root(q).tap || (q.R ? 'R' : 'L') : null;
   const st = STEPS[step], hands = tapped || st.hand || 'both', mode = step === 'listen' ? 'listen' : 'learn';
   const from = step === 'link' && q.i ? { ...q, a: c.passages[q.i - 1].a } : q; // enchaîner : on part du passage d'avant
-  // sans écoute, la partition défile toute seule : la cacher davantage n'aurait pas de sens
-  const veil = Math.min(c.veil(q), settings.source === 'self' ? 2 : 4), self = settings.source === 'self', done = c.isDone(q, step);
+  const veil = c.veil(q), self = settings.source === 'self', done = c.isDone(q, step);
   const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot, review: done, hand: tapped || undefined, veil, way: extra.again ? 2 : c.way });
   // pour travailler le son, on reste à la vitesse où les notes viennent toutes seules
   if (extra.care) drill.goal = drill.rate;
@@ -630,8 +632,15 @@ function itemDone({ lead = '', learned = false, held = false } = {}) {
   clearTimeout(S.auto); eng.pause();
   if (S.run?.gym) { const h = S.run.gym; prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() }); leaveGym(); }
   if (!ses || !it) { leavePractice(); return; }
-  ses.mark(it, { learned, held });
+  if (!it.asked) ses.mark(it, { learned, held }); else if (learned) ses.mark({ part: 'new', kind: 'step' }, { learned });
   advance(lead);
+}
+// en pleine séance, la personne demande autre chose au prof : ça passe avant, et ce qui était prévu revient juste après
+function instead() {
+  const ses = S.ses, it = S.item;
+  if (!ses || !it || it.asked) return;
+  if (it.review && ses.queue) ses.queue.unshift(it);
+  S.item = { part: it.part, kind: 'asked', asked: true };
 }
 async function endSession() {
   const ses = S.ses, rec = records().find((r) => r.id === ses.id) || S.rec;
@@ -656,7 +665,7 @@ const awake = () => { S.awake = performance.now(); };
 function tickSession() {
   const now = performance.now(), dt = Math.min(0.5, (now - lastTick) / 1000);
   lastTick = now;
-  if (!S.ses || !S.run) return;
+  if (!S.ses || !S.run || S.run.concert) return;
   if (eng.playing && eng.opt.mode !== 'learn') awake();
   if (now - (S.awake || 0) < 25000 && !document.querySelector('dialog[open]')) S.ses.tick(dt);
   if (now - lastShown > 2000) { lastShown = now; showSession(); }
@@ -665,7 +674,7 @@ function tickSession() {
 // où on en est dans l'étape : les fragments, ou les paliers de tempo
 function showDrill() {
   const run = S.run, d = run?.drill, dots = [];
-  $('show').hidden = !(d?.veil > 0) || !!run.model || !!run.first;
+  $('show').hidden = !(d?.veil > 0) || !!run.model || !!run.first || settings.source === 'self'; // sans écoute, rien ne dit où l'on en est
   if (run?.fun || run?.model || run?.first) {
     $('drill-line').textContent = run.fun && run.mode === 'learn' ? 'Joue, rien n’est compté' : 'Écoute, rien à jouer';
     $('dots').replaceChildren(); $('skip').textContent = run.fun ? 'Terminer' : 'Passer'; $('drill').classList.remove('spot');
@@ -727,7 +736,8 @@ function block() {
 // et enchaîne tout seul : pas besoin de quitter le clavier du piano
 function goOn(text, ms = 1500) {
   const run = S.run;
-  block(); say(text, 0);
+  if (run.drill) block(); else { eng.set({ ...aims(run), flow: !!run.flow }); eng.seek(eng.startT); focusAt = -1; showRate(); showDrill(); }
+  say(text, 0);
   then(() => { if (S.run === run && !document.hidden && !eng.playing) toggle(); }, ms);
 }
 function startFree(mode) { enter({ free: true, mode, hands: 'both', rate: 1, title: S.rec.title }); }
@@ -737,6 +747,8 @@ async function listenTo(rec, from) {
   const wait = ready(); // dans le toucher lui-même, sinon le téléphone refuse le son
   let m;
   try { m = await modelOf(rec); } catch (e) { ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
+  // la séance en cours attendra : écouter un morceau ne lui prend pas son temps
+  dropSession(); leaveGym();
   S.rec = rec; S.model = m;
   const run = { concert: true, from, mode: 'listen', hands: 'both', rate: S.pace || 1, title: rec.title };
   enter(run);
@@ -879,14 +891,14 @@ function polish(score, res, last) {
   if (settings.source !== 'midi' || score < 85 || res?.mode !== 'learn') return null;
   const a = advise(eng.song, res, last || null), told = S.rec.stats.told ??= {};
   if (!a || (!last && a.kind !== 'good' && told[a.kind] === today())) return null;
-  told[a.kind] = today();
-  return { ...a, dots: forces(eng.song, res) };
+  return { ...a, dots: forces(eng.song, res), shown: () => { told[a.kind] = today(); } };
 }
 // un essai se termine : que faire ensuite ?
 function judged(score, res) {
   const run = S.run, d = run.drill, c = S.model.coach, live = res?.mode === 'learn' && res.log?.length > 0;
   // ce qui accroche chez la personne se compte dans tous ses morceaux, mais pas dans les exercices ni sur le rythme tapé
-  if (live && !run.gym && run.step !== 'tap') learn(S.rec.stats.hab ??= {}, eng.song, res.log);
+  const partly = !!d?.only; // là, on saute d'une note à l'autre par-dessus celles qu'on ne joue pas : ça ne dit rien du passage
+  if (live && !run.gym && run.step !== 'tap' && !partly) learn(S.rec.stats.hab ??= {}, eng.song, res.log);
   if (!d) { judgedWhole(score, res); return; }
   const { p, step } = run, tap = step === 'tap', two = d.hand === 'both' && p.R && p.L;
   const cmp = live && (tap || step === 'tempo') && !d.task ? compare(eng.song, res.log) : null;
@@ -894,7 +906,7 @@ function judged(score, res) {
   const spot = live && !tap ? weakSpot(eng.song, res.log) : null;
   // un endroit juste avant ce passage appartient au passage précédent
   const home = spot && c.passages.find((x) => spot.m >= x.a && spot.m <= x.b);
-  if (live && !tap) c.remember(home || p, spot, run.range || d.range);
+  if (live && !tap && !partly) c.remember(home || p, spot, run.range || d.range);
   S.last = res;
   if (S.ses && !d.task && d.stage !== 'parts') S.ses.score(score, `${S.rec.id}:${p.i}:${step}`);
   const ease = live && !tap ? fluency(res.log, two) : null;
@@ -963,7 +975,7 @@ const praise = (v = 100) => { const l = PRAISE[v >= 95 ? 0 : v >= 80 ? 1 : 2].fi
 function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   const run = S.run, c = S.model.coach, was = c.complete(p), alone = settings.source !== 'self', solo = step === 'alone', num = p.i + 1, now = Date.now(), ses = S.ses;
   eng.seek(eng.startT);
-  if (run.gym) { gymDone(score); return; }
+  if (run.gym) { gymDone(score, how); return; }
   // ça ne passe pas : on ne s'acharne pas. Les petites étapes intermédiaires se sautent toutes seules ; sinon le passage suivant, et celui-ci revient après
   if (how && !was && !solo && !['meet', 'light', 'tap'].includes(step) && c.putAside(p, step)) {
     save();
@@ -990,9 +1002,9 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   const time = !ses || ses.left > p.sec * 4 + 20;
   if (was && solo && held && alone && time) {
     if (speedy) { startStep(p, 'tempo', { tail: true, title: ses ? S.rec.title : undefined, lead: 'Ce passage tient bien.', tip: 'Une dernière fois, un peu plus vite. Je t’attends toujours à chaque note.' }); return; }
-    if (care && ses) { startStep(p, 'tempo', { tail: true, title: S.rec.title, care: more.kind, lead: 'Ce passage tient bien.', tip: more.text }); return; }
+    if (care && ses) { more.shown(); startStep(p, 'tempo', { tail: true, title: S.rec.title, care: more.kind, lead: 'Ce passage tient bien.', tip: more.text }); return; }
   }
-  if (was && ses) { itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
+  if (was && ses) { if (run.care) more?.shown(); itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
   if (!alone && mic.on) stopMic();
   const n = c.next(), left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
   const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain, avec un peu moins d’aide. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
@@ -1006,8 +1018,9 @@ function enough(lead, n, { title = 'C’est assez pour aujourd’hui', more = nu
   if (mic.on) stopMic();
   result({ title, more, line: `${lead ? `${lead} ` : ''}Tu as appris assez de nouveau pour aujourd’hui. Le reste rentrera mieux demain, après une nuit.`, acts: [{ label: 'C’est tout pour aujourd’hui', on: leavePractice }, ...(soigner ? [soigner] : []), { label: 'Continuer quand même', soft: true, on: () => startNext(n) }] });
 }
-function gymDone(score) {
-  if (S.ses) { itemDone({ lead: praise(score) }); return; }
+function gymDone(score, how) {
+  if (S.ses) { itemDone({ lead: how === 'skip' ? '' : praise(score) }); return; }
+  if (how === 'skip') { leavePractice(); return; }
   const h = S.run.gym;
   prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() });
   if (mic.on) stopMic();
@@ -1019,7 +1032,7 @@ const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.
 function result({ title, line, acts = [], score, auto = 0, more = null }) {
   clearTimeout(S.auto);
   $('r-title').textContent = tie(title); $('r-line').textContent = tie(line); $('r-line').hidden = !line;
-  $('r-more').hidden = !more; if (more) { $('r-tip').textContent = tie(more.text); drawForces($('r-graph'), more.dots); }
+  $('r-more').hidden = !more; if (more) { more.shown?.(); $('r-tip').textContent = tie(more.text); drawForces($('r-graph'), more.dots); }
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
   $('r-medal').dataset.t = `${v} %`; $('r-medal').style.setProperty('--p', `${v}%`);
@@ -1160,7 +1173,7 @@ async function openSource() {
     } catch (e) {
       const go = await ask({ title: e.name === 'NotFoundError' ? 'Aucun micro trouvé' : 'Le micro est bloqué', text: 'Autorise-le si le navigateur te le demande. Dans l’application Claude, il reste bloqué : ouvre alors cette page dans Safari ou Chrome. En attendant, tu peux jouer sans que je t’écoute : la partition défile, et tu dis toi-même si c’était bien.', ok: 'Jouer sans écoute', no: 'Annuler' });
       if (!go) return false;
-      settings.source = 'self'; eng.opt.input = 'touch';
+      settings.source = 'self'; eng.opt.input = 'touch'; unveil(); showDrill();
     }
   }
   if (s === 'midi') {
@@ -1181,7 +1194,13 @@ async function ensureSource() {
   if (midiSupported()) { try { if ((await midi.start()).length) { settings.source = 'midi'; saveSettings(); if (!(await openSource())) return false; await checkNote(true); return true; } } catch { /* refusé : on propose les autres façons */ } }
   return chooseSource();
 }
-$('source').onclick = async () => { eng.pause(); if (mic.on) stopMic(); const run = S.run; await chooseSource(); if (run && S.run === run && !run.model) eng.set({ mode: run.mode }); };
+$('source').onclick = async () => { eng.pause(); if (mic.on) stopMic(); const run = S.run; await chooseSource(); if (run && S.run === run && !run.model) { eng.set({ mode: run.mode }); unveil(); showDrill(); } };
+// sans écoute, il faut voir ce qu'on joue : la partition revient
+function unveil() {
+  const run = S.run, d = run?.drill;
+  if (settings.source !== 'self' || !d || d.fade <= 2) return;
+  d.fade = 2; veilTo(d.veil); eng.set(aims(run));
+}
 
 // --- clavier à l'écran et défilement au doigt --------------------------------------------------
 const cv = $('cv');
@@ -1274,11 +1293,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { cle
 let resume = false;
 async function profContext() {
   // sur l'accueil, il parle du dernier morceau travaillé
-  const recs = records(), rec = S.rec || recs.find((r) => r.used);
+  // et au milieu d'un petit exercice, du morceau pour lequel on le fait
+  const recs = records(), gym = S.rec?.kind === 'gym' && S.back, rec = gym ? gym.rec : S.rec || recs.find((r) => r.used);
   let m = null;
-  try { m = rec && (S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
-  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: hardness(r) }));
-  const harder = nextUp(recs.map((r) => ({ id: r.id, d: hardness(r), pct: r.pct || 0 }))), kp = kept();
+  try { m = rec && (gym ? gym.model : S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) : hardness(r) }));
+  const harder = nextUp(ladder(recs)), kp = kept();
   if (!m) return { songs, harder, habits: habitsNow() };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
   return {
@@ -1305,15 +1325,20 @@ async function profDo(a, ctx, close) {
   if (a.do === 'list') { if (!$('practice').hidden) leavePractice(); if (!$('song').hidden) await leaveSong(); goTab('all'); return true; }
   if (a.do === 'open') { if (!$('practice').hidden) leavePractice(); await openSong(find(a.arg)); return true; }
   if (a.do === 'hear') { S.queue = null; await listenTo(find(a.arg), $('home').hidden ? 'song' : 'home'); return true; }
+  // recommencer, ou écouter le modèle : c'est ce qui est en cours, tel quel
+  const gym = S.rec?.kind === 'gym' && S.back, live = S.run && !S.run.concert && (S.rec === ctx.rec || (gym && gym.rec === ctx.rec));
+  if (live && a.do === 'again') { eng.seek(eng.startT); toggle(); return true; }
+  if (live && a.do === 'model' && !S.run.free && S.run.mode !== 'listen') { S.run.keep = true; playModel(); return true; }
   // le reste concerne le morceau dont on parle
+  if (gym) { eng.pause(); leaveGym(); S.run = null; }
   if (S.rec !== ctx.rec || S.run?.concert) { if (S.run) { eng.pause(); hush(); S.run = null; } await openSong(ctx.rec, true); }
   const c = S.model.coach, p = S.run?.p || c.passages[S.sel];
   if (a.do === 'gym') { dropSession(); leaveGym(); startGym(a.arg); return true; }
   if (a.do === 'session') { dropSession(); leaveGym(); await startSession(S.rec); return true; }
+  if (a.do === 'model' || a.do === 'again') { startStep(p, a.do === 'model' ? 'listen' : c.stepFor(p)); return true; }
+  instead();
   if (a.do === 'spot') startSpot(a.arg.p, a.arg.spot);
   else if (a.do === 'next') startNext(c.next());
-  else if (a.do === 'again') { eng.seek(eng.startT); toggle(); }
-  else if (a.do === 'model') { if (S.run && !S.run.free && S.run.mode !== 'listen') { S.run.keep = true; playModel(); } else startStep(p, 'listen'); }
   else if (a.do === 'hand') startStep(p, p[a.arg] || a.arg === 'both' && p.R && p.L ? a.arg : p.R ? 'R' : 'L');
   else if (a.do === 'measure') {
     const me = S.model.song.measures[a.arg.m], q = c.passages.find((x) => me.i >= x.a && me.i <= x.b) || p, hand = a.arg.hand && a.arg.hand !== 'both' && q[a.arg.hand] ? a.arg.hand : q.R && q.L ? 'both' : q.R ? 'R' : 'L';
@@ -1346,6 +1371,7 @@ addEventListener('resize', () => { if (innerWidth !== lastW || !$('practice').hi
 // le clavier montre la mesure en cours et la suivante, pas tout le morceau : les touches restent grandes
 let focusAt = -1;
 function followKeys() {
+  if (view.taps(eng)) { if (focusAt !== 'tap') { focusAt = 'tap'; view.setFocus([{ midi: eng.opt.tap }]); } return; }
   const run = S.run, s = eng.song, m = s.measureAt(s.toBeat(Math.max(0, eng.pos)) + 0.01);
   if (m === focusAt || settings.source === 'touch' && run?.p) return;
   const first = focusAt === -1, r = eng.opt.range, end = Math.min(s.measures.length - 1, m + 1);

@@ -397,6 +397,8 @@ export class Drill {
 }
 // une fois su de mémoire deux jours différents, un passage revient de plus en plus tard
 const GAPS = [7, 14, 30, 60], MAX_REVIEWS = 4;
+// sans écoute, la partition défile et reste à l'écran : rien n'est su par cœur, mais ce qui tient s'espace aussi
+const AWAY = [2, 4, 7, 14, 30];
 // passages nouveaux appris ce jour-là, dans les données d'un morceau
 export const learntIn = (data, now = Date.now()) => (data?.n?.[0] === new Date(now).toDateString() ? data.n[1] : 0);
 const morning = (t, days) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime(); };
@@ -443,13 +445,17 @@ export class Coach {
     // les étapes intermédiaires sont dépassées dès que la suite est faite : changer d'allure ne fait rien perdre
     return !!d[s] || (['Rt', 'Lt', 'meet', 'light'].includes(s) && !!(d.both || d.tempo)) || (s === 'tap' && !!d.tempo) || (s === 'alone' && g.due !== undefined);
   }
-  complete(p) { return this.steps(p).every((s) => this.isDone(p, s)); }
-  progress(p) { const s = this.steps(p); return s.filter((x) => this.isDone(p, x)).length / s.length; }
-  total() { const w = this.passages.map((p) => p.b - p.a + 1), sum = w.reduce((a, b) => a + b, 0); return this.passages.reduce((a, p, i) => a + this.progress(p) * w[i], 0) / sum; }
-  toLearn() { return this.passages.filter((p) => p.same === null); }
+  complete(p) { return !this.plays(p) || this.steps(p).every((s) => this.isDone(p, s)); }
+  progress(p) { if (!this.plays(p)) return 1; const s = this.steps(p); return s.filter((x) => this.isDone(p, x)).length / s.length; }
+  total() { const l = this.passages.filter((p) => this.plays(p)), long = (p) => p.b - p.a + 1; return l.reduce((a, p) => a + this.progress(p) * long(p), 0) / (l.reduce((a, p) => a + long(p), 0) || 1); }
+  // un long silence de la partition n'a rien à apprendre
+  plays(p) { return !!(p.R || p.L); }
+  toLearn() { return this.passages.filter((p) => p.same === null && this.plays(p)); }
   stepFor(p) { return this.steps(p).find((s) => !this.isDone(p, s)) || 'alone'; }
   // ce que l'écran cachera la prochaine fois qu'on le joue sans aide : un cran de plus que ce qui a déjà tenu
-  veil(p) { const h = this.get(p).h; return h === undefined ? 2 : Math.max(1, Math.min(4, h + 1)); }
+  // most : ce que la façon de jouer permet de cacher, au plus
+  get most() { return this.cap?.() ?? 4; }
+  veil(p) { const h = this.get(p).h; return Math.min(this.most, h === undefined ? 2 : Math.max(1, Math.min(4, h + 1))); }
   // su par cœur : joué sans rien à l'écran, deux jours différents
   heart(p) { return (this.get(p).k || 0) > 1; }
   hearts() { return this.toLearn().filter((p) => this.heart(p)).length; }
@@ -492,7 +498,7 @@ export class Coach {
     for (let a = 0, b; a < this.passages.length; a = b + 1) {
       let sec = 0;
       for (b = a; b < this.passages.length && this.complete(this.passages[b]) && (b === a || sec + this.passages[b].sec <= max); b++) sec += this.passages[b].sec;
-      if (b > a) { b--; if (!best || sec > best.sec + 1) best = { a, b, sec }; }
+      if (b > a) { b--; if ((!best || sec > best.sec + 1) && this.passages.slice(a, b + 1).some((p) => this.plays(p))) best = { a, b, sec }; }
     }
     return best;
   }
@@ -541,8 +547,8 @@ export class Coach {
       if (veil >= 4 && g.kd !== day) { g.k = (g.k || 0) + 1; g.kd = day; }
     }
     if (!due) return; // refait trop tôt : le calendrier ne bouge pas
-    if (!held) { g.h = Math.max(0, Math.min(this.veil(p) - 1, veil ?? 0)); g.k = 0; }
-    g.due = morning(now, !held ? 1 : g.k > 1 ? GAPS[Math.min(GAPS.length - 1, g.k - 2)] : g.h === 3 ? 2 : 1);
+    if (!held) { g.h = Math.max(0, Math.min(this.veil(p) - 1, veil ?? 0)); g.k = 0; delete g.s; } else if (this.most < 4) g.s = (g.s || 0) + 1;
+    g.due = morning(now, !held ? 1 : g.k > 1 ? GAPS[Math.min(GAPS.length - 1, g.k - 2)] : this.most < 4 ? AWAY[Math.min(AWAY.length, g.s) - 1] : g.h === 3 ? 2 : 1);
     const seen = this.rec.stats.review;
     this.rec.stats.review = { day, n: (seen?.day === day ? seen.n : 0) + 1 };
   }

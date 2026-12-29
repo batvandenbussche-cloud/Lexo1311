@@ -26,3 +26,7 @@ export function difficulty(song) {
   const grade = -1.028 + 0.303 * v('right') + 0.191 * v('left') + 0.87 * v('left', 0.5) + 0.18 * v('chord') + 0.452 * v('wide') + 0.495 * v('leap', 0.5) + 0.185 * v('cross') + 2.329 * v('black') ** 2 + 0.904 * Math.log2(1 + end / 60);
   return Math.round(Math.max(0, Math.min(100, (grade - 1) * 12.5)));
 }
+// quand les profs de piano donnent un niveau au morceau, de 1 à 9, il compte pour les trois quarts : la mesure ne voit ni les voix à faire chanter, ni le style
+export const settle = (d, known) => (known ? Math.round(0.75 * Math.min(100, (known - 1) * 12.5) + 0.25 * d) : d);
+// le niveau écrit partout, tiré du même nombre : un morceau « facile » n'est jamais plus dur qu'un « intermédiaire »
+export const band = (d) => (d < 20 ? 1 : d < 35 ? 2 : d < 55 ? 3 : 4);

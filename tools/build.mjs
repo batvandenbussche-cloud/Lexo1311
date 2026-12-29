@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseMidi } from '../js/midi-file.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
-import { difficulty } from '../js/level.js';
+import { band, difficulty, settle } from '../js/level.js';
 import { FOLK } from './folk.mjs';
 import { HITS } from './hits.mjs';
 import { winter, largo, carol, canon, lacrimosa } from './arrange.mjs';
@@ -22,7 +22,7 @@ const T = 480, out = [], report = [];
 const { ode } = await import('./ode.mjs');
 for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n')) {
   if (!line || line[0] === '#') continue;
-  const [id, title, by, lv, file, ped, tempo] = line.split('|');
+  const [id, title, by, known, file, ped, tempo] = line.split('|');
   let raw, credit = null, bars = null, V = [], F = [];
   if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : HITS[id] || FOLK[id];
   else {
@@ -87,8 +87,9 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   let wide = 0, crossed = song.notes.filter((n) => n.staff && n.staff !== n.hand).length;
   for (const h of ['R', 'L']) { const N = song.notes.filter((n) => n.hand === h); for (let i = 0; i < N.length;) { let j = i; while (j < N.length && N[j].beat - N[i].beat < 0.03) j++; const m = N.slice(i, j).map((n) => n.midi); if (Math.max(...m) - Math.min(...m) > 16) wide++; i = j; } }
   const a = art[id === 'ex-ode' ? 'ode' : id === 'ex-prelude' ? 'prelude-do' : id];
-  out.push({ id, title, by, lv: +lv, d: difficulty(song), dur: Math.round(song.duration), n: c.toLearn().length, ...(credit ? { typ: credit.by, lic: credit.lic } : {}), art: `${a.a}, ${a.t}` });
-  report.push(`${id.padEnd(20)} niv ${lv} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}  noire ${song.bpm}  doigtés ${marked} → ${kept.filter((n) => n.f0).length}`);
+  const d = settle(difficulty(song), +known || 0);
+  out.push({ id, title, by, lv: band(d), d, dur: Math.round(song.duration), n: c.toLearn().length, ...(credit ? { typ: credit.by, lic: credit.lic } : {}), art: `${a.a}, ${a.t}` });
+  report.push(`${id.padEnd(20)} niv ${band(d)} ${String(d).padStart(3)} ${String(song.notes.length).padStart(5)} notes ${String(song.measures.length).padStart(4)} mes ${String(Math.round(song.duration)).padStart(4)} s  larges ${wide} croisées ${crossed} passages ${c.toLearn().length}  noire ${song.bpm}  doigtés ${marked} → ${kept.filter((n) => n.f0).length}`);
 }
 fs.writeFileSync(root + 'js/catalog.js', `// Fichier fabriqué par tools/build.mjs : ne pas modifier à la main.\nexport const CATALOG = [\n${out.map((x) => '  ' + JSON.stringify(x)).join(',\n')},\n];\n`);
 console.log(report.join('\n'));

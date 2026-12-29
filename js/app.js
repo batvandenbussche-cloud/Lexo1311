@@ -92,7 +92,7 @@ function records() {
   return [...mine, ...ex].map((r) => { r.stats ??= {}; r.opt ??= {}; return r; }).sort((a, b) => (b.used || b.added || 0) - (a.used || a.added || 0));
 }
 // la difficulté, de 0 à 100 : connue d'avance pour nos morceaux, mesurée à l'ouverture pour les partitions ajoutées et les versions plus faciles
-const hardness = (r) => info(r)?.d ?? r.ds?.full, played = (r) => ((r.opt.level || 'full') === 'full' ? hardness(r) : r.ds?.[r.opt.level]);
+const hardness = (r) => info(r)?.d ?? r.ds?.full, played = (r) => { const all = hardness(r), l = r.opt.level || 'full', d = l === 'full' ? all : r.ds?.[l]; return d === undefined || all === undefined ? d : Math.min(d, all); }; // une version allégée n'est jamais plus dure que l'originale
 // ce que la personne sait compte dans la version qu'elle joue : une version facile ne fait pas proposer les morceaux les plus durs
 const ladder = (recs) => recs.map((r) => ({ id: r.id, d: r.pct ? played(r) : hardness(r), pct: r.pct || 0 }));
 async function modelOf(rec) {
@@ -1092,7 +1092,7 @@ function result({ title, line, acts = [], score, auto = 0, more = null }) {
   $('r-more').hidden = !more; if (more) { more.shown?.(); $('r-tip').textContent = tie(more.text); drawForces($('r-graph'), more.dots); }
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
-  $('r-medal').dataset.t = `${v} %`; $('r-medal').style.setProperty('--p', `${v}%`);
+  $('r-medal').dataset.t = `${v} %`; $('r-medal').dataset.u = score === undefined ? 'appris' : 'juste'; $('r-medal').style.setProperty('--p', `${v}%`);
   $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { clearTimeout(S.auto); d.close(); a.on(); }; return b; }));
   d.showModal();
   const b = $('r-act').firstChild;

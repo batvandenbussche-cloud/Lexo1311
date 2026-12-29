@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { CATALOG } from '../js/catalog.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
-import { difficulty } from '../js/level.js';
+import { band, difficulty, settle } from '../js/level.js';
 import { piece } from './piece.js';
 
 const n = (hand, midi, beat, dur) => ({ hand, midi, beat, dur });
@@ -67,7 +67,8 @@ test('chaque morceau fourni est complet et jouable à deux mains', () => {
 
 test('la difficulté range les morceaux comme un prof de piano', () => {
   const d = Object.fromEntries(CATALOG.map((p) => [p.id, p.d]));
-  for (const p of CATALOG) { assert.ok(p.d >= 0 && p.d <= 100, `${p.id} : ${p.d}`); assert.equal(p.d, difficulty(buildSong(piece(p.id))), p.id); }
+  const known = Object.fromEntries(fs.readFileSync(new URL('../tools/pieces.txt', import.meta.url), 'utf8').split('\n').filter((l) => l && l[0] !== '#').map((l) => { const c = l.split('|'); return [c[0], +c[3] || 0]; }));
+  for (const p of CATALOG) { assert.ok(p.d >= 0 && p.d <= 100, `${p.id} : ${p.d}`); const m = difficulty(buildSong(piece(p.id))); assert.equal(p.d, settle(m, known[p.id]), p.id); assert.ok(Math.abs(p.d - m) <= 16, `${p.id} : ${m} mesuré, ${p.d} écrit`); assert.equal(p.lv, band(p.d), p.id); }
   for (const l of [['ex-ode', 'menuet-sol', 'elise', 'pathetique', 'clair-de-lune', 'fantaisie-impromptu', 'campanella'], ['arabesque-b', 'sonate-facile', 'marche-turque', 'etude-noires'], ['prelude-chopin-20', 'nocturne-2', 'nocturne-3', 'ballade-1']]) l.reduce((a, b) => { assert.ok(d[a] < d[b], `${a} ${d[a]} < ${b} ${d[b]}`); return b; });
 });
 

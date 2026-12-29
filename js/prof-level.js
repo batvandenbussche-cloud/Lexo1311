@@ -1,11 +1,12 @@
 // Quand on parle de difficulté au prof : « trop dur », « plus facile », « une version moins dure », « la marche turque est facile ? ».
 // On cherche d'abord dans quel sens va la phrase, puis de quoi elle parle : une version, un endroit, un autre morceau, ou celui-ci.
 import { findSongs, near, plain, words } from './find.js';
+import { band } from './level.js';
 
 const ORDER = ['easy', 'medium', 'full'], NAME = { easy: 'facile', medium: 'moyenne', full: 'complète' };
 const KEEP = { easy: 'La version facile garde la mélodie et une basse simple.', medium: 'La version moyenne garde deux notes au plus par main.', full: 'La version complète a toutes les notes de la partition.' };
 const LV = ['', 'débutant', 'facile', 'intermédiaire', 'avancé'], START = ['ex-ode', 'anniversaire', 'menuet-sol', 'greensleeves'];
-export const levelName = (s) => (s.lv || s.d !== undefined ? LV[s.lv || (s.d < 20 ? 1 : s.d < 38 ? 2 : s.d < 55 ? 3 : 4)] : '');
+export const levelName = (s) => (s.lv || s.d !== undefined ? LV[s.lv || band(s.d)] : '');
 // « dure » vient parfois de durer : une blanche dure deux temps, ça dure longtemps
 const LASTS = / (combien(?: (?!est|sont|si|trop|tres|plus|moins)\w+){0,6}|ca|cela|qui|il|elle|ne) dure(?= )|( )dure(?= (?:combien|t (?:il|elle)|(?:(?:trop|tres|plus|moins|si|aussi|assez|bien|vraiment) )*longtemps|pendant|depuis|environ|a peu pres|(?:plus|moins) (?:de|d|qu\w*)|une?|deux|trois|quatre|cinq|six|sept|huit|dix|quinze|vingt|trente|des|quelques|toute?s?|\d+) )/g;
 // les mots de la musique ne sont pas des titres : « les bémols sont durs » ne parle pas de l'Impromptu en sol bémol

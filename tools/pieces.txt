@@ -1,64 +1,64 @@
-# id | titre | compositeur | niveau 1-4 | fichier Mutopia | pédale (temps, 0 = celle du fichier) | tempo à la noire (nombre, xN = multiplier la carte du fichier, a,b,c = section par section) | recherche d'image
+# id | titre | compositeur | niveau chez les profs, de 1 à 9 (- = arrangement ou niveau inconnu : on mesure seulement) | fichier Mutopia | pédale (temps, 0 = celle du fichier) | tempo à la noire (nombre, xN = multiplier la carte du fichier, a,b,c = section par section) | recherche d'image
 ex-ode|Ode à la joie|Ludwig van Beethoven|1|folk|0|100|
-anniversaire|Joyeux anniversaire|Traditionnel|1|folk|0|108|birthday flowers bouquet painting
-greensleeves|Greensleeves|Traditionnel|2|folk|0|80|woman in green dress portrait
-menuet-sol|Menuet en sol majeur|Christian Petzold|1|BachJS/BWVAnh114|0|126|dance ball rococo fete galante
-arabesque-b|L’arabesque|Friedrich Burgmüller|2|25EF-02|0|138|swallows birds japanese print
-prelude-chopin-4|Prélude en mi mineur|Frédéric Chopin|2|Chop-28-4|0|50|rain street umbrella
-prelude-chopin-20|Prélude n° 20|Frédéric Chopin|2|Chop-28-20|0|34|dark storm clouds landscape
-gymnopedie-1|Gymnopédie n° 1|Erik Satie|2|gymnopedie_1|bar|69|water lilies Monet
-gnossienne-1|Gnossienne n° 1|Erik Satie|3|Gnossienne__no_1|2|92|Redon
-gnossienne-3|Gnossienne n° 3|Erik Satie|3|Gnossienne__no_3|2|72|Redon butterflies
-reverie|Rêverie|Robert Schumann|3|Op15No07|1|50|child sleeping dream
-ex-prelude|Prélude en do majeur|Jean-Sébastien Bach|2|BWV846|2|66|stained glass blue
-invention-13|Invention n° 13|Jean-Sébastien Bach|3|invention-13|0|80|geometric tiles pattern
-elise|Lettre à Élise|Ludwig van Beethoven|3|fur_Elise|bar|66|woman reading letter
-clair-de-lune-b|Sonate au clair de lune, 1er mouvement|Ludwig van Beethoven|3|moonlight1|2|52|moon over water night
-pathetique|Sonate pathétique, adagio|Ludwig van Beethoven|3|pathetique-2|1|30|sunset Turner
-roi-montagne|Dans l’antre du roi de la montagne|Edvard Grieg|3|Dans_l_antre|0|x0.92|mountain cave dramatic
-sonate-facile|Sonate facile|Wolfgang Amadeus Mozart|3|K545-1|0|126|Canaletto Venice
-marche-turque|Marche turque|Wolfgang Amadeus Mozart|4|RondoAllaTurca|0|116|orientalist ottoman turkish
-fantaisie-mozart|Fantaisie en ré mineur|Wolfgang Amadeus Mozart|4|KV397|0|x0.9|opera theater masked
-entertainer|The Entertainer|Scott Joplin|4|entertainer.mid|0|72|cafe concert poster Toulouse-Lautrec
-maple-leaf|Maple Leaf Rag|Scott Joplin|4|maple|0|96|maple leaves autumn print
-clair-de-lune|Clair de lune|Claude Debussy|4|Clair.mid|bar|62|nocturne Whistler
-arabesque-1|Première arabesque|Claude Debussy|4|Arabesque_1|2|104|garden flowers irises
-nocturne-2|Nocturne op. 9 n° 2|Frédéric Chopin|4|nocturne_op9_n2|1.5|54|evening lake moonlit
-nocturne-19|Nocturne en mi mineur|Frédéric Chopin|4|nocturne_in_e_minor|0|58|night city Paris evening
-valse-minute|Valse minute|Frédéric Chopin|4|op64_no1|0|216|dog playing park
-valse-si|Valse en si mineur|Frédéric Chopin|4|w10-h|0|138|ballet dancers stage
-goutte-eau|Prélude « La goutte d’eau »|Frédéric Chopin|4|Chop-28-15|0|66|rain Hiroshige
-fantaisie-impromptu|Fantaisie-Impromptu|Frédéric Chopin|4|fantaisie-impromptu|0|x0.87|great wave Hokusai
-consolation-3|Consolation n° 3|Franz Liszt|4|consolation-no3|2|56|sunset lake landscape Inness
-intermezzo|Intermezzo op. 118 n° 2|Johannes Brahms|4|O118__intermezzo|1|66|apple blossom spring orchard
-prelude-rach|Prélude en do dièse mineur|Sergueï Rachmaninov|4|rach-prelude|0|40,140,44|bell tower church moscow
-sonate-clair-2|Sonate au clair de lune, 2e mouvement|Ludwig van Beethoven|3|sonate-clair-2|0|160|spring flowers valley painting
-sonate-clair-3|Sonate au clair de lune, 3e mouvement|Ludwig van Beethoven|4|sonate-clair-3|0|148|storm sea waves night
-pathetique-1|Sonate pathétique, 1er mouvement|Ludwig van Beethoven|4|pathetique-1|0|x0.92|lightning thunderstorm
-pathetique-3|Sonate pathétique, rondo|Ludwig van Beethoven|4|pathetique-3|0|184|horses running
-appassionata-3|Appassionata, final|Ludwig van Beethoven|4|appassionata-3|0|132|fire volcano eruption
-cinquieme|Cinquième symphonie|Ludwig van Beethoven|4|cinquieme|0|176|battle dramatic Delacroix
-nocturne-1|Nocturne op. 9 n° 1|Frédéric Chopin|4|nocturne-1.mid|0|92|twilight river evening Corot
-nocturne-8|Nocturne op. 27 n° 2|Frédéric Chopin|4|nocturne-8|0|42|night stars sky
-etude-revolution|Étude révolutionnaire|Frédéric Chopin|4|etude-revolution|0|132|Manet barricade revolution
-ballade-1|Ballade n° 1|Frédéric Chopin|4|ballade-1|0|d555|knight romantic landscape Friedrich
-impromptu-3|Impromptu en sol bémol|Franz Schubert|4|SchubertF-D899-3|0|d360|lake reflection calm
-prelude-rach-5|Prélude en sol mineur|Sergueï Rachmaninov|4|prelude-rach-5|0|96|cavalry soldiers horse
-nocturne-3|Nocturne op. 9 n° 3|Frédéric Chopin|4|nocturne-3.mid|0|d395|
-scriabine|Étude op. 2 n° 1|Alexandre Scriabine|4|scriabine.mid|1|d185|
-campanella|La Campanella|Franz Liszt|4|campanella.mid|1.5|94|
-hiver|L’hiver, allegro|Antonio Vivaldi|4|hiver-allegro.mid|0|76|
-hiver-largo|L’hiver, largo|Antonio Vivaldi|3|hiver-largo.mid|1|40|
-carol|Carol of the Bells|Mykola Leontovytch|3|folk|0|168|
-etude-noires|Étude « Touches noires »|Frédéric Chopin|4|etude-noires.mid|0|d100|
-canon|Canon en ré|Johann Pachelbel|3|canon.mid|1|56|
-lacrimosa|Lacrimosa|Wolfgang Amadeus Mozart|3|folk|1.5|66|
-bella-ciao|Bella ciao|Traditionnel italien|2|folk|0|112|
-korobeiniki|Korobeïniki|Traditionnel russe|2|folk|0|138|
-cucaracha|La Cucaracha|Traditionnel mexicain|2|folk|0|126|
-saints|When the Saints Go Marching In|Traditionnel américain|2|folk|0|176|
-vive-le-vent|Vive le vent (Jingle Bells)|James Pierpont|2|folk|0|184|
-cancan|French cancan|Jacques Offenbach|2|folk|0|132|
-scarborough|Scarborough Fair|Traditionnel anglais|2|folk|1|116|
-danube|Le Beau Danube bleu|Johann Strauss fils|2|danube.mid|bar|156|
-carmen|Carmen, prélude|Georges Bizet|4|carmen.mid|0|116|
+anniversaire|Joyeux anniversaire|Traditionnel|1.2|folk|0|108|birthday flowers bouquet painting
+greensleeves|Greensleeves|Traditionnel|2.2|folk|0|80|woman in green dress portrait
+menuet-sol|Menuet en sol majeur|Christian Petzold|2|BachJS/BWVAnh114|0|126|dance ball rococo fete galante
+arabesque-b|L’arabesque|Friedrich Burgmüller|2.7|25EF-02|0|138|swallows birds japanese print
+prelude-chopin-4|Prélude en mi mineur|Frédéric Chopin|3|Chop-28-4|0|50|rain street umbrella
+prelude-chopin-20|Prélude n° 20|Frédéric Chopin|3.2|Chop-28-20|0|34|dark storm clouds landscape
+gymnopedie-1|Gymnopédie n° 1|Erik Satie|3.2|gymnopedie_1|bar|69|water lilies Monet
+gnossienne-1|Gnossienne n° 1|Erik Satie|3.8|Gnossienne__no_1|2|92|Redon
+gnossienne-3|Gnossienne n° 3|Erik Satie|3.8|Gnossienne__no_3|2|72|Redon butterflies
+reverie|Rêverie|Robert Schumann|4.7|Op15No07|1|50|child sleeping dream
+ex-prelude|Prélude en do majeur|Jean-Sébastien Bach|2.6|BWV846|2|66|stained glass blue
+invention-13|Invention n° 13|Jean-Sébastien Bach|4|invention-13|0|80|geometric tiles pattern
+elise|Lettre à Élise|Ludwig van Beethoven|4.2|fur_Elise|bar|66|woman reading letter
+clair-de-lune-b|Sonate au clair de lune, 1er mouvement|Ludwig van Beethoven|4.6|moonlight1|2|52|moon over water night
+pathetique|Sonate pathétique, adagio|Ludwig van Beethoven|5|pathetique-2|1|30|sunset Turner
+roi-montagne|Dans l’antre du roi de la montagne|Edvard Grieg|-|Dans_l_antre|0|x0.92|mountain cave dramatic
+sonate-facile|Sonate facile|Wolfgang Amadeus Mozart|4.6|K545-1|0|126|Canaletto Venice
+marche-turque|Marche turque|Wolfgang Amadeus Mozart|5.8|RondoAllaTurca|0|116|orientalist ottoman turkish
+fantaisie-mozart|Fantaisie en ré mineur|Wolfgang Amadeus Mozart|5.2|KV397|0|x0.9|opera theater masked
+entertainer|The Entertainer|Scott Joplin|5.5|entertainer.mid|0|72|cafe concert poster Toulouse-Lautrec
+maple-leaf|Maple Leaf Rag|Scott Joplin|6.4|maple|0|96|maple leaves autumn print
+clair-de-lune|Clair de lune|Claude Debussy|6.2|Clair.mid|bar|62|nocturne Whistler
+arabesque-1|Première arabesque|Claude Debussy|6|Arabesque_1|2|104|garden flowers irises
+nocturne-2|Nocturne op. 9 n° 2|Frédéric Chopin|6|nocturne_op9_n2|1.5|54|evening lake moonlit
+nocturne-19|Nocturne en mi mineur|Frédéric Chopin|6|nocturne_in_e_minor|0|58|night city Paris evening
+valse-minute|Valse minute|Frédéric Chopin|6|op64_no1|0|216|dog playing park
+valse-si|Valse en si mineur|Frédéric Chopin|5.2|w10-h|0|138|ballet dancers stage
+goutte-eau|Prélude « La goutte d’eau »|Frédéric Chopin|5.4|Chop-28-15|0|66|rain Hiroshige
+fantaisie-impromptu|Fantaisie-Impromptu|Frédéric Chopin|7.8|fantaisie-impromptu|0|x0.87|great wave Hokusai
+consolation-3|Consolation n° 3|Franz Liszt|6|consolation-no3|2|56|sunset lake landscape Inness
+intermezzo|Intermezzo op. 118 n° 2|Johannes Brahms|6.2|O118__intermezzo|1|66|apple blossom spring orchard
+prelude-rach|Prélude en do dièse mineur|Sergueï Rachmaninov|7|rach-prelude|0|40,140,44|bell tower church moscow
+sonate-clair-2|Sonate au clair de lune, 2e mouvement|Ludwig van Beethoven|4.5|sonate-clair-2|0|160|spring flowers valley painting
+sonate-clair-3|Sonate au clair de lune, 3e mouvement|Ludwig van Beethoven|7.8|sonate-clair-3|0|148|storm sea waves night
+pathetique-1|Sonate pathétique, 1er mouvement|Ludwig van Beethoven|7.2|pathetique-1|0|x0.92|lightning thunderstorm
+pathetique-3|Sonate pathétique, rondo|Ludwig van Beethoven|6|pathetique-3|0|184|horses running
+appassionata-3|Appassionata, final|Ludwig van Beethoven|8.4|appassionata-3|0|132|fire volcano eruption
+cinquieme|Cinquième symphonie|Ludwig van Beethoven|-|cinquieme|0|176|battle dramatic Delacroix
+nocturne-1|Nocturne op. 9 n° 1|Frédéric Chopin|6.4|nocturne-1.mid|0|92|twilight river evening Corot
+nocturne-8|Nocturne op. 27 n° 2|Frédéric Chopin|7.2|nocturne-8|0|42|night stars sky
+etude-revolution|Étude révolutionnaire|Frédéric Chopin|8.3|etude-revolution|0|132|Manet barricade revolution
+ballade-1|Ballade n° 1|Frédéric Chopin|8.7|ballade-1|0|d555|knight romantic landscape Friedrich
+impromptu-3|Impromptu en sol bémol|Franz Schubert|6.9|SchubertF-D899-3|0|d360|lake reflection calm
+prelude-rach-5|Prélude en sol mineur|Sergueï Rachmaninov|7.8|prelude-rach-5|0|96|cavalry soldiers horse
+nocturne-3|Nocturne op. 9 n° 3|Frédéric Chopin|7|nocturne-3.mid|0|d395|
+scriabine|Étude op. 2 n° 1|Alexandre Scriabine|6.3|scriabine.mid|1|d185|
+campanella|La Campanella|Franz Liszt|9|campanella.mid|1.5|94|
+hiver|L’hiver, allegro|Antonio Vivaldi|-|hiver-allegro.mid|0|76|
+hiver-largo|L’hiver, largo|Antonio Vivaldi|-|hiver-largo.mid|1|40|
+carol|Carol of the Bells|Mykola Leontovytch|-|folk|0|168|
+etude-noires|Étude « Touches noires »|Frédéric Chopin|8.2|etude-noires.mid|0|d100|
+canon|Canon en ré|Johann Pachelbel|-|canon.mid|1|56|
+lacrimosa|Lacrimosa|Wolfgang Amadeus Mozart|-|folk|1.5|66|
+bella-ciao|Bella ciao|Traditionnel italien|-|folk|0|112|
+korobeiniki|Korobeïniki|Traditionnel russe|-|folk|0|138|
+cucaracha|La Cucaracha|Traditionnel mexicain|-|folk|0|126|
+saints|When the Saints Go Marching In|Traditionnel américain|-|folk|0|176|
+vive-le-vent|Vive le vent (Jingle Bells)|James Pierpont|-|folk|0|184|
+cancan|French cancan|Jacques Offenbach|-|folk|0|132|
+scarborough|Scarborough Fair|Traditionnel anglais|2.4|folk|1|116|
+danube|Le Beau Danube bleu|Johann Strauss fils|-|danube.mid|bar|156|
+carmen|Carmen, prélude|Georges Bizet|-|carmen.mid|0|116|

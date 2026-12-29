@@ -46,7 +46,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/rhythm.js` | durées jouées comparées à celles de la partition |
 | `js/beauty.js` | nuances, notes lâchées trop tôt, pédale |
 | `js/profile.js`, `js/gym.js` | ce qui accroche d'un morceau à l'autre, et les exercices faits pour ça |
-| `js/level.js` | difficulté d'un morceau, de 0 à 100, réglée sur 45 morceaux de niveau connu |
+| `js/level.js` | difficulté d'un morceau, de 0 à 100 : mesurée sur les notes, puis corrigée par le niveau que lui donnent les profs (`tools/pieces.txt`) |
 | `js/fingers.js` | doigtés proposés : règles d'école dont l'importance est réglée sur 22 800 doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |

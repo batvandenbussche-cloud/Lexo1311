@@ -47,7 +47,7 @@ export const CATALOG = [
   {"id":"prelude-rach-5","title":"Prélude en sol mineur","by":"Sergueï Rachmaninov","lv":4,"d":85,"dur":213,"n":10,"typ":"Joram Berger","lic":"CC BY-SA 4.0","art":"Pierre Henri de Valenciennes, Alexander at the Tomb of Cyrus the Great"},
   {"id":"nocturne-3","title":"Nocturne op. 9 n° 3","by":"Frédéric Chopin","lv":4,"d":74,"dur":395,"n":19,"typ":"Glen Larsen","lic":"CC BY-SA 4.0","art":"Claude Monet, Houses of Parliament, London"},
   {"id":"scriabine","title":"Étude op. 2 n° 1","by":"Alexandre Scriabine","lv":4,"d":63,"dur":185,"n":11,"typ":"Guy D. Lederfein","lic":"domaine public","art":"Jean Charles Cazin, October Day"},
-  {"id":"campanella","title":"La Campanella","by":"Franz Liszt","lv":4,"d":100,"dur":278,"n":18,"typ":"ASAP Dataset","lic":"CC BY-NC-SA 4.0","art":"Francesco Guardi, The Grand Canal, Venice"},
+  {"id":"campanella","title":"La Campanella","by":"Franz Liszt","lv":4,"d":100,"dur":281,"n":18,"typ":"saisie libre MuseScore, vérifiée et complétée ici","lic":"CC0, domaine public","art":"Francesco Guardi, The Grand Canal, Venice"},
   {"id":"hiver","title":"L’hiver, allegro","by":"Antonio Vivaldi","lv":4,"d":62,"dur":199,"n":16,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"John Henry Twachtman, Icebound"},
   {"id":"hiver-largo","title":"L’hiver, largo","by":"Antonio Vivaldi","lv":3,"d":43,"dur":108,"n":9,"typ":"Mutopia Project, réduite pour piano par Lexo Piano","lic":"CC BY-SA 3.0","art":"Camille Pissarro, Snow at Louveciennes"},
   {"id":"carol","title":"Carol of the Bells","by":"Mykola Leontovytch","lv":3,"d":51,"dur":63,"n":4,"art":"George Wesley Bellows, Love of Winter"},

@@ -24,6 +24,7 @@ const MACLEOD = 'Kevin MacLeod (incompetech.com)', SOURCES = {
   'sneaky-snitch': { by: `${MACLEOD}, transcription MuseScore réduite ici à deux mains`, lic: 'Creative Commons Attribution 4.0' },
   'fluffing-duck': { by: `${MACLEOD}, arrangement Kaesi Green, adapté ici`, lic: 'Creative Commons Attribution 4.0' },
   'rhapsody-blue': { by: 'originale de 1924, saisie MuseScore, grand thème adapté ici', lic: 'domaine public' },
+  campanella: { by: 'saisie libre MuseScore, vérifiée et complétée ici', lic: 'CC0, domaine public' },
   cumparsita: { by: 'Pablo Moro (MuseScore)', lic: 'CC0, domaine public' },
 };
 const T = 480, out = [], report = [];
@@ -35,7 +36,7 @@ for (const line of fs.readFileSync(root + 'tools/pieces.txt', 'utf8').split('\n'
   if (file === 'notes') { // arrangements et transcriptions rangés en notes dans tools/notes, mains déjà séparées
     const o = JSON.parse(fs.readFileSync(`${root}tools/notes/${id}.json`)), to = (l) => l.map(([beat, dur, midi, vel]) => ({ beat, dur, midi, vel, ch: 0 }));
     raw = { tracks: [{ name: 'up', notes: to(o.R) }, { name: 'down', notes: to(o.L) }], tempos: o.tempos.map(([beat, spq]) => ({ beat, spq })), timesigs: [{ beat: 0, num: o.num, den: o.den }], keysigs: o.keys.map(([beat, fifths]) => ({ beat, fifths })), pedals: [], ...(o.minor ? { minor: 1 } : {}) };
-    credit = SOURCES[id] || null;
+    credit = SOURCES[id] || null; bars = o.bars || null;
   } else if (file === 'folk') raw = id === 'ex-ode' ? ode() : id === 'carol' ? carol() : id === 'lacrimosa' ? lacrimosa() : HITS[id] || FOLK[id];
   else {
     const f = files.filter((x) => x.endsWith('.mid') && x.replaceAll('__', '/').includes(file.replaceAll('__', '/')));

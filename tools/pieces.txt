@@ -46,7 +46,7 @@ impromptu-3|Impromptu en sol bémol|Franz Schubert|6.9|SchubertF-D899-3|0|d360|l
 prelude-rach-5|Prélude en sol mineur|Sergueï Rachmaninov|7.8|prelude-rach-5|0|96|cavalry soldiers horse
 nocturne-3|Nocturne op. 9 n° 3|Frédéric Chopin|7|nocturne-3.mid|0|d395|
 scriabine|Étude op. 2 n° 1|Alexandre Scriabine|6.3|scriabine.mid|1|d185|
-campanella|La Campanella|Franz Liszt|9|campanella.mid|1.5|94|
+campanella|La Campanella|Franz Liszt|9|notes|1.5|x1|
 hiver|L’hiver, allegro|Antonio Vivaldi|-|hiver-allegro.mid|0|76|
 hiver-largo|L’hiver, largo|Antonio Vivaldi|-|hiver-largo.mid|1|40|
 carol|Carol of the Bells|Mykola Leontovytch|-|folk|0|168|

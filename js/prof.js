@@ -192,7 +192,7 @@ export const spotAct = (w) => act(`Travailler la mesure ${w.spot.m + 1}`, 'spot'
 export function report(ctx) {
   const weak = ctx.weak || [];
   if (!ctx.title) return { kind: 'do', text: 'Ouvre un morceau et joue un peu : je noterai les endroits où tu hésites, puis je te dirai quoi refaire.', acts: [act('Choisir un morceau', 'list')] };
-  if (!weak.length) return { kind: 'do', text: ctx.started ? `Rien ne coince en ce moment dans ${ctx.title}. Tu peux avancer.` : `Je ne t’ai pas encore entendu jouer ${ctx.title}. Commence, et je te dirai ce qui accroche.`, acts: ctx.next ? [act(ctx.next, 'next')] : [] };
+  if (!weak.length) return { kind: 'do', text: ctx.started ? `Rien ne coince en ce moment dans ${ctx.title}. ${ctx.review ? 'Un passage est à réviser aujourd’hui, pour le garder.' : 'Tu peux avancer.'}` : `Je ne t’ai pas encore entendu jouer ${ctx.title}. Commence, et je te dirai ce qui accroche.`, acts: ctx.next ? [act(ctx.next, 'next')] : [] };
   const [w, ...rest] = weak, [what, how] = explain(reason(ctx.song, w.spot)), gain = w.first && w.last && w.last < w.first * 0.7 ? ` Tu progresses : tu y hésitais ${sec(w.first)}, maintenant ${sec(w.last)}.` : w.last > 0.8 ? ` Tu y perds environ ${sec(w.last)}.` : '';
   return { kind: 'do', text: `${place(w.spot, ctx.two)} : c’est là que ça accroche le plus.${gain} ${what} ${how}${rest.length ? ` Ensuite, regarde ${rest.map((x) => `la mesure ${x.spot.m + 1}`).join(' et ')}.` : ''}`, acts: [w, ...rest].slice(0, 3).map(spotAct) };
 }

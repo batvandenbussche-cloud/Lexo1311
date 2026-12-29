@@ -1285,7 +1285,7 @@ async function profContext() {
     songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!kp && !kp.over && kp.id === rec.id,
     rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
-    pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole ? 'Jouer le morceau en entier' : `Continuer au passage ${n.p.i + 1}`,
+    pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole || n.section || n.review ? nextName(n) : `Continuer au passage ${n.p.i + 1}`, review: !!n.review,
   };
 }
 // fait ce que dit un bouton de la discussion. Rend vrai si elle se ferme

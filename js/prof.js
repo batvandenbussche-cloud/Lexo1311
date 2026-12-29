@@ -86,6 +86,7 @@ const TERMS = [
   ['cle de fa', 'La clé de fa sert aux notes graves, presque toujours la main gauche. Le Fa est entre les deux points, sur la quatrième ligne.'],
   ['portee', 'La portée, ce sont les cinq lignes où s’écrivent les notes. Au piano, il y en a deux : celle du haut pour la main droite, celle du bas pour la gauche.'],
   ['mesure', 'Une mesure est une petite case de musique, entre deux barres verticales. Elle contient toujours le même nombre de temps. Les numéros à l’écran sont ceux des mesures.'],
+  ['passage du pouce', 'Le passage du pouce, c’est quand le pouce glisse sous la main, ou quand un doigt passe par-dessus lui, pour continuer sans s’arrêter. La main reste souple et ne tourne pas.'],
   ['touche noire|touches noires', 'Les touches noires sont les dièses et les bémols. Elles vont par groupes de deux et de trois : c’est ce qui permet de se repérer sur le clavier.'],
   ['ronde', 'La ronde dure quatre temps.'], ['blanche', 'La blanche dure deux temps.'], ['noire', 'La noire dure un temps.'],
   ['double croche|doubles croches', 'La double croche dure un quart de temps : il y en a quatre dans une noire.'], ['croche', 'La croche dure un demi-temps : il y en a deux dans une noire.'],
@@ -233,19 +234,31 @@ export function reply(text, ctx) {
   if (who && has(q, /\b(qui|c est qui|parle moi)\b/)) return talk(BIO[who]);
 
   const how = has(q, /\b(comment|conseil|conseils|astuce|pourquoi)\b/), what = has(q, /\b(c est quoi|c quoi|quoi un|quoi une|qu est ce qu|veut dire|signifie|definition|explique|a quoi sert)\b/);
+  // un endroit précis passe avant tout le reste
+  const hand = has(q, /\bmain gauche\b/) ? 'L' : has(q, /\bmain droite\b/) ? 'R' : has(q, /\b(deux mains|mains ensemble)\b/) ? 'both' : null;
+  const bar = q.match(/\bmesures? (\d+)\b/);
+  if (bar && ctx.title && !what) { const m = +bar[1]; return m >= 1 && m <= ctx.measures ? done(`Mesure ${m}${hand ? `, ${HAND[hand]}` : ''}.`, act(`Travailler la mesure ${m}`, 'measure', { m: m - 1, hand })) : done(`${ctx.title} va de la mesure 1 à la mesure ${ctx.measures}.`); }
+  const num = q.match(/\bpassage (\d+)\b/);
+  if (num && ctx.passages && !what) { const k = +num[1]; return k >= 1 && k <= ctx.passages ? done(`Passage ${k}.`, ...(has(q, /\b(ecouter|ecoute|entendre)\b/) ? [act(`Écouter le passage ${k}`, 'passage', { i: k - 1, step: 'listen' })] : []), act(`Travailler le passage ${k}`, 'passage', { i: k - 1 })) : done(`${ctx.title} compte ${ctx.passages} passage${ctx.passages > 1 ? 's' : ''}.`); }
   // réglages et commandes
   if (!how && !what) {
     const off = has(q, /\b(enleve|enlever|coupe|couper|retire|retirer|cache|cacher|desactive|sans|arrete|arreter|stop|plus de)\b/);
-    const cmd = (t, does) => ({ kind: 'do', text: t, acts: [], run: act('', does) });
-    if (has(q, /\b(mon allure|l allure|apprendre (plus|moins) (vite|lentement|doucement|tranquillement)|(apprentissage|appli|application|ca|cela|tu|il) (va|vas|est|avance|avances) (beaucoup |bien |un peu |vraiment )?(trop|plus) (vite|lentement|rapide|lent|lente))\b/) && !(ctx.run && has(q, /\b(ce|le) passage\b/))) return done('Tu choisis ton allure : tranquille, normale ou rapide. Elle décide du nombre d’étapes, des répétitions et du nouveau par jour. Dans tous les cas, le morceau attend chaque note.', act('Changer mon allure', 'way'), ...(ctx.run ? [act('Ralentir cet exercice', 'speed', -0.1)] : []));
-    if (!ctx.run && has(q, /\b(plus lent\w*|ralenti\w*|moins vite|trop vite|trop rapide|plus vite|accelere\w*|plus rapide)\b/)) return done('Pendant un exercice, je peux régler la vitesse des notes. Pour apprendre plus tranquillement, ou plus vite, change ton allure.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
+    const cmd = (t, does, arg) => ({ kind: 'do', text: t, acts: [], run: act('', does, arg) });
+    // en plein exercice, « ça va trop vite » parle des notes ; « l'application va trop vite », de l'allure
+    if (has(q, /\b(mon allure|l allure|apprendre (plus|moins) (vite|lentement|doucement|tranquillement)|(apprentissage|appli|application) (va|vas|est|avance|avances) (beaucoup |bien |un peu |vraiment )?(trop|plus) (vite|lentement|rapide|lent|lente))\b/) || (!ctx.run && has(q, /\b(ca|cela|tu|il) (va|vas|est|avance|avances) (beaucoup |bien |un peu |vraiment )?(trop|plus) (vite|lentement|rapide|lent|lente)\b/))) return done('Tu choisis ton allure : tranquille, normale ou rapide. Elle décide du nombre d’étapes, des répétitions et du nouveau par jour. Dans tous les cas, le morceau attend chaque note.', act('Changer mon allure', 'way'), ...(ctx.run ? [act('Ralentir cet exercice', 'speed', -0.1)] : []));
+    if (!ctx.run && has(q, /\b(plus lent\w*|trop lent\w*|ralenti\w*|moins vite|trop vite|trop rapide|plus vite|accelere\w*|plus rapide)\b/)) return done('Pendant un exercice, je peux régler la vitesse des notes. Pour apprendre plus tranquillement, ou plus vite, change ton allure.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
     if (ctx.title && has(q, /^(commence\w*|lance\w*|demarre\w*|fais|on fait|go|reprends?|reprendre|continue\w*)?( moi)?( ma| la| une)? ?seance( du jour)?$/)) return cmd(ctx.over ? 'Ta séance du jour est faite. On continue un peu.' : 'C’est parti.', ctx.over ? 'next' : 'session');
-    if (ctx.title && has(q, /^(continue\w*|on continue|suivant|la suite|passe\w* (au|a la) (suivante?|suite)|passage suivant)$/)) return cmd('On continue.', 'next');
-    if (ctx.run && has(q, /^(recommence\w*|refais|on recommence|depuis le debut|reprends)( depuis le debut| au debut)?$/)) return cmd('On reprend au début.', 'again');
+    // en plein exercice : reprendre ce qui est en cours, passer l'étape, ou laisser tout le passage
+    if (ctx.run && has(q, /^(on )?(continue|reprend)\w*$/)) return cmd('On continue.', 'resume');
+    if (ctx.title && has(q, /^(je (veux|voudrais) |on )?(joue|travaille|apprend|refai)\w* (le|ce|un|mon) passage$/)) return cmd('On continue.', ctx.run ? 'resume' : 'next');
+    if (ctx.title && has(q, /^(le )?passage (suivant|d apres)$|^((on|je) )?(veux )?(passe\w*|saute\w*|laisse\w*|change\w*|va|aller) (moi )?((au|le|ce|de) )?(prochain )?passage( suivant| d apres| prochain)?$/)) return ctx.run ? cmd('On passe au suivant.', 'skip', true) : cmd('On continue.', 'next');
+    if (ctx.title && has(q, /^((a )?la suite|suivante?|etape suivante)$|^((on|je) )?(veux )?(passe\w*|saute\w*)( ca| cette etape| l etape| a la suite| la suite| a la suivante| a l etape suivante| au suivant| a autre chose)?$/)) return ctx.run ? cmd('On passe à la suite.', 'skip') : cmd('On continue.', 'next');
+    if (ctx.title && !ctx.run && has(q, /^((on )?(continue|reprend|recommence|refai)\w*)$/)) return cmd('On continue.', 'next');
+    if (ctx.run && has(q, /^((on )?recommence\w*|refais|depuis le debut|(on )?reprends? (depuis le|au) debut)( depuis le debut| au debut)?$/)) return cmd('On reprend au début.', 'again');
     if (has(q, /^(stop|pause|arrete|arrete toi|arreter)$/)) return cmd('Pause.', 'pause');
-    if (ctx.title && has(q, /\b(joue\w*|ecouter|ecoute|entendre|montre\w*)\b/) && has(q, /\b(passage|modele|extrait|exemple)\b/)) return cmd('Écoute.', 'model');
-    if (ctx.run && has(q, /\b(plus lent\w*|ralenti\w*|moins vite|trop vite|trop rapide)\b/)) return { kind: 'do', text: 'Je ralentis.', acts: [], run: act('', 'speed', -0.1) };
-    if (ctx.run && has(q, /\b(plus vite|accelere\w*|trop lent\w*|plus rapide)\b/)) return { kind: 'do', text: 'J’accélère un peu.', acts: [], run: act('', 'speed', 0.1) };
+    if (ctx.title && (has(q, /\b(ecouter|ecoute|entendre|montre\w*|joue moi|me joue\w*)\b/) || (has(q, /\bjoue\w*\b/) && !has(q, /\b(je|j|on)\b.*\bjoue/))) && has(q, /\b(passage|modele|extrait|exemple)\b/)) return cmd('Écoute.', 'model');
+    if (ctx.run && has(q, /\b(plus lent\w*|ralenti\w*|moins vite|trop vite|trop rapide)\b/)) return { kind: 'do', text: 'Je ralentis.', acts: [act('Changer mon allure', 'way')], run: act('', 'speed', -0.1) };
+    if (ctx.run && has(q, /\b(plus vite|accelere\w*|trop lent\w*|plus rapide)\b/)) return { kind: 'do', text: 'J’accélère un peu.', acts: [act('Changer mon allure', 'way')], run: act('', 'speed', 0.1) };
     for (const [re, key, label] of [[/\bmetronome\b/, 'metro', 'Métronome'], [/\b(noms? des notes|noms?)\b/, 'names', 'Nom des notes'], [/\b(doigtes?|numeros? des doigts|chiffres)\b/, 'fingers', 'Numéros de doigts'], [/\b(voix|parler|parle)\b/, 'voice', 'Guide parlé']]) if (has(q, re) && (off || has(q, /\b(mets|met|mettre|active|activer|affiche|afficher|montre|remets|allume)\b/))) return { kind: 'do', text: `C’est fait. ${label} : ${off ? 'coupé' : 'activé'}.`, acts: [], run: act('', 'set', [key, !off]) };
   }
   if (has(q, /\b(cable|micro|usb|bluetooth|brancher|branche|connecter)\b/)) return done('Branche le câble dans la prise « USB to Host » du piano, puis dans ta tablette, et allume le piano. Sur iPad, il faut ouvrir Lexo Piano dans l’application gratuite MIDIWeb Browser. Tu peux aussi jouer au micro.', act('Choisir le câble ou le micro', 'source'));
@@ -257,11 +270,7 @@ export function reply(text, ctx) {
     return done('Dis-moi ce qui te gêne, ou choisis :', ...['leap', 'chord', 'thumb'].map((kind) => gymAct({ kind, hand: side || 'R' })));
   }
   if (ctx.title && has(q, /\b(par coeur|sans aide)\b/) && has(q, /\b(je (le |la )?(sais|connais)|combien|ou j en suis|deja)\b/)) return done(ctx.hearts ? `${ctx.hearts > 1 ? `Tu sais ${ctx.hearts} passages` : 'Tu sais un passage'} par cœur, sur ${ctx.total}. Les autres y viendront : l’aide s’efface un peu plus à chaque révision.` : 'Pas encore. Un passage est su par cœur quand tu l’as joué sans aucune aide, deux jours différents. L’aide s’efface un peu plus à chaque révision.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
-  const hand = has(q, /\bmain gauche\b/) ? 'L' : has(q, /\bmain droite\b/) ? 'R' : has(q, /\b(deux mains|mains ensemble)\b/) ? 'both' : null;
   if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
-
-  const bar = q.match(/\bmesures? (\d+)\b/);
-  if (bar && ctx.title && !what) { const m = +bar[1]; return m >= 1 && m <= ctx.measures ? done(`Mesure ${m}${hand ? `, ${HAND[hand]}` : ''}.`, act(`Travailler la mesure ${m}`, 'measure', { m: m - 1, hand })) : done(`${ctx.title} va de la mesure 1 à la mesure ${ctx.measures}.`); }
 
   // un peu plus dur que ce qu'on sait déjà jouer, ou à son niveau
   if (has(q, /\b(un peu plus (dur|difficile)|plus (dur|difficile)s?|a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/) && !what) {
@@ -295,11 +304,16 @@ export function reply(text, ctx) {
   }
 
   // où ça bloque, où on en est
-  if (has(q, /\b(progres|progresse|avancement|pourcent|pourcentage)\b|\bje joue (bien|mal)\b|\bou (j en suis|en suis je|j en etais)\b|\bcombien (il me reste|de passages)\b/)) return ctx.title ? done(`${ctx.title} : ${ctx.pct || 0} % appris, ${ctx.learned} passage${ctx.learned > 1 ? 's' : ''} sur ${ctx.total}${ctx.hearts ? `, dont ${ctx.hearts > 1 ? `${ctx.hearts} sus` : 'un su'} par cœur` : ''}.${ctx.due ? ` ${ctx.due > 1 ? `${ctx.due} passages sont` : 'Un passage est'} à rejouer aujourd’hui.` : ''}${ctx.fixed?.length ? ` Tu as déjà réglé ${ctx.fixed.length > 1 ? `${ctx.fixed.length} endroits difficiles` : `la mesure ${ctx.fixed[0].m + 1}`}.` : ''}`, ...(ctx.next ? [act(ctx.next, 'next')] : [])) : done('Ouvre un morceau, et je te dirai où tu en es.', act('Choisir un morceau', 'list'));
+  if (has(q, /\b(progres|progresse|avancement|pourcent|pourcentage)\b|\bje joue (bien|mal)$|\bje joue bien\b|\bou (j en suis|en suis je|j en etais)\b|\bcombien (il me reste|de passages)\b/)) return ctx.title ? done(`${ctx.title} : ${ctx.pct || 0} % appris, ${ctx.learned} passage${ctx.learned > 1 ? 's' : ''} sur ${ctx.total}${ctx.hearts ? `, dont ${ctx.hearts > 1 ? `${ctx.hearts} sus` : 'un su'} par cœur` : ''}.${ctx.due ? ` ${ctx.due > 1 ? `${ctx.due} passages sont` : 'Un passage est'} à rejouer aujourd’hui.` : ''}${ctx.fixed?.length ? ` Tu as déjà réglé ${ctx.fixed.length > 1 ? `${ctx.fixed.length} endroits difficiles` : `la mesure ${ctx.fixed[0].m + 1}`}.` : ''}`, ...(ctx.next ? [act(ctx.next, 'next')] : [])) : done('Ouvre un morceau, et je te dirai où tu en es.', act('Choisir un morceau', 'list'));
   if (has(q, /\bpourquoi\b/) && has(q, /\b(bloque\w*|arrive|rate\w*|hesite\w*|dur|difficile|accroche|coince)\b/) && ctx.weak?.length) { const w = ctx.weak[0], [a, b] = explain(reason(ctx.song, w.spot)); return { kind: 'talk', text: `${place(w.spot, ctx.two)}. ${a} ${b}`, acts: [spotAct(w)] }; }
   const tip = ADVICE.slice(1).find((x) => has(q, x[0]));
   if (tip && (how || !has(q, /\b(refaire|retravailler)\b/)) && !what) return talk(tip[1], ...(ctx.weak?.length ? [spotAct(ctx.weak[0])] : []));
-  if (has(q, /\b(refaire|retravailler|travailler|bloque\w*|accroche\w*|coince\w*|erreur|erreurs|faute|fautes|rate\w*|du mal|mal joue|joue mal|galere|probleme|problemes|ameliorer|dois je faire|je fais quoi|faire maintenant|hesite\w*|arrive pas)\b/)) return report(ctx);
+  if (what && has(q, /\b(un|le|les|des) passages?\b/) && !has(q, /\bpouce\b/)) return talk('Un passage, c’est une phrase de la musique, quelques mesures qui vont ensemble. On apprend un passage à la fois, puis on les relie.');
+  // trop dur : où ça accroche, et le droit de le laisser pour plus tard
+  const hard = has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont) (vraiment |tres |super |hyper )?(durs?|dures?|difficiles?|compliques?)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b/);
+  if (hard && ctx.run && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
+  if (hard && ctx.title && !ctx.weak?.length) return done('Sur la page du morceau, tu peux choisir une version plus simple. Tu peux aussi apprendre plus tranquillement.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
+  if (hard || has(q, /\b(refaire|retravailler|travailler|accroche\w*|trompe\w*|erreur|erreurs|faute|fautes|rate\w*|du mal|mal joue|joue mal|probleme|problemes|ameliorer|dois je faire|je fais quoi|faire maintenant|hesite\w*|(comprends? pas|explique moi|comment (jouer|faire|apprendre|travailler)) (ce|le|un) passage)\b/)) { const l = report(ctx); return hard && ctx.run ? { ...l, acts: [...l.acts.slice(0, 2), act('Passer à un autre passage', 'skip', true)] } : l; }
 
   // une note, un mot de musique, le morceau
   let left = q;

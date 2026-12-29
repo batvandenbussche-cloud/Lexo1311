@@ -75,7 +75,7 @@ export class Engine {
     this.early = this.soon = null;
     this.openStep();
     this.judged = { hit: 0, miss: 0, wrong: 0, clean: 0, steps: 0, deltas: [], per: new Map(), log: [], hes: 0, halt: 0, aided: 0 };
-    this.takes = []; this.pedals = [];
+    this.takes = []; this.pedals = []; this.tread();
     this.waits = []; this.lost = 0; this.held = false; this.lag = 0; this.lastMiss = -1;
   }
 
@@ -108,6 +108,7 @@ export class Engine {
     this.last = this.stepAt = this.piano.time; this.heardAt = this.opened = -9;
     this.recent = new Map(); this.held = false; this.lost = 0; this.lag = 0; this.sure = 0;
     this.fresh = true; // le temps de se mettre en place n'est pas une hésitation
+    this.tread();
     let from = this.pos;
     this.from = this.pos;
     if (this.timed) {
@@ -241,7 +242,7 @@ export class Engine {
       return;
     }
     // sans aide : trop longtemps sans la bonne note, elle se montre. Une note longue se tient, ce n'est pas un blocage
-    if (this.opt.veil && s && !this.fresh && now - this.stepAt > HELP + (prev ? (s.t - prev.t) / (this.opt.flow ? r : 0.6) : 0)) this.help();
+    if (this.opt.veil && s && now - this.stepAt > HELP + (prev ? (s.t - prev.t) / (this.opt.flow ? r : 0.6) : 0)) this.help();
     const target = s ? s.t : this.endT, was = this.pos;
     const behind = prev && this.pos < prev.t;
     const upcoming = this.sIdx < this.sound.length && this.sound[this.sIdx].t <= target;
@@ -285,7 +286,9 @@ export class Engine {
     if (p) p.until = this.piano.time + (p.kind === 'free' ? 0 : 0.12);
     for (let i = (this.takes?.length || 0) - 1; i >= 0; i--) if (this.takes[i].midi === midi) { this.takes[i].off ??= this.piano.time; break; }
   }
-  pedal(on) { const l = this.pedals; if (this.playing && l && l[l.length - 1]?.on !== on) l.push({ on, at: this.piano.time }); }
+  // la pédale : on suit toujours où elle en est, car elle est souvent déjà enfoncée avant la première note
+  pedal(on) { this.foot = on; this.tread(); }
+  tread() { const l = this.pedals, on = !!this.foot; if (this.playing && l && on !== !!l[l.length - 1]?.on) l.push({ on, at: this.piano.time }); }
 
   learnNote(midi, source, late = 0) {
     const s = this.steps[this.stepIdx], at = this.piano.time - late;

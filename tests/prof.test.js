@@ -29,7 +29,7 @@ test('il dit quoi refaire, et pourquoi', () => {
   assert.equal(first('reprendre à la mesure 12'), 'measure 11'); assert.equal(first('la main gauche seulement'), 'hand L');
 });
 test('il comprend les commandes et les questions', () => {
-  for (const [q, does] of [['plus lentement', 'speed'], ['enlève le métronome', 'set'], ['recommence', 'again'], ['continue', 'next'], ['stop', 'pause'], ['tu peux me jouer le passage ?', 'model']]) assert.equal(reply(q, ctx).run?.do, does, q);
+  for (const [q, does] of [['plus lentement', 'speed'], ['enlève le métronome', 'set'], ['recommence', 'again'], ['reprends au début', 'again'], ['continue', 'resume'], ['stop', 'pause'], ['tu peux me jouer le passage ?', 'model']]) assert.equal(reply(q, ctx).run?.do, does, q);
   assert.deepEqual(reply('mets le métronome', ctx).run.arg, ['metro', true]);
   for (const [q, re] of [['c’est quoi un bémol', /bémol/], ['où est le fa dièse', /droite du Fa/], ['qui est Chopin', /Pologne/], ['j’ai mal au poignet', /médecin/], ['comment coordonner mes deux mains', /Chaque main/], ['c’est quoi une double croche', /^La double croche/]]) assert.match(reply(q, ctx).text, re, q);
   assert.doesNotMatch(reply('j’ai du mal avec la main gauche', ctx).text, /médecin/);
@@ -84,4 +84,35 @@ test('il remarque ce qui revient d’un morceau à l’autre, et propose un exer
 });
 test('une octave se dit comme une octave', () => {
   const s = load('clair-de-lune-b'), n = s.notes.filter((x) => x.hand === 'L'), at = n[4].beat, r = explain(reason(s, { a: at - 1, b: at + 1, at, hand: 'L', m: 1 })).join(' '); assert.match(r, /^Une octave, d’un .+ à l’autre/);
+});
+
+test('en plein exercice : continuer, passer, ou laisser le passage. Sur la page du morceau, les mêmes mots font avancer', () => {
+  const run = { ...ctx, run: true }, page = { ...ctx, run: false }, does = (q, c) => { const r = reply(q, c).run; return r && `${r.do}${r.arg === undefined ? '' : ` ${r.arg}`}`; };
+  for (const q of ['continue', 'on continue', 'on reprend', 'reprends', 'je veux travailler ce passage']) assert.equal(does(q, run), 'resume', q);
+  for (const q of ['passe', 'on passe', 'suivant', 'la suite', 'passe à la suite', 'je veux passer']) assert.equal(does(q, run), 'skip', q);
+  for (const q of ['passage suivant', 'passe au passage suivant', 'saute ce passage', 'laisse ce passage', 'change de passage', 'va au prochain passage']) assert.equal(does(q, run), 'skip true', q);
+  for (const q of ['continue', 'passe', 'suivant', 'passage suivant', 'saute ce passage', 'recommence', 'on reprend']) assert.equal(does(q, page), 'next', q);
+});
+test('« trop vite » ralentit tout de suite, « trop lent » accélère, et l’allure se change à part', () => {
+  const run = { ...ctx, run: true }, speed = (q) => reply(q, run).run?.arg;
+  for (const q of ['ça va trop vite', 'c’est trop rapide', 'moins vite', 'ralentis']) assert.ok(speed(q) < 0, q);
+  for (const q of ['ça va trop lentement', 'c’est trop lent', 'plus vite', 'accélère']) assert.ok(speed(q) > 0, q);
+  assert.equal(first('l’application va trop vite', run), 'way'); assert.equal(reply('ça va trop vite', { ...ctx, run: false }).acts[0].do, 'way');
+});
+test('un numéro de mesure ou de passage passe avant tout le reste', () => {
+  for (const q of ['fais-moi un exercice sur la mesure 12', 'je me trompe toujours à la mesure 12', 'travailler la main gauche à la mesure 12', 'j’ai souvent du mal mesure 12']) { const a = reply(q, ctx).acts[0]; assert.equal(a.do, 'measure', q); assert.equal(a.arg.m, 11, q); }
+  assert.equal(reply('la main gauche à la mesure 12', ctx).acts[0].arg.hand, 'L');
+  const c = { ...ctx, passages: 5 }; assert.deepEqual(reply('va au passage 4', c).acts.map((a) => [a.do, a.arg]), [['passage', { i: 3 }]]);
+  assert.deepEqual(reply('écoute le passage 4', c).acts.map((a) => a.arg.step), ['listen', undefined]); assert.equal(reply('passage 9', c).acts.length, 0);
+  // jouer un passage n'est pas l'écouter
+  assert.equal(reply('joue-moi ce passage', c).run?.do, 'model'); assert.notEqual(reply('je joue mal ce passage', c).run?.do, 'model');
+});
+
+test('un passage trop dur : dire où ça accroche, et pouvoir le laisser pour plus tard', () => {
+  const run = { ...ctx, run: true }, calm = { ...run, weak: [] };
+  for (const q of ['ce passage est trop dur', 'c’est trop compliqué', 'je n’y arrive pas à ce passage', 'je bloque ici']) {
+    assert.equal(reply(q, run).acts[0].do, 'spot', q); assert.equal(reply(q, run).acts.at(-1).do, 'skip', q); assert.deepEqual(reply(q, calm).acts.map((a) => a.do), ['skip'], q);
+  }
+  assert.ok(!reply('je bloque ici', { ...ctx, run: false }).acts.some((a) => a.do === 'skip'));
+  assert.equal(first('où est-ce que je me trompe ?'), first('où je bloque ?')); assert.match(reply('c’est quoi un passage ?', ctx).text, /phrase/); assert.match(reply('c’est quoi le passage du pouce ?', ctx).text, /pouce/);
 });

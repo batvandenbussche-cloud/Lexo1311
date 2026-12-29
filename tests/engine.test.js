@@ -119,3 +119,17 @@ test('une note jouée un peu en avance garde sa vraie heure', () => {
   s.notes.filter((n) => n.hand === h).forEach((n) => e.noteOn(n.midi, 'midi')); r.run(0.2); const t1 = r.now; e.noteOn(nx.notes[0].midi, 'midi'); r.run(0.3); s.notes.filter((n) => n.hand !== h).forEach((n) => e.noteOn(n.midi, 'midi'));
   const log = e.judged.log; assert.ok(Math.abs(log[i].at - t0) < 1e-6); assert.ok(Math.abs(log[i + 1].at - t1) < 1e-6);
 });
+
+test('sans aide, la note revient aussi après une pause au milieu du passage', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'mic', veil: 4, range: [0, 16] }), { e } = r;
+  for (let i = 0; i < 4; i++) { r.run(0.5); chord(e, e.steps[e.stepIdx], 'mic'); }
+  r.run(1); assert.ok(!e.lit, 'plus rien n’est allumé'); e.pause(); r.now += 30; e.play();
+  r.run(1); assert.ok(!e.lit, 'on lui laisse le temps de chercher'); r.run(14); assert.ok(e.lit, 'la note se montre'); assert.equal(e.judged.aided, 1); assert.equal(e.stepIdx, 4);
+});
+test('la pédale déjà enfoncée avant la première note est connue', () => {
+  const r = rig('ex-ode', { mode: 'learn', hands: 'R', input: 'midi', range: [0, 16] }), { e } = r;
+  assert.deepEqual(e.pedals, []); e.pause(); e.pedal(true); assert.deepEqual(e.pedals, []); e.play(); assert.deepEqual(e.pedals.map((p) => p.on), [true]);
+  // un nouveau départ s'en souvient, et le même état ne se note pas deux fois
+  e.seek(e.startT); e.pedal(true); assert.deepEqual(e.pedals.map((p) => p.on), [true]); r.run(1); e.pedal(false); e.pedal(false); e.pedal(true); assert.deepEqual(e.pedals.map((p) => p.on), [true, false, true]);
+  e.pedal(false); e.pause(); e.seek(e.startT); e.play(); assert.deepEqual(e.pedals, []);
+});

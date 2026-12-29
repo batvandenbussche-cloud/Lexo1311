@@ -6,6 +6,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11];
 // la touche blanche à k degrés de celle-ci
 const up = (m, k) => { let i = Math.floor(m / 12) * 7 + WHITE.filter((w) => w <= m % 12).length - 1 + k; return Math.floor(i / 7) * 12 + WHITE[((i % 7) + 7) % 7]; };
 const flat = (m) => (WHITE.includes(m % 12) ? m : m - 1);
+const ON = (m) => m >= 21 && m <= 108; // les touches d'un piano
 const clamp = (m, lo, hi) => { while (m < lo) m += 12; while (m > hi) m -= 12; return m; };
 
 // bars : une liste de mesures à quatre temps, chacune faite de [notes, durée, doigt imposé]
@@ -26,10 +27,12 @@ const MAKE = {
   leap(hand, x) {
     // l'aller et le retour, deux fois. Toujours plus loin, puis le vrai saut, un peu à côté, et encore le vrai
     let a = x ? (hand === 'L' ? x.from.lo : x.from.hi) : hand === 'L' ? 48 : 72, b = x ? (hand === 'L' ? x.to.lo : x.to.hi) : hand === 'L' ? 64 : 88;
-    if (Math.abs(b - a) < 9) b = a + (b >= a ? 12 : -12);
+    if (Math.abs(b - a) < 9) { b = a + (b >= a ? 12 : -12); if (!ON(b)) b = 2 * a - b; }
     const way = b > a ? 1 : -1, far = Math.abs(b - a), bars = [], jump = (p, q) => bars.push([[p, 1], [q, 1], [p, 1], [q, 1]]);
     for (const d of [7, 12, far]) if (d <= far && !bars.some((y) => Math.abs(y[1][0] - y[0][0]) === d)) { const q = d === far ? b : flat(a + way * d); jump(a, q); }
-    jump(up(flat(a), -1), up(flat(b), -1)); jump(up(flat(a), 1), up(flat(b), 1)); bars.push([[[a], 2], [[b], 2]]);
+    // au bout du clavier, il n'y a plus de touche à côté
+    for (const k of [-1, 1]) { const p = up(flat(a), k), q = up(flat(b), k); if (ON(p) && ON(q)) jump(p, q); }
+    bars.push([[[a], 2], [[b], 2]]);
     return sheet(bars, hand);
   },
   chord(hand, x) {

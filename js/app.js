@@ -20,6 +20,7 @@ import { PARTS, Session } from './session.js';
 import { chat } from './chat.js';
 import { attach, prepare, quiet, speak, speaking } from './voice.js';
 import { difficulty } from './level.js';
+import { device, message, summary } from './feedback.js';
 
 const $ = (id) => document.getElementById(id);
 const { prefs } = store;
@@ -1432,6 +1433,30 @@ $('asks-copy').onclick = async () => {
   const text = prefs.get('asks', []).join('\n');
   try { await navigator.clipboard.writeText(text); $('asks-copy').textContent = 'Copié'; setTimeout(() => { $('asks-copy').textContent = 'Copier'; }, 2000); } catch { ask({ title: 'Mes demandes', text, no: null }); }
 };
+// un avis, avec l'endroit où l'on en est. La personne relit tout, puis choisit elle-même à qui l'envoyer
+function opinionNow() {
+  const gym = S.rec?.kind === 'gym' && S.back, rec = gym ? gym.rec : S.rec || records().find((r) => r.used), m = gym ? gym.model : S.rec && S.model, run = S.run && !S.run.concert ? S.run : null, p = run && !gym ? run.p : null;
+  return {
+    title: rec?.title, level: rec?.opt.level, pct: rec?.pct, passage: p && p.i + 1, of: m?.coach.passages.length, measure: run && !gym && eng.song ? eng.song.measureAt(eng.song.toBeat(Math.max(0, eng.pos))) + 1 : 0,
+    step: gym ? 'petit exercice' : run && (STEPS[run.step]?.name || (run.whole ? 'morceau en entier' : run.free ? 'jeu libre' : '')), hand: run?.drill?.hand || '', weak: m ? m.coach.weak().map((w) => ({ m: w.spot.m + 1, hand: w.spot.hand })) : [],
+    source: settings.source, noise: (mic.det?.fuss || 0) > 1, device: device(navigator.userAgent, navigator.maxTouchPoints, !!window.midiweb),
+  };
+}
+async function opinion() {
+  const sum = summary(opinionNow()), box = $('op-text'), note = $('op-note'), told = note.textContent;
+  $('op-sum').textContent = sum; box.value = prefs.get('opinion', '');
+  box.oninput = () => { prefs.set('opinion', box.value); note.textContent = told; };
+  $('op-send').textContent = navigator.share ? 'Envoyer' : 'Copier';
+  $('op-send').onclick = async () => {
+    const text = message(box.value, sum), done = (t) => { note.textContent = t; box.value = ''; prefs.set('opinion', ''); };
+    if (!box.value.trim()) { note.textContent = 'Écris d’abord quelques mots.'; box.focus(); return; }
+    if (navigator.share) { try { await navigator.share({ text }); done('Merci ! Ton avis est prêt à partir.'); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text); done('C’est copié. Colle-le dans un message.'); } catch { $('op-sum').textContent = text; getSelection().selectAllChildren($('op-sum')); note.textContent = 'Garde le doigt sur le texte ci-dessus pour le copier.'; }
+  };
+  await sheet($('opinion-box'));
+  note.textContent = told;
+}
+$('opinion-go').onclick = $('opinion-here').onclick = opinion;
 $('nav-prof').onclick = $('song-prof').onclick = () => prof.open();
 $('ask-prof').onclick = () => { resume = eng.playing && !S.run?.model; clearTimeout(S.auto); eng.pause(); endModel(); hush(); quiet(); prof.open(); };
 

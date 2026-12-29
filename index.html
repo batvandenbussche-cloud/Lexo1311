@@ -58,6 +58,7 @@
     <h1>À moi</h1>
     <div id="mine"></div>
     <section class="card" id="keep"><h2>Mes progrès</h2><p id="keep-line">Un seul fichier contient tes partitions, tes pochettes et tes progrès. Il sert à passer d’un appareil à l’autre.</p><div class="row"><button class="soft" id="backup">Créer ma sauvegarde</button><button class="soft" id="restore">Reprendre une sauvegarde</button></div></section>
+    <section class="card" id="opinion"><h2>Donner mon avis</h2><p>Quelque chose bloque, ou une idée ? Écris-&#8288;le ici, et envoie-&#8288;le à la personne qui t’a donné l’application.</p><div class="row"><button class="soft" id="opinion-go">Écrire mon avis</button></div></section>
     <section class="card" id="asks" hidden><h2>Mes demandes</h2><p>Ce que tu as demandé au prof et qu’il n’a pas encore. Copie la liste et envoie-la à la personne qui s’occupe de l’application.</p><ul id="asks-list"></ul><div class="row"><button class="soft" id="asks-copy">Copier</button><button class="plain" id="asks-clear">Effacer</button></div></section>
     <details><summary>Où trouver un fichier MIDI ?</summary>
       <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter. Sur ordinateur, tu peux aussi glisser le fichier dans la page.</p></details>
@@ -177,8 +178,18 @@
   <label class="sw" id="accomp-row"><input type="checkbox" id="accomp"> L’application joue l’autre main</label>
   <label class="rng">Volume <input type="range" id="vol" min="0" max="2.4" step="0.1"></label>
   <p class="keys">Au clavier : <kbd>Espace</kbd> jouer ou pause, <kbd>←</kbd> <kbd>→</kbd> mesure, <kbd>↑</kbd> <kbd>↓</kbd> vitesse, <kbd>M</kbd> métronome, <kbd>Échap</kbd> revenir.</p>
-  <button type="button" class="soft" id="nosound">Je n’entends rien</button>
+  <div class="row"><button type="button" class="soft" id="nosound">Je n’entends rien</button><button type="button" class="soft" id="opinion-here">Donner mon avis</button></div>
   <button class="big wide" value="ok">Fermer</button>
+</form></dialog>
+
+<dialog id="opinion-box" class="sheet"><form method="dialog">
+  <h2>Ton avis</h2>
+  <p>Dis ce qui t’a plu, ce qui t’a bloqué, ou ce qui manque.</p>
+  <textarea id="op-text" rows="4" placeholder="Par exemple : il n’entend pas mon mi grave" aria-label="Ton avis" maxlength="2000"></textarea>
+  <div class="sum"><p>Ce résumé part avec ton message, pour qu’on comprenne où tu étais :</p><pre id="op-sum"></pre></div>
+  <button type="button" class="big wide" id="op-send">Envoyer</button>
+  <p id="op-note">Rien ne part tout seul : c’est toi qui choisis à qui l’envoyer.</p>
+  <button class="plain" value="no">Fermer</button>
 </form></dialog>
 
 <dialog id="songset" class="sheet"><form method="dialog">

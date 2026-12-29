@@ -19,6 +19,7 @@ import { exercise } from './gym.js';
 import { PARTS, Session } from './session.js';
 import { chat } from './chat.js';
 import { attach, prepare, quiet, speak, speaking } from './voice.js';
+import { difficulty } from './level.js';
 
 const $ = (id) => document.getElementById(id);
 const { prefs } = store;
@@ -90,6 +91,8 @@ function records() {
   const mine = store.all().filter((r) => r.kind !== 'ex');
   return [...mine, ...ex].map((r) => { r.stats ??= {}; r.opt ??= {}; return r; }).sort((a, b) => (b.used || b.added || 0) - (a.used || a.added || 0));
 }
+// la difficulté, de 0 à 100 : connue d'avance pour nos morceaux, mesurée à l'ouverture pour les partitions ajoutées
+const hardness = (r) => info(r)?.d ?? r.d;
 async function modelOf(rec) {
   const key = JSON.stringify([rec.opt.level, rec.opt.tracks, rec.u && rec.kind]), had = models.get(rec.id);
   if (had && had.key === key && had.rec === rec) return had;
@@ -97,6 +100,7 @@ async function modelOf(rec) {
   const tracks = rec.opt.tracks?.length === raw.tracks.length ? rec.opt.tracks : defaultHands(raw);
   const level = rec.opt.level || 'full', song = buildSong(raw, { hands: tracks, level });
   addFingers(song);
+  if (rec.kind !== 'ex' && level === 'full') rec.d ??= difficulty(song);
   const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level, settings.way) };
   // le nouveau appris aujourd'hui dans les autres morceaux compte aussi : la journée est la même
   m.coach.elsewhere = (now) => records().reduce((a, r) => a + (r.id === rec.id ? 0 : learntIn(r.stats.coach?.[r.opt.level || 'full'], now)), 0);
@@ -273,7 +277,7 @@ async function home() {
   drawHabit();
   const pick = (ids) => ids.map((id) => at.get(id)).filter(Boolean), going = mine.filter((r) => r !== top || r.kind !== 'ex');
   const scroll = [...$('shelves').querySelectorAll('.tiles')].map((u) => u.scrollLeft), kids = $('shelves').childElementCount;
-  const harder = nextUp(recs.map((r) => ({ id: r.id, d: info(r)?.d, pct: r.pct || 0 })), 6).map((x) => at.get(x.id));
+  const harder = nextUp(recs.map((r) => ({ id: r.id, d: hardness(r), pct: r.pct || 0 })), 6).map((x) => at.get(x.id));
   $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...(harder.length ? [shelf('Un peu plus dur, pour la suite', harder)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
   const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter une partition' }), el('small', { textContent: 'Fichier MIDI ou MusicXML' }));
@@ -291,7 +295,7 @@ $('who').onchange = () => find();
 function find() {
   const q = plain($('find').value.trim()), who = $('who').value;
   const l = records().filter((r) => (level === '0' || info(r)?.lv === +level) && (!who || info(r)?.by === who) && (!q || q.split(/\s+/).every((w) => plain(`${r.title} ${byline(r)}`).includes(w))));
-  if (!q) l.sort((a, b) => (info(a)?.lv || 0) - (info(b)?.lv || 0) || a.title.localeCompare(b.title, 'fr', { numeric: true }));
+  if (!q) l.sort((a, b) => (info(a)?.lv || 0) - (info(b)?.lv || 0) || (hardness(a) || 0) - (hardness(b) || 0));
   const ids = l.map((r) => r.id);
   $('count').textContent = l.length > 1 ? `${l.length} morceaux` : l.length ? '1 morceau' : 'Rien à ce nom. Si tu as la partition en MIDI, ajoute-la dans « À moi ».';
   $('found').replaceChildren(el('ul', { className: 'tiles grid' }, ...l.map((r) => tile(r, ids))));
@@ -1273,8 +1277,8 @@ async function profContext() {
   const recs = records(), rec = S.rec || recs.find((r) => r.used);
   let m = null;
   try { m = rec && (S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
-  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: info(r)?.d }));
-  const harder = nextUp(recs.map((r) => ({ id: r.id, d: info(r)?.d, pct: r.pct || 0 }))), kp = kept();
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: hardness(r) }));
+  const harder = nextUp(recs.map((r) => ({ id: r.id, d: hardness(r), pct: r.pct || 0 }))), kp = kept();
   if (!m) return { songs, harder, habits: habitsNow() };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
   return {

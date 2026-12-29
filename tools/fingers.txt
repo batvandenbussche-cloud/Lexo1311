@@ -1,0 +1,5 @@
+# Doigtés d'usage pour des thèmes connus : morceau | main | touches (numéros MIDI) | un doigt par touche. Ils s'ajoutent à ceux de l'édition.
+marche-turque|R|83 81 80 81 83 81 80 81 84|432343235
+marche-turque|R|71 69 68 69 72|43235
+marche-turque|R|74 72 71 72 76|43235
+marche-turque|R|77 76 75 76|4323

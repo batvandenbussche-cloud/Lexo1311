@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { CATALOG } from '../js/catalog.js';
 import { buildSong, crossHands } from '../js/song.js';
 import { Coach } from '../js/coach.js';
+import { difficulty } from '../js/level.js';
 import { piece } from './piece.js';
 
 const n = (hand, midi, beat, dur) => ({ hand, midi, beat, dur });
@@ -62,4 +63,17 @@ test('chaque morceau fourni est complet et jouable à deux mains', () => {
     assert.ok(s.notes.every((x) => x.midi >= 21 && x.midi <= 108 && x.end > x.t), p.id);
     assert.equal(new Coach(s, { stats: {} }, 'full').toLearn().length, p.n, p.id);
   }
+});
+
+test('la difficulté range les morceaux comme un prof de piano', () => {
+  const d = Object.fromEntries(CATALOG.map((p) => [p.id, p.d]));
+  for (const p of CATALOG) { assert.ok(p.d >= 0 && p.d <= 100, `${p.id} : ${p.d}`); assert.equal(p.d, difficulty(buildSong(piece(p.id))), p.id); }
+  for (const l of [['ex-ode', 'menuet-sol', 'elise', 'pathetique', 'clair-de-lune', 'fantaisie-impromptu', 'campanella'], ['arabesque-b', 'sonate-facile', 'marche-turque', 'etude-noires'], ['prelude-chopin-20', 'nocturne-2', 'nocturne-3', 'ballade-1']]) l.reduce((a, b) => { assert.ok(d[a] < d[b], `${a} ${d[a]} < ${b} ${d[b]}`); return b; });
+});
+
+test('hors ligne : tous les fichiers dont l’application a besoin sont gardés', () => {
+  const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), sw = read('sw.js'), seen = new Set(), walk = (m) => { if (seen.has(m)) return; seen.add(m); for (const [, x] of read(`js/${m}.js`).matchAll(/(?:from |import\()'\.\/([\w-]+)\.js'/g)) walk(x); };
+  walk('app');
+  assert.ok(seen.size > 20);
+  for (const m of seen) assert.ok(sw.includes(`'${m}'`), `${m} manque dans sw.js`);
 });

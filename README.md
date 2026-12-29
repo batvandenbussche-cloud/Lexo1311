@@ -5,7 +5,12 @@ Application web gratuite pour travailler le piano avec ses propres partitions.
 - **Choisir** parmi 63 morceaux célèbres libres de droits, du débutant à l'avancé, chacun avec sa pochette
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
-- **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher . Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
+- **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les rendez-vous des deux mains, puis une main avec l'essentiel de l'autre, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher. Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
+- **Une séance d'un quart d'heure** : on s'échauffe sur ce qui bloquait la veille, on apprend un peu de nouveau, on mélange ce qu'on connaît, on finit par du plaisir. L'application dit quoi faire et quand s'arrêter. Trois allures (tranquille, normale, soutenue) règlent la quantité de nouveau par jour
+- **Jouer sans l'aide de l'écran** : les touches ne s'allument plus, puis il reste la partition seule, puis le début de chaque mesure, puis plus rien. Si on bloque, l'aide revient sur cette note seulement. Un passage compte comme su quand il est joué sans aide, puis encore le lendemain
+- **Le rythme, sans jamais presser** : on tape d'abord un rythme difficile sur une seule touche. L'application compare ensuite les durées jouées et celles de la partition, à la vitesse de la personne, et fait entendre les deux
+- **Jouer beau** (au câble) : la force de chaque note, les touches lâchées trop tôt, la pédale. Un seul conseil à la fois
+- **Un prof qui apprend à connaître la personne** : ce qui accroche dans tous ses morceaux (sauts, accords, pouce, touches noires, deux mains) devient un exercice de deux minutes, et il propose un morceau un peu plus dur que ce qu'elle sait déjà jouer
 - **Garder les mains sur le piano** : une voix donne les consignes et les exercices s'enchaînent sans toucher l'écran
 - **Parler à son prof** : il dit où ça accroche, pourquoi, et lance l'exercice. On lui demande aussi un morceau, un conseil, un réglage ou le sens d'un mot. Tout est calculé sur l'appareil ; dans la version Claude, les questions libres vont à Claude, avec l'accord de la personne
 - **Lire le nom et le doigt** dans chaque note à jouer. 26 morceaux reprennent les doigtés imprimés de leur édition ; les autres sont calculés
@@ -36,11 +41,16 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `js/engine.js` | modes de jeu et score |
 | `js/prof.js` | le prof : explications, compréhension des messages |
 | `js/chat.js` | la discussion à l'écran |
-| `js/coach.js` | découpage en passages et fragments, étapes, séance (`Drill`), révisions |
+| `js/coach.js` | découpage en passages et fragments, étapes, répétitions (`Drill`), aides qui s'effacent, révisions |
+| `js/session.js` | la séance d'un quart d'heure |
+| `js/rhythm.js` | durées jouées comparées à celles de la partition |
+| `js/beauty.js` | nuances, notes lâchées trop tôt, pédale |
+| `js/profile.js`, `js/gym.js` | ce qui accroche d'un morceau à l'autre, et les exercices faits pour ça |
+| `js/level.js` | difficulté d'un morceau, de 0 à 100, réglée sur 45 morceaux de niveau connu |
 | `js/fingers.js` | doigtés proposés : règles d'école dont l'importance est réglée sur 22 800 doigtés imprimés par `tools/train-fingers.mjs` |
 | `js/catalog.js`, `assets/pieces`, `assets/covers`, `assets/scenes` | bibliothèque fournie, pochettes et peintures |
 | `js/cover.js` | pochettes |
-| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |
+| `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau ; `tools/fingers.txt` : doigtés d'usage de thèmes connus |
 | `js/store.js` | sauvegarde |
 | `js/view.js` | portée, touches qui tombent, clavier |
 | `js/voice.js` | la voix qui guide : phrases enregistrées par `tools/voice.mjs` |

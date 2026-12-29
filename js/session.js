@@ -34,8 +34,8 @@ export class Session {
   get weary() { const last = this.scores.slice(-3), key = last[0]?.[0]; return !this.tired && this.k < FUN && this.total >= 360 && last.length === 3 && last.every(([k, v]) => k === key && v < 60) && this.scores.slice(0, -3).some(([k, v]) => k === key && v >= 80); }
 
   did(part, kind) { return this.done.some((d) => d.part === part && (!kind || d.kind === kind)); }
-  // ce qui vient d'être fait
-  mark(it, { learned = false, held = false } = {}) { this.done.push({ part: it.part, kind: it.kind, id: it.id, ...(it.p ? { i: it.p.i } : {}), ...(it.step ? { step: it.step } : {}), ...(learned ? { learned } : {}), ...(held ? { held } : {}), ...(it.review ? { review: true } : {}) }); }
+  // ce qui vient d'être fait. held : rejoué sans aide, il tient. back : il reviendra demain
+  mark(it, { learned = false, held = false, back = !!it.review && !held } = {}) { this.done.push({ part: it.part, kind: it.kind, id: it.id, ...(it.p ? { i: it.p.i } : {}), ...(it.step ? { step: it.step } : {}), ...(learned ? { learned } : {}), ...(held ? { held } : {}), ...(back || (it.review && !held) ? { back: true } : {}), ...(it.review ? { review: true } : {}) }); }
   // la note d'un essai, et de quelle étape
   score(v, key) { this.scores.push([key, v]); }
 
@@ -115,7 +115,7 @@ export class Session {
   }
   // ce qui a été fait, en phrases courtes
   summary() {
-    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => d.review || (d.part === 'mix' && d.kind === 'step')), held = seen.filter((d) => d.held).length, left = seen.length - held, out = [];
+    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => (d.review || d.part === 'mix') && (d.held || d.back)), held = seen.filter((d) => d.held).length, left = seen.length - held, out = [];
     if (learned) out.push(learned > 1 ? `${learned} passages appris.` : 'Un passage appris.');
     if (held) out.push(left ? `${held} passage${s(held)} sur ${seen.length} rejoué${s(held)} sans aide.` : held > 1 ? `${held} passages rejoués sans aide.` : 'Un passage rejoué sans aide.');
     if (left) out.push(`${held ? (left > 1 ? 'Les autres reviendront' : 'L’autre reviendra') : left > 1 ? `${left} passages reviendront` : 'Un passage reviendra'} demain.`);

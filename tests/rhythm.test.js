@@ -57,3 +57,9 @@ test('l’extrait s’arrête là où une note a été cherchée : la bonne vers
   const s = tune(rep([0.75, 0.25], 10)), c = compare(s, play(s, (i, w) => (i === 8 ? 0.5 : i === 9 ? 0.5 : i === 11 ? 12 : w * 2), (i) => (i === 12 ? { wrong: 1 } : {})));
   assert.ok(c.focus); const x = extract(c); assert.ok(x.list.every((g) => g.sure)); assert.ok(Math.abs(x.pace - 2) < 0.3, `allure ${x.pace.toFixed(2)}`); assert.ok(x.cells.every((q) => q.got < 3));
 });
+test('une durée seule entre deux notes cherchées ne se compare à rien : on n’en parle pas', () => {
+  const s = tune(rep([1], 24)), c = compare(s, play(s, (i, w) => (i === 10 ? w * 1.9 : w), (i) => (i === 10 || i === 12 ? { wrong: 1 } : {})));
+  assert.equal(c.gaps.find((g) => g.i === 11).kind, 'long'); assert.equal(c.focus, null); assert.equal(extract(c), null);
+  // tout extrait montré a de quoi comparer
+  for (let k = 0; k < 60; k++) { let x = k * 7919 + 1; const r = () => (x = (x * 48271) % 2147483647) / 2147483647, t = tune(rep([0.75, 0.25, 1, 0.5, 0.5], 8)), d = compare(t, play(t, (i, w) => w * (0.6 + r() * 1.3) * (r() < 0.1 ? 4 : 1), () => (r() < 0.3 ? { wrong: 1 } : {}))), y = extract(d); if (y) { assert.ok(y.list.length > 1); assert.ok(y.cells.some((q) => Math.abs(q.want - q.got) > 0.02)); } }
+});

@@ -179,8 +179,8 @@ function badge(s, done) { const i = el('i', {}, svg(done ? ICON.check : stepIcon
 // Les séances d'aujourd'hui, une par morceau : chacune se reprend là où elle en était
 const today = () => new Date().toDateString();
 const sessions = () => prefs.get('sessions', []).filter((k) => k.day === today());
-// celle de ce morceau, ou la dernière commencée
-const kept = (id) => sessions().find((k) => (id ? k.id === id : records().some((r) => r.id === k.id))) || null;
+// celle de ce morceau ; sinon la dernière qui n'est pas finie, ou la dernière faite
+const kept = (id) => { const l = sessions().filter((k) => (id ? k.id === id : records().some((r) => r.id === k.id))); return l.find((k) => !k.over) || l[0] || null; };
 const keepSession = () => { const k = S.ses?.save(); if (k) prefs.set('sessions', [k, ...sessions().filter((x) => x.id !== k.id)]); };
 // ce qui accroche d'un morceau à l'autre. Un exercice fait hier ou aujourd'hui n'est pas proposé de nouveau
 const habitsNow = () => habits(records().map((r) => r.stats.hab));
@@ -244,9 +244,7 @@ async function startSession(rec, from = null) {
   if (mine !== trip) return;
   if (!await openSong(rec)) return;
   await Promise.race([wait, new Promise((r) => setTimeout(r, 1500))]);
-  if ($('song').hidden || S.rec?.id !== rec.id) return; // la personne est déjà partie ailleurs
-  const fresh = records().find((r) => r.id === rec.id);
-  if (fresh && fresh !== rec) { startSession(fresh, from); return; } // ses progrès viennent d'arriver d'un autre appareil
+  if ($('song').hidden || S.rec !== rec) return; // la personne est déjà partie ailleurs
   if (from !== null) ses.k = Math.max(ses.k, from);
   S.ses = ses;
   advance();
@@ -354,7 +352,7 @@ async function takeBackup(f) {
   try {
     const n = await store.restore(await f.text());
     models.clear(); await home();
-    await ask({ title: n ? 'C’est repris' : 'Tout est déjà là', text: n ? `${n} morceau${n > 1 ? 'x' : ''} et tes progrès ont retrouvé leur place.` : 'Cet appareil a déjà une version plus récente de chaque morceau.', no: null });
+    await ask({ title: n ? 'C’est repris' : 'Tout est déjà là', text: n ? `${n} morceau${n > 1 ? 'x' : ''} et tes progrès ont retrouvé leur place.` : 'Cet appareil a déjà tout ce que contient cette sauvegarde.', no: null });
   } catch (e) { await ask({ title: 'Je n’ai pas pu lire cette sauvegarde', text: e instanceof SyntaxError ? 'Le fichier est abîmé ou ce n’est pas le bon.' : e.message, no: null }); }
 }
 $('restore').onclick = () => $('file').click();
@@ -484,7 +482,9 @@ $('song-back').onclick = leaveSong;
 $('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
 $('free').onclick = () => startFree('learn');
 
-async function relevel(o) { const { rec } = S; Object.assign(rec.opt, o); save(); S.model = await modelOf(rec); const n = S.model.coach.next(); S.sel = n.whole ? 0 : n.p.i; songPage(); }
+// la page du morceau remise à jour : une autre version, d'autres mains, ou des progrès venus d'un autre appareil
+async function redo() { const { rec } = S, m = await modelOf(rec), n = m.coach.next(); if (S.rec !== rec) return; S.model = m; S.sel = n.whole ? 0 : n.p.i; if (!$('song').hidden) songPage(); }
+async function relevel(o) { Object.assign(S.rec.opt, o); await redo(); save(); }
 const setVersion = seg('level-seg', 'full', (v) => relevel({ level: v }));
 $('song-gear').onclick = async () => {
   const { rec, model: m } = S;
@@ -638,20 +638,20 @@ async function advance(lead = '') {
   else startStep(it.p, it.step, { lead: intro, again: !!it.again && it.step === 'tempo', ...(mixed ? { title: S.rec.title } : {}), ...(it.part === 'warm' ? { tip: 'Un passage que tu connais, pour chauffer tes doigts.' } : {}) });
 }
 // ce qui est fait se note une seule fois, tout de suite : la séance s'en souvient même si la personne s'arrête là
-function note({ learned = false, held = false } = {}) {
+function note({ learned = false, held = false, back = false } = {}) {
   const ses = S.ses, it = S.item;
   if (!ses || !it || it.noted) return;
   it.noted = true;
-  if (!it.asked) ses.mark(it, { learned, held }); else if (learned) ses.mark({ part: 'new', kind: 'step' }, { learned });
+  if (!it.asked) ses.mark(it, { learned, held, back }); else if (learned) ses.mark({ part: 'new', kind: 'step' }, { learned });
   keepSession();
 }
 // une chose est faite : on la note, et on passe à la suivante
-function itemDone({ lead = '', held = false } = {}) {
+function itemDone({ lead = '', held = false, back = false } = {}) {
   const ses = S.ses, it = S.item;
   clearTimeout(S.auto); eng.pause();
   if (S.run?.gym) { const h = S.run.gym; prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() }); leaveGym(); }
   if (!ses || !it) { leavePractice(); return; }
-  note({ held });
+  note({ held, back });
   advance(lead);
 }
 // en pleine séance, la personne demande autre chose au prof : ça passe avant, et ce qui était prévu revient juste après
@@ -1034,7 +1034,8 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   const got = c.learnFrom(p, step, { score, tries: d.tries, hes: res?.hes, log: res?.log }, d.flow);
   if (d.flow && !how && step !== 'tap') { const g = c.get(p); (g.v ??= {})[step] = step === 'tempo' && was ? Math.max(g.v[step] || 0, d.rate) : d.rate; }
   save();
-  const held = solo ? firm : !!run.tail, drift = cmp?.drift ? (cmp.drift === 'fast' ? 'Tu accélères en route : garde la même allure du début à la fin.' : 'Tu ralentis en route : garde la même allure du début à la fin.') : '';
+  // held : il tient. back : il reviendra demain
+  const held = solo ? firm : !!run.tail, back = was && solo && !held && !early, drift = cmp?.drift ? (cmp.drift === 'fast' ? 'Tu accélères en route : garde la même allure du début à la fin.' : 'Tu ralentis en route : garde la même allure du début à la fin.') : '';
   if (!c.complete(p)) {
     // la suite part toute seule, sans fenêtre à fermer
     const lead = how ? '' : drift || (got.skipped ? 'Sans une hésitation !' : praise(score));
@@ -1049,12 +1050,17 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
     if (speedy) { startStep(p, 'tempo', { tail: true, title: ses ? S.rec.title : undefined, lead: 'Ce passage tient bien.', tip: 'Une dernière fois, un peu plus vite. Je t’attends toujours à chaque note.' }); return; }
     if (care && ses) { more.shown(); startStep(p, 'tempo', { tail: true, title: S.rec.title, care: more.kind, lead: 'Ce passage tient bien.', tip: more.text }); return; }
   }
-  if (was && ses) { if (run.care) more?.shown(); itemDone({ held, lead: run.care ? more?.text || 'Bien joué.' : held ? 'Ce passage tient bien.' : early ? '' : solo ? 'Il reviendra demain.' : praise(score) }); return; }
+  if (was && ses) {
+    const well = how === 'skip' ? '' : run.care ? more?.text || 'Bien joué.' : solo && held ? 'Ce passage tient bien.' : solo ? '' : praise(score);
+    if (run.care) more?.shown();
+    itemDone({ held, back, lead: back ? 'Il reviendra demain.' : well });
+    return;
+  }
   if (!alone && mic.on) stopMic();
   const n = c.next();
-  if (was && how === 'skip' && !n.whole && !n.enough) { startNext(n, { lead: early ? '' : 'Il reviendra demain.' }); return; }
+  if (was && how === 'skip' && !n.whole && !n.enough) { startNext(n, { lead: back ? 'Il reviendra demain.' : '' }); return; }
   const left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
-  const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : solo ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain${how ? '' : ', avec un peu moins d’aide'}. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
+  const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : back ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain${how ? '' : ', avec un peu moins d’aide'}. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
   const title = was ? (run.care ? 'Bien joué' : how === 'skip' ? 'On passe' : 'Révision faite') : how ? 'Passage terminé' : 'Passage appris !';
   if (ses) { result({ title, line, more, auto: alone ? 7 : 0, acts: [{ label: 'Continuer la séance', on: () => itemDone() }, ...(soigner ? [soigner] : [])] }); return; }
   if (n.enough) { enough('', n, { title, more, soigner }); return; }
@@ -1353,7 +1359,7 @@ async function profContext() {
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
   return {
     songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over),
-    rec, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, passages: c.passages.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
+    rec, level: m.level, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, passages: c.passages.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
     pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole || n.section || n.review ? nextName(n) : `Continuer au passage ${n.p.i + 1}`, review: !!n.review,
   };
@@ -1374,6 +1380,7 @@ async function profDo(a, ctx, close) {
   if (a.do === 'way') { await askWay(); return true; }
   if (a.do === 'list') { if (!$('practice').hidden) await leavePractice(); if (!$('song').hidden) await leaveSong(); goTab('all'); return true; }
   if (a.do === 'open') { if (!$('practice').hidden) await leavePractice(); await openSong(find(a.arg)); return true; }
+  if (a.do === 'version') { if (!$('practice').hidden) await leavePractice(); if ((S.rec === ctx.rec && !$('song').hidden) || await openSong(ctx.rec)) await relevel({ level: a.arg }); return true; }
   if (a.do === 'hear') { S.queue = null; await listenTo(find(a.arg), $('home').hidden ? 'song' : 'home'); return true; }
   // reprendre, recommencer, passer, ou écouter le modèle : c'est ce qui est en cours, tel quel
   const gym = S.rec?.kind === 'gym' && S.back, live = S.run && !S.run.concert && (S.rec === ctx.rec || (gym && gym.rec === ctx.rec));
@@ -1465,11 +1472,8 @@ let again = null;
 try { again = sessionStorage.getItem('lexo.open'); } catch { /* sans importance */ }
 if (again) { const r = records().find((x) => x.id === again); if (r) openSong(r); }
 requestAnimationFrame(loop);
-store.connect(async () => {
-  models.clear();
-  if (!$('home').hidden) home();
-  else if (S.rec && !$('song').hidden) { const r = records().find((x) => x.id === S.rec.id); if (r) openSong(r, true); }
-}).catch(() => {});
+// des progrès arrivent d'un autre appareil : la page se met à jour, sans rien interrompre
+store.connect(() => { if (!$('home').hidden) home(); else if (S.rec && !$('song').hidden) redo().catch(() => {}); }).catch(() => {});
 // installée, l'application garde toute la bibliothèque sur l'appareil, sans gêner le démarrage
 async function keepAll() {
   await navigator.serviceWorker.ready;

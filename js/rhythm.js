@@ -47,6 +47,8 @@ export function compare(song, log) {
 
 // L'erreur de rythme la plus nette. Celle qui revient plusieurs fois l'emporte : c'est une habitude, pas un accident
 function worst(gaps) {
+  // une durée toute seule, entre deux notes cherchées, ne se compare à rien
+  const known = (g, i) => g?.sure && g.i === i && g.kind !== 'stop';
   const found = [], off = (g) => g?.sure && (g.kind === 'long' || g.kind === 'short');
   gaps.forEach((g, k) => {
     const h = gaps[k + 1], next = h && h.sure && g.sure && h.i === g.i + 1 && g.kind !== 'stop' && h.kind !== 'stop' ? h : null;
@@ -56,7 +58,7 @@ function worst(gaps) {
       else if (w <= 0.69 && p > w / 0.66) found.push({ type: 'flat2', key: `b${w.toFixed(1)}`, v, k, w, p });
       else if (w > 0.85 && w < 1.18 && (p > 1.7 || p < 0.59)) found.push({ type: 'uneven', key: `u${p > 1}`, v, k, w, p });
     }
-    if (off(g)) found.push({ type: g.kind, key: g.kind, v: Math.abs(Math.log(g.dev)) * 0.8, k });
+    if (off(g) && (known(gaps[k - 1], g.i - 1) || known(h, g.i + 1))) found.push({ type: g.kind, key: g.kind, v: Math.abs(Math.log(g.dev)) * 0.8, k });
   });
   if (!found.length) return null;
   const total = new Map();

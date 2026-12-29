@@ -55,8 +55,10 @@ test('en Tranquille, un débutant avance chaque jour sans que les séances débo
   assert.ok(a.coach.total() > 0.999, String(a.coach.total())); assert.ok(day >= 4 && day <= 25, String(day)); assert.ok(max.every((x) => x <= 1200), max.join(' '));
 });
 
-test('le bilan dit ce qui tient et ce qui reviendra, sans jamais « 0 sur 1 »', () => {
-  const p = { i: 0 }, say = (...l) => { const x = new Session([make('elise')], null, { now: T0 }); for (const [held, extra] of l) x.mark({ part: 'mix', kind: 'step', id: 'elise', p, step: 'alone', ...(extra ? { again: true } : { review: true }) }, { held }); return x.summary(); };
+test('le bilan dit ce qui tient et ce qui reviendra vraiment demain, sans jamais « 0 sur 1 »', () => {
+  // [tenu, tiré au sort, reviendra demain]
+  const p = { i: 0 }, say = (...l) => { const x = new Session([make('elise')], null, { now: T0 }); for (const [held, extra, back] of l) x.mark({ part: 'mix', kind: 'step', id: 'elise', p, step: 'alone', ...(extra ? { again: true } : { review: true }) }, { held, back }); return x.summary(); };
   assert.equal(say([true]), 'Un passage rejoué sans aide.'); assert.equal(say([true, true]), 'Un passage rejoué sans aide.', 'tiré au sort : il compte aussi'); assert.equal(say([false]), 'Un passage reviendra demain.'); assert.equal(say([false], [false]), '2 passages reviendront demain.');
   assert.equal(say([true], [false]), '1 passage sur 2 rejoué sans aide. L’autre reviendra demain.'); assert.equal(say([true], [true], [false], [false]), '2 passages sur 4 rejoués sans aide. Les autres reviendront demain.'); assert.equal(say(), 'Tu as joué, c’est ce qui compte.');
+  assert.equal(say([false, true, true]), 'Un passage reviendra demain.'); assert.equal(say([false, true, false]), 'Tu as joué, c’est ce qui compte.', 'passé avant son jour : son calendrier n’a pas bougé'); assert.equal(say([true], [false, true]), 'Un passage rejoué sans aide.');
 });

@@ -119,6 +119,23 @@ test('un passage trop dur : dire où ça accroche, et pouvoir le laisser pour pl
 
 test('« c’est plus dur » est une plainte, « un morceau plus dur » est une demande', () => {
   const c = { ...ctx, harder: [{ id: 'gymnopedie-1' }] };
-  for (const q of ['un morceau un peu plus dur', 'quelque chose de plus difficile', 'plus dur', 'est-ce que tu as un morceau plus dur ?', 'je veux plus difficile', 'à mon niveau']) assert.equal(first(q, c), 'open gymnopedie-1', q);
-  for (const q of ['la main gauche est plus difficile', 'c’est de plus en plus dur', 'ce passage est plus dur que les autres', 'la mesure est plus dure', 'pourquoi c’est plus dur']) assert.ok(!reply(q, c).acts.some((a) => a.do === 'open'), q);
+  for (const q of ['un morceau un peu plus dur', 'trouve-moi un morceau un peu plus dur', 'quelque chose de plus difficile', 'plus dur', 'encore plus dur stp', 'est-ce que tu as un morceau plus dur ?', 'tu as plus dur ?', 'je veux plus difficile', 'à mon niveau', 'quel morceau est à mon niveau ?', 'quels morceaux sont à mon niveau ?', 'quels morceaux sont plus durs ?', 'montre-moi les morceaux plus durs', 'propose-moi des morceaux un peu plus compliqués', 'j’ai envie de plus dur']) assert.equal(first(q, c), 'open gymnopedie-1', q);
+  const calm = { ...c, weak: [] };
+  for (const q of ['la main gauche est plus difficile', 'c’est de plus en plus dur', 'ce passage est plus dur que les autres', 'la mesure est plus dure', 'pourquoi c’est plus dur', 'je trouve ça plus dur', 'je trouve ce morceau plus dur', 'c’est un peu plus dur', 'c’est beaucoup plus dur', 'ça devient un peu plus difficile', 'il y a un passage plus dur', 'mon morceau est plus dur', 'je veux travailler la main gauche c’est plus dur']) {
+    for (const x of [c, calm]) { const r = reply(q, x); assert.ok(!r.acts.some((a) => a.do === 'open'), q); assert.notEqual(r.kind, 'lost', q); assert.ok(r.acts.length, q); }
+  }
+  // les plus durs de tous, ce n'est pas la même question
+  assert.match(reply('quels sont les morceaux les plus durs ?', c).text, /impressionnants/);
+});
+test('trop facile, plus facile, une version plus simple : chacun trouve son niveau', () => {
+  const calm = { ...ctx, run: false, weak: [], harder: [{ id: 'gymnopedie-1' }] }, run = { ...calm, run: true }, does = (q, c) => reply(q, c).acts.map((a) => a.do), d = (id) => ctx.songs.find((s) => s.id === id)?.d;
+  for (const q of ['c’est trop facile', 'trop facile', 'c’est pas dur', 'c’est super facile', 'je m’ennuie']) { assert.deepEqual(does(q, run), ['skip', 'way'], q); assert.equal(does(q, calm)[0], 'way', q); }
+  assert.deepEqual(does('pourquoi ce morceau est si dur', ctx), ['spot'], 'il dit où, et pourquoi');
+  for (const q of ['ce morceau est trop dur', 'le morceau est dur', 'pourquoi ce morceau est si dur']) for (const c of q.startsWith('p') ? [calm, run] : [calm, run, ctx]) { const l = does(q, c); assert.ok(l.includes('version') && l.includes('way') && !l.includes('open'), `${q} ${l}`); }
+  for (const q of ['c’est pas facile', 'c’est pas évident', 'dur', 'j’arrive pas']) { assert.deepEqual(does(q, run), ['skip'], q); assert.ok(does(q, calm).includes('version'), q); }
+  for (const q of ['un morceau plus facile', 'je veux un morceau moins dur', 'un morceau pas trop dur', 'tu as quelque chose de plus simple ?']) { const r = reply(q, calm); assert.ok(r.acts.length && r.acts.every((a) => a.do === 'open' && a.arg !== 'sonate-clair-3'), `${q} ${r.text}`); if (d('elise') !== undefined) assert.ok(r.acts.every((a) => d(a.arg) < d('elise')), q); }
+  assert.deepEqual(does('une version plus simple', calm), ['version', 'version']); assert.deepEqual(does('simplifie', { ...calm, level: 'medium' }), ['version']); assert.ok(!does('une version plus facile', { ...calm, level: 'easy' }).includes('version')); assert.ok(!does('c’est trop dur', { ...calm, level: 'easy' }).includes('version'));
+  assert.deepEqual(reply('la version complète', { ...calm, level: 'easy' }).acts.map((a) => a.arg), ['full']); assert.equal(does('la version complète', calm).length, 0); assert.match(reply('c’est quoi la version moyenne ?', calm).text, /deux notes au plus/);
+  // la Sonate facile reste un morceau
+  for (const q of ['sonate facile', 'joue la sonate facile']) assert.equal(first(q, calm), 'open sonate-facile', q);
 });

@@ -156,6 +156,14 @@ const MOOD = [
   [/\b(connu|connus|celebre|celebres|tiktok|populaire|populaires)\b/, ['elise', 'carol', 'marche-turque', 'korobeiniki'], 'Tout le monde les reconnaît :'],
 ];
 const LV = ['', 'débutant', 'facile', 'intermédiaire', 'avancé'];
+// « plus dur », « plus facile » : une demande de morceau, une plainte, ou de l'ennui
+const rx = (t) => new RegExp(t), DUR = '(?:durs?|dures?|difficiles?|compliques?)', MOU = '(?:faciles?|simples?|abordables?)', BIT = '(?:(?:un peu|encore|bien|beaucoup) )*', END = '(?: (?:stp|svp|s il te plait|merci))*$';
+const PLUS = rx(`\\bplus ${DUR}\\b`), ONLY = rx(`^${BIT}plus ${DUR}${END}`), SOFT = rx(`\\b(?:plus ${MOU}|moins ${DUR}|pas (?:trop|tres|si) ${DUR})\\b`), LESS = rx(`^${BIT}(?:plus ${MOU}|moins ${DUR})${END}`);
+const MOAN = rx(`\\b(?:est|sont|etait|devient|deviennent|reste|restent|trouve)\\b(?: \\w+){0,4} plus ${DUR}\\b|\\bde plus en plus ${DUR}\\b|\\b(?:passages?|mesures?|endroits?|mains?|parties?|rythme|accords?|notes?)(?: \\w+){0,2} plus ${DUR}\\b`);
+const EASY = rx(`\\btrop ${MOU}\\b|\\b(?:est|sont|trouve ca) (?:(?:vraiment|tres|super|hyper|assez|bien) )*${MOU}\\b|\\b(?:est|sont|trouve ca) pas (?:(?:assez|trop|tres|si|vraiment) )?${DUR}\\b|^pas (?:(?:assez|trop|tres) )?${DUR}${END}|\\bje m ennuie\\b`);
+const TOUGH = /\bpas (?:(?:tres|si|du tout|vraiment|trop) )*(?:faciles?|simples?|evidente?s?)\b/, LEVEL = /\b(a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/;
+const PIECE = /\b(un|une|des|quels?|quelles?|quelques|d autres?|autres?) ((petite?s?|autres?|belles?|beaux?) )?(morceaux?|musiques?|chansons?|partitions?|trucs?)\b|\bquelque chose\b/;
+const WISH = /\b(veux|voudrais|aimerais|envie|propose\w*|donne\w*|montre\w*|cherche\w*|tu as|t as|as tu|trouves? moi|mets|met|passe|passer|morceaux (un peu |encore |bien |beaucoup )?(plus|moins))\b/;
 
 // --- trouver un morceau --------------------------------------------------------------------------------
 const STOP = new Set('le la les l un une des de du d en et a au aux moi me m je j tu t te veux voudrais peux peut on il elle est es ce cet cette c ca qui que quoi pour sur avec dans par mon ma mes ton ta tes son sa ses ajoute ajouter ajoutes mets mettre met joue jouer joues apprendre apprends ouvre ouvrir lance lancer ecouter ecoute trouve trouver cherche chercher donne montre connais raconte mal morceau morceaux musique musiques chanson chansons partition partitions titre piano stp s il te plait merci as ai avez avoir faut faire fais fait bien encore aussi genre truc the of n op opus numero no mouvement aimerais aime bon comment pourquoi quel quelle quels quelles ou si juste voir'.split(' '));
@@ -272,18 +280,30 @@ export function reply(text, ctx) {
   if (ctx.title && has(q, /\b(par coeur|sans aide)\b/) && has(q, /\b(je (le |la )?(sais|connais)|combien|ou j en suis|deja)\b/)) return done(ctx.hearts ? `${ctx.hearts > 1 ? `Tu sais ${ctx.hearts} passages` : 'Tu sais un passage'} par cœur, sur ${ctx.total}. Les autres y viendront : l’aide s’efface un peu plus à chaque révision.` : 'Pas encore. Un passage est su par cœur quand tu l’as joué sans aucune aide, deux jours différents. L’aide s’efface un peu plus à chaque révision.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
   if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
 
-  // un peu plus dur que ce qu'on sait déjà jouer, ou à son niveau
-  // … mais « la main gauche est plus dure » n'est pas une demande de morceau
-  const compared = has(q.replace(/\best ce qu\w*/g, ' '), /\b(est|sont|etait|devient|deviennent|trouve|de plus en plus|mains?|mesures?|passages?|endroits?|rythme|pourquoi|comment|que les autres)\b/);
-  if (has(q, /\b(plus (durs?|dures?|difficiles?)|a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/) && !compared && !what) {
-    const l = (ctx.harder || []).map((x) => songs.find((s) => s.id === x.id)).filter(Boolean);
-    if (l.length) return done('Juste un peu au-dessus de ce que tu sais déjà jouer :', ...l.slice(0, 3).map(open));
-    const at = songs.find((s) => s.title === ctx.title), k = at?.d, up = k === undefined ? [] : songs.filter((s) => s.d > k).sort((a, b) => a.d - b.d).slice(0, 3);
-    if (up.length) return done(`Un peu plus dur que ${ctx.title} :`, ...up.map(open));
+  // plus dur, plus facile, une version plus simple. « La main gauche est plus dure » n'est pas une demande de morceau
+  const more = q.replace(/\best ce qu\w*/g, ' ').replace(/\b(le|la|les) plus (durs?|dures?|difficiles?|compliques?)\b/g, ' ').replace(/ +/g, ' ').trim(), moan = has(more, MOAN), piece = has(more, PIECE), wish = has(more, WISH), tough = has(q, TOUGH);
+  const now = songs.find((s) => s.title === ctx.title), k = now?.d, list = (ids) => ids.map((id) => songs.find((s) => s.id === id)).filter(Boolean);
+  const softer = () => { const l = k === undefined ? [] : songs.filter((s) => s.d < k - 1).sort((a, b) => b.d - a.d).slice(0, 3); return l.length ? l : list(MOOD[0][1]).slice(0, 3); };
+  const harder = () => { const l = list((ctx.harder || []).map((x) => x.id)); return l.length || k === undefined ? l.slice(0, 3) : songs.filter((s) => s.d > k).sort((a, b) => a.d - b.d).slice(0, 3); };
+  const simpler = ctx.title && ctx.level !== 'easy' ? [act('Passer à la version facile', 'version', 'easy')] : [];
+  if (what && has(q, /\bversions?\b/)) return talk('Chaque morceau existe en trois versions. Facile : la mélodie et une basse simple. Moyenne : deux notes au plus par main. Complète : toutes les notes. Tu choisis sur la page du morceau.');
+  if (ctx.title && !what && has(q, /\b(version|simplifi\w*|allege\w*)\b/)) {
+    if (has(q, /\b(complete?|entiere|originale?|vraie|normale|dure|difficile)\b/)) return ctx.level && ctx.level !== 'full' ? done('La version complète a toutes les notes de la partition. Tes progrès dans l’autre version sont gardés.', act('Passer à la version complète', 'version', 'full')) : done('Tu joues déjà la version complète.');
+    return simpler.length ? done('La version facile garde la mélodie et une basse simple. Tes progrès dans l’autre version sont gardés.', ...simpler, ...(ctx.level === 'medium' ? [] : [act('Passer à la version moyenne', 'version', 'medium')])) : done('Tu joues déjà la version la plus simple. Voici des morceaux plus abordables :', ...softer().map(open));
   }
+  if ((has(q, LEVEL) || (has(more, PLUS) && (has(more, ONLY) || piece || (wish && !moan)))) && !what) {
+    const l = harder();
+    if (l.length) return done(ctx.harder?.length ? 'Juste un peu au-dessus de ce que tu sais déjà jouer :' : `Un peu plus dur que ${ctx.title} :`, ...l.map(open));
+  }
+  const less = has(more, SOFT) && !what && !tough;
+  // trop dur : c'est dit avant de chercher un morceau, sinon « ce morceau est trop dur » en proposerait de plus durs
+  const hard = moan || tough || (less && has(more, LESS)) || has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont|devient|deviennent|trouve|trouve ca) ((vraiment|tres|super|hyper|assez|quand meme|un peu|encore|si|aussi|tellement) )*(durs?|dures?|difficiles?|compliques?)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b|^(tres )?(dur|difficile|complique)$/), whole = has(q, /\b(morceau|musique|chanson)\b/);
+  if (less && (piece || (wish && !moan))) return done(k === undefined ? 'Pour commencer en douceur :' : `Plus abordable que ${ctx.title} :`, ...softer().map(open));
+  if (less && has(more, LESS) && !ctx.run) return done(simpler.length ? 'Une version plus simple de ce morceau, ou un autre morceau :' : 'Plus abordable :', ...simpler, ...softer().slice(0, 2).map(open));
+  if ((has(q, EASY) || (ctx.run && has(q, /^(tres |super )?(facile|simple)$/))) && !tough && !what && !how && !piece && !has(q, /\bsonate\b/)) return ctx.run ? done('Alors tu peux passer à la suite. Si c’est souvent trop facile, choisis une allure plus rapide.', act('Passer à la suite', 'skip'), act('Changer mon allure', 'way')) : done('Choisis une allure plus rapide, ou un morceau un peu plus dur :', act('Changer mon allure', 'way'), ...harder().slice(0, 2).map(open));
 
-  const mood = MOOD.find((m) => has(q, m[0])), ask = has(q, /\b(propose\w*|recommande\w*|conseille\w*|suggere\w*|idee|idees|quel morceau|quoi jouer|que jouer|un morceau|des morceaux|une musique|des musiques|des sons|un son|autre morceau|apres|ensuite|prochain)\b/);
-  const hits = findSongs(text, songs), wants = has(q, /\b(ajoute\w*|mets|mettre|met|veux|voudrais|aimerais|tu as|t as|as tu|cherche\w*|joue moi|jouer|apprendre|ouvre|ouvrir|lance\w*|trouve\w*|ecouter|ecoute|request|demande|connais|jouer)\b/), generic = has(q, /\b(morceau|morceaux|musiques?|chansons?|sons?|trucs?|noel|chose)\b/);
+  const mood = hard ? null : MOOD.find((m) => has(q, m[0])), ask = has(q, /\b(propose\w*|recommande\w*|conseille\w*|suggere\w*|idee|idees|quel morceau|quoi jouer|que jouer|un morceau|des morceaux|une musique|des musiques|des sons|un son|autre morceau|apres|ensuite|prochain)\b/);
+  const hits = findSongs(has(q, /\bsonate\b/) ? text : q.replace(/\b(faciles?|simples?)\b/g, ' '), songs), wants = has(q, /\b(ajoute\w*|mets|mettre|met|veux|voudrais|aimerais|tu as|t as|as tu|cherche\w*|joue moi|jouer|apprendre|ouvre|ouvrir|lance\w*|trouve\w*|ecouter|ecoute|request|demande|connais|jouer)\b/), generic = has(q, /\b(morceau|morceaux|musiques?|chansons?|sons?|trucs?|noel|chose)\b/) || (!!mood && words(text).every((w) => has(w, mood[0])));
   // après celui-ci : le même niveau, pas encore commencé
   if (ctx.title && has(q, /\b(apres|ensuite|prochain|autre morceau)\b/) && (ask || generic)) {
     const lv = songs.find((s) => s.title === ctx.title)?.lv || 2, l = songs.filter((s) => s.title !== ctx.title && s.lv && Math.abs(s.lv - lv) < 1).sort((a, b) => (b.by === ctx.by) - (a.by === ctx.by)).slice(0, 3);
@@ -312,9 +332,8 @@ export function reply(text, ctx) {
   if (tip && (how || !has(q, /\b(refaire|retravailler)\b/)) && !what) return talk(tip[1], ...(ctx.weak?.length ? [spotAct(ctx.weak[0])] : []));
   if (what && has(q, /\b(un|le|les|des) passages?\b/) && !has(q, /\bpouce\b/)) return talk('Un passage, c’est une phrase de la musique, quelques mesures qui vont ensemble. On apprend un passage à la fois, puis on les relie.');
   // trop dur : où ça accroche, et le droit de le laisser pour plus tard
-  const hard = has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont|devient|deviennent|trouve) (vraiment |tres |super |hyper |plus |de plus en plus )?(durs?|dures?|difficiles?|compliques?)|de plus en plus (dur|difficile)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b/);
-  if (hard && ctx.run && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
-  if (hard && ctx.title && !ctx.weak?.length) return done('Sur la page du morceau, tu peux choisir une version plus simple. Tu peux aussi apprendre plus tranquillement.', act('Changer mon allure', 'way'), ...(ctx.next ? [act(ctx.next, 'next')] : []));
+  if (hard && ctx.run && !whole && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
+  if (hard && ctx.title && (whole || !ctx.weak?.length)) return simpler.length ? done('Tu peux prendre une version plus simple de ce morceau, ou apprendre plus tranquillement.', ...simpler, act('Changer mon allure', 'way'), ...(ctx.next && !ctx.run ? [act(ctx.next, 'next')] : [])) : done('Tu peux apprendre plus tranquillement, ou prendre un morceau plus abordable.', act('Changer mon allure', 'way'), ...softer().slice(0, 2).map(open));
   if (hard || has(q, /\b(refaire|retravailler|travailler|accroche\w*|trompe\w*|erreur|erreurs|faute|fautes|rate\w*|du mal|mal joue|joue mal|probleme|problemes|ameliorer|dois je faire|je fais quoi|faire maintenant|hesite\w*|(comprends? pas|explique moi|comment (jouer|faire|apprendre|travailler)) (ce|le|un) passage)\b/)) { const l = report(ctx); return hard && ctx.run ? { ...l, acts: [...l.acts.slice(0, 2), act('Passer à un autre passage', 'skip', true)] } : l; }
 
   // une note, un mot de musique, le morceau

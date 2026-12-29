@@ -2,9 +2,12 @@
 // Tout se passe sur l'appareil, sans internet. Dans Claude, une vraie IA prend le relais pour les questions libres.
 import { nameFr, spell } from './song.js';
 import { habitName, tellHabit } from './profile.js';
+import { findSongs, near, plain, words } from './find.js';
+import { gauge, levelName, levelReply, relief } from './prof-level.js';
+
+export { findSongs, plain };
 
 const HAND = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
-export const plain = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/♯/g, ' diese').replace(/♭/g, ' bemol').replace(/[^a-z0-9]+/g, ' ').trim();
 const sec = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')} s`;
 
 // --- pourquoi ça accroche -----------------------------------------------------------------------
@@ -141,11 +144,6 @@ const BIO = {
   'Johannes Brahms': 'Brahms (1833-1897) est un compositeur allemand qui a surtout vécu à Vienne.', 'Edvard Grieg': 'Grieg (1843-1907) est un compositeur norvégien.', 'Scott Joplin': 'Joplin, mort en 1917, est un pianiste américain surnommé le roi du ragtime.',
   'Alexandre Scriabine': 'Scriabine (1872-1915) est un pianiste et compositeur russe.', 'Johann Pachelbel': 'Pachelbel (1653-1706) était un organiste allemand.', 'Georges Bizet': 'Bizet (1838-1875) est un compositeur français, connu pour son opéra Carmen.',
 };
-// autres noms sous lesquels on demande un morceau
-const ALSO = {
-  elise: 'fur elise beethoven', korobeiniki: 'tetris', carol: 'cloches noel', 'clair-de-lune-b': 'moonlight moonline sonata', 'sonate-clair-3': 'moonlight moonline sonata 3 troisieme', 'sonate-clair-2': 'moonlight 2 deuxieme', 'marche-turque': 'turkish march rondo alla turca', hiver: 'winter quatre saisons vivaldi', 'hiver-largo': 'winter quatre saisons',
-  'vive-le-vent': 'jingle bells noel', anniversaire: 'happy birthday', 'ex-ode': 'ode to joy hymne joie', danube: 'blue danube valse', 'roi-montagne': 'hall of the mountain king peer gynt', reverie: 'traumerei', 'etude-noires': 'black keys', cinquieme: 'symphonie 5 fifth', 'etude-revolution': 'revolutionary', 'goutte-eau': 'raindrop', 'nocturne-2': '9 2', 'prelude-rach': 'rachmaninoff', 'prelude-rach-5': 'rachmaninoff', canon: 'pachelbel', carmen: 'bizet toreador', 'valse-minute': 'minute waltz', scriabine: 'etude', cancan: 'offenbach', lacrimosa: 'requiem', saints: 'oh when the saints',
-};
 const MOOD = [
   [/\b(debut\w*|facile|faciles|simple|simples|commencer)\b/, ['ex-ode', 'anniversaire', 'menuet-sol', 'greensleeves'], 'Pour commencer en douceur :'],
   [/\b(noel)\b/, ['vive-le-vent', 'carol'], 'Pour Noël :'],
@@ -155,42 +153,6 @@ const MOOD = [
   [/\b(impression\w*|dur|durs|difficile|difficiles|virtuose|fou)\b/, ['sonate-clair-3', 'fantaisie-impromptu', 'campanella', 'etude-revolution'], 'Les plus impressionnants, et les plus durs :'],
   [/\b(connu|connus|celebre|celebres|tiktok|populaire|populaires)\b/, ['elise', 'carol', 'marche-turque', 'korobeiniki'], 'Tout le monde les reconnaît :'],
 ];
-const LV = ['', 'débutant', 'facile', 'intermédiaire', 'avancé'];
-// « plus dur », « plus facile » : une demande de morceau, une plainte, ou de l'ennui
-const rx = (t) => new RegExp(t), DUR = '(?:durs?|dures?|difficiles?|compliques?)', MOU = '(?:faciles?|simples?|abordables?)', BIT = '(?:(?:un peu|encore|bien|beaucoup) )*', END = '(?: (?:stp|svp|s il te plait|merci))*$';
-const PLUS = rx(`\\bplus ${DUR}\\b`), ONLY = rx(`^${BIT}plus ${DUR}${END}`), SOFT = rx(`\\b(?:plus ${MOU}|moins ${DUR}|pas (?:trop|tres|si) ${DUR})\\b`), LESS = rx(`^${BIT}(?:plus ${MOU}|moins ${DUR})${END}`);
-const MOAN = rx(`\\b(?:est|sont|etait|devient|deviennent|reste|restent|trouve)\\b(?: \\w+){0,4} plus ${DUR}\\b|\\bde plus en plus ${DUR}\\b|\\b(?:passages?|mesures?|endroits?|mains?|parties?|rythme|accords?|notes?)(?: \\w+){0,2} plus ${DUR}\\b`);
-const EASY = rx(`\\btrop ${MOU}\\b|\\b(?:est|sont|trouve ca) (?:(?:vraiment|tres|super|hyper|assez|bien) )*${MOU}\\b|\\b(?:est|sont|trouve ca) pas (?:(?:assez|trop|tres|si|vraiment) )?${DUR}\\b|^pas (?:(?:assez|trop|tres) )?${DUR}${END}|\\bje m ennuie\\b`);
-const TOUGH = /\bpas (?:(?:tres|si|du tout|vraiment|trop) )*(?:faciles?|simples?|evidente?s?)\b/, LEVEL = /\b(a mon niveau|a ma portee|la marche au dessus|niveau (au dessus|suivant))\b/;
-const PIECE = /\b(un|une|des|quels?|quelles?|quelques|d autres?|autres?) ((petite?s?|autres?|belles?|beaux?) )?(morceaux?|musiques?|chansons?|partitions?|trucs?)\b|\bquelque chose\b/;
-const WISH = /\b(veux|voudrais|aimerais|envie|propose\w*|donne\w*|montre\w*|cherche\w*|tu as|t as|as tu|trouves? moi|mets|met|passe|passer|morceaux (un peu |encore |bien |beaucoup )?(plus|moins))\b/;
-
-// --- trouver un morceau --------------------------------------------------------------------------------
-const STOP = new Set('le la les l un une des de du d en et a au aux moi me m je j tu t te veux voudrais peux peut on il elle est es ce cet cette c ca qui que quoi pour sur avec dans par mon ma mes ton ta tes son sa ses ajoute ajouter ajoutes mets mettre met joue jouer joues apprendre apprends ouvre ouvrir lance lancer ecouter ecoute trouve trouver cherche chercher donne montre connais raconte mal morceau morceaux musique musiques chanson chansons partition partitions titre piano stp s il te plait merci as ai avez avoir faut faire fais fait bien encore aussi genre truc the of n op opus numero no mouvement aimerais aime bon comment pourquoi quel quelle quels quelles ou si juste voir'.split(' '));
-const near = (a, b) => {
-  if (a === b) return true;
-  const n = Math.min(a.length, b.length), max = n >= 8 ? 2 : n >= 5 ? 1 : 0;
-  if (!max || Math.abs(a.length - b.length) > max) return false;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) { const nx = [i]; for (let j = 1; j <= b.length; j++) nx[j] = Math.min(row[j] + 1, nx[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = nx; }
-  return row[b.length] <= max;
-};
-const words = (q) => plain(q).split(' ').filter((w) => w && !STOP.has(w)).map((w) => w.replace(/^(\d+)(e|er|eme|ere)$/, '$1'));
-const size = (w) => (/^\d+$/.test(w) ? 1.5 : Math.min(8, w.length));
-// songs : [{ id, title, by, lv }]. Rend les meilleurs, le plus probable d'abord ; vide si rien n'est assez proche
-export function findSongs(q, songs) {
-  const ws = words(q);
-  if (!ws.length) return [];
-  const all = ws.reduce((a, w) => a + size(w), 0);
-  const l = songs.map((s) => {
-    const title = words(`${s.title} ${ALSO[s.id] || ''}`), by = words(s.by || '');
-    let v = 0, own = 0;
-    for (const w of ws) { if (title.some((t) => near(w, t))) { v += size(w); own += size(w); } else if (by.some((t) => near(w, t))) v += size(w) * 0.9; }
-    return { s, own, v: v / all, full: own / Math.max(1, words(s.title).reduce((a, w) => a + size(w), 0)) };
-  }).filter((x) => x.v >= 0.6 && (x.own >= 3 || x.v >= 0.85)).sort((a, b) => b.v - a.v || b.own - a.own || b.full - a.full || (a.s.lv || 0) - (b.s.lv || 0));
-  const nums = ws.filter((w) => /^\d+$/.test(w)), sure = nums.length ? l.filter((x) => { const t = words(`${x.s.title} ${ALSO[x.s.id] || ''}`); return nums.every((n) => t.includes(n)); }) : [];
-  return (sure.length ? sure : l).filter((x) => x.v >= l[0].v - 0.12).map((x) => x.s);
-}
 
 // --- répondre ------------------------------------------------------------------------------------------------
 const act = (label, does, arg) => ({ label, do: does, arg });
@@ -278,34 +240,19 @@ export function reply(text, ctx) {
     return done('Dis-moi ce qui te gêne, ou choisis :', ...['leap', 'chord', 'thumb'].map((kind) => gymAct({ kind, hand: side || 'R' })));
   }
   if (ctx.title && has(q, /\b(par coeur|sans aide)\b/) && has(q, /\b(je (le |la )?(sais|connais)|combien|ou j en suis|deja)\b/)) return done(ctx.hearts ? `${ctx.hearts > 1 ? `Tu sais ${ctx.hearts} passages` : 'Tu sais un passage'} par cœur, sur ${ctx.total}. Les autres y viendront : l’aide s’efface un peu plus à chaque révision.` : 'Pas encore. Un passage est su par cœur quand tu l’as joué sans aucune aide, deux jours différents. L’aide s’efface un peu plus à chaque révision.', ...(ctx.next ? [act(ctx.next, 'next')] : []));
+  // plus dur, plus facile, une version plus simple, le niveau d'un morceau
+  const g = gauge(text), about = levelReply(g, ctx, { done, talk, act, open, hear, who, hand: hand === 'both' ? null : hand, define: what, mood: (i) => done(MOOD[i][2], ...MOOD[i][1].map((id) => songs.find((s) => s.id === id)).filter(Boolean).map(open)) });
+  if (about) return about;
+  // trop dur : on le sait avant de chercher un morceau, sinon « ce morceau est trop dur » en proposerait de plus durs
+  const hard = g.moan || (g.part && ['more', 'top'].includes(g.how)) || has(q, /\b(arrive pas|bloque\w*|coince\w*|galere\w*)\b/), whole = g.moan && !g.part && (g.self || g.piece || (!!g.rest && findSongs(g.rest, songs).some((s) => s.title === ctx.title))), where = has(q, /\b(ou|quel endroit|quels endroits|quelles? mesures?|quels? passages?)\b/);
   if (hand && ctx.title && !how && !what && has(q, /\b(travailler|jouer|faire|fais|refaire|reprendre|apprendre|juste|que|seulement|lance|veux|mets)\b/)) return done(`D’accord, ${HAND[hand]}.`, act(`Travailler ${hand === 'both' ? 'les deux mains' : `la ${HAND[hand]}`}`, 'hand', hand));
 
-  // plus dur, plus facile, une version plus simple. « La main gauche est plus dure » n'est pas une demande de morceau
-  const more = q.replace(/\best ce qu\w*/g, ' ').replace(/\b(le|la|les) plus (durs?|dures?|difficiles?|compliques?)\b/g, ' ').replace(/ +/g, ' ').trim(), moan = has(more, MOAN), piece = has(more, PIECE), wish = has(more, WISH), tough = has(q, TOUGH);
-  const now = songs.find((s) => s.title === ctx.title), k = now?.d, list = (ids) => ids.map((id) => songs.find((s) => s.id === id)).filter(Boolean);
-  const softer = () => { const l = k === undefined ? [] : songs.filter((s) => s.d < k - 1).sort((a, b) => b.d - a.d).slice(0, 3); return l.length ? l : list(MOOD[0][1]).slice(0, 3); };
-  const harder = () => { const l = list((ctx.harder || []).map((x) => x.id)); return l.length || k === undefined ? l.slice(0, 3) : songs.filter((s) => s.d > k).sort((a, b) => a.d - b.d).slice(0, 3); };
-  const simpler = ctx.title && ctx.level !== 'easy' ? [act('Passer à la version facile', 'version', 'easy')] : [];
-  if (what && has(q, /\bversions?\b/)) return talk('Chaque morceau existe en trois versions. Facile : la mélodie et une basse simple. Moyenne : deux notes au plus par main. Complète : toutes les notes. Tu choisis sur la page du morceau.');
-  if (ctx.title && !what && has(q, /\b(version|simplifi\w*|allege\w*)\b/)) {
-    if (has(q, /\b(complete?|entiere|originale?|vraie|normale|dure|difficile)\b/)) return ctx.level && ctx.level !== 'full' ? done('La version complète a toutes les notes de la partition. Tes progrès dans l’autre version sont gardés.', act('Passer à la version complète', 'version', 'full')) : done('Tu joues déjà la version complète.');
-    return simpler.length ? done('La version facile garde la mélodie et une basse simple. Tes progrès dans l’autre version sont gardés.', ...simpler, ...(ctx.level === 'medium' ? [] : [act('Passer à la version moyenne', 'version', 'medium')])) : done('Tu joues déjà la version la plus simple. Voici des morceaux plus abordables :', ...softer().map(open));
-  }
-  if ((has(q, LEVEL) || (has(more, PLUS) && (has(more, ONLY) || piece || (wish && !moan)))) && !what) {
-    const l = harder();
-    if (l.length) return done(ctx.harder?.length ? 'Juste un peu au-dessus de ce que tu sais déjà jouer :' : `Un peu plus dur que ${ctx.title} :`, ...l.map(open));
-  }
-  const less = has(more, SOFT) && !what && !tough;
-  // trop dur : c'est dit avant de chercher un morceau, sinon « ce morceau est trop dur » en proposerait de plus durs
-  const hard = moan || tough || (less && has(more, LESS)) || has(q, /\b(trop (durs?|dures?|difficiles?|compliques?)|(est|sont|devient|deviennent|trouve|trouve ca) ((vraiment|tres|super|hyper|assez|quand meme|un peu|encore|si|aussi|tellement) )*(durs?|dures?|difficiles?|compliques?)|aime pas ce|arrive pas|bloque\w*|coince\w*|galere\w*)\b|^(tres )?(dur|difficile|complique)$/), whole = has(q, /\b(morceau|musique|chanson)\b/);
-  if (less && (piece || (wish && !moan))) return done(k === undefined ? 'Pour commencer en douceur :' : `Plus abordable que ${ctx.title} :`, ...softer().map(open));
-  if (less && has(more, LESS) && !ctx.run) return done(simpler.length ? 'Une version plus simple de ce morceau, ou un autre morceau :' : 'Plus abordable :', ...simpler, ...softer().slice(0, 2).map(open));
-  if ((has(q, EASY) || (ctx.run && has(q, /^(tres |super )?(facile|simple)$/))) && !tough && !what && !how && !piece && !has(q, /\bsonate\b/)) return ctx.run ? done('Alors tu peux passer à la suite. Si c’est souvent trop facile, choisis une allure plus rapide.', act('Passer à la suite', 'skip'), act('Changer mon allure', 'way')) : done('Choisis une allure plus rapide, ou un morceau un peu plus dur :', act('Changer mon allure', 'way'), ...harder().slice(0, 2).map(open));
+  if (ctx.title && has(q, /\baime (pas|plus) (ce|le) passage\b/)) return done('Tu peux le garder pour plus tard.', ...(ctx.run ? [act('Passer à un autre passage', 'skip', true)] : ctx.next ? [act(ctx.next, 'next')] : []));
 
-  const mood = hard ? null : MOOD.find((m) => has(q, m[0])), ask = has(q, /\b(propose\w*|recommande\w*|conseille\w*|suggere\w*|idee|idees|quel morceau|quoi jouer|que jouer|un morceau|des morceaux|une musique|des musiques|des sons|un son|autre morceau|apres|ensuite|prochain)\b/);
+  const mood = hard ? null : MOOD.find((m) => has(q, m[0])), ask = !g.moan && has(q, /\b(propose\w*|recommande\w*|conseille\w*|suggere\w*|idee|idees|quel morceau|quoi jouer|que jouer|un morceau|des morceaux|une musique|des musiques|des sons|un son|autre morceau|apres|ensuite|prochain)\b/);
   const hits = findSongs(has(q, /\bsonate\b/) ? text : q.replace(/\b(faciles?|simples?)\b/g, ' '), songs), wants = has(q, /\b(ajoute\w*|mets|mettre|met|veux|voudrais|aimerais|tu as|t as|as tu|cherche\w*|joue moi|jouer|apprendre|ouvre|ouvrir|lance\w*|trouve\w*|ecouter|ecoute|request|demande|connais|jouer)\b/), generic = has(q, /\b(morceau|morceaux|musiques?|chansons?|sons?|trucs?|noel|chose)\b/) || (!!mood && words(text).every((w) => has(w, mood[0])));
   // après celui-ci : le même niveau, pas encore commencé
-  if (ctx.title && has(q, /\b(apres|ensuite|prochain|autre morceau)\b/) && (ask || generic)) {
+  if (ctx.title && has(q, /\b(apres|ensuite|prochain|autre morceau|aime (pas|plus) (ce|le) (morceau|son))\b/) && (ask || generic)) {
     const lv = songs.find((s) => s.title === ctx.title)?.lv || 2, l = songs.filter((s) => s.title !== ctx.title && s.lv && Math.abs(s.lv - lv) < 1).sort((a, b) => (b.by === ctx.by) - (a.by === ctx.by)).slice(0, 3);
     if (l.length) return done(`Après ${ctx.title}, au même niveau :`, ...l.map(open));
   }
@@ -316,7 +263,7 @@ export function reply(text, ctx) {
   const exact = !(mood && generic) && hits.length && hits.length <= 4;
   if (exact && !what && (wants || !how) && !(ask && mood && hits.length > 1)) {
     const s = hits[0];
-    if (hits.length === 1 || words(s.title).every((w) => words(text).some((x) => near(x, w)))) return done(`Oui, je l’ai : ${s.title}${s.by ? `, ${s.by}` : ''}${s.lv ? `, niveau ${LV[s.lv]}` : ''}.`, open(s), hear(s));
+    if (hits.length === 1 || words(s.title).every((w) => words(text).some((x) => near(x, w)))) return done(`Oui, je l’ai : ${s.title}${s.by ? `, ${s.by}` : ''}${levelName(s) ? `, niveau ${levelName(s)}` : ''}.`, open(s), hear(s));
     return done('J’ai plusieurs morceaux qui correspondent :', ...hits.slice(0, 4).map(open));
   }
   if (hits.length > 4 && !what && !how) return done(`J’en ai ${hits.length}. Voici les plus abordables :`, ...[...hits].sort((a, b) => (a.lv || 0) - (b.lv || 0)).slice(0, 4).map(open));
@@ -332,8 +279,8 @@ export function reply(text, ctx) {
   if (tip && (how || !has(q, /\b(refaire|retravailler)\b/)) && !what) return talk(tip[1], ...(ctx.weak?.length ? [spotAct(ctx.weak[0])] : []));
   if (what && has(q, /\b(un|le|les|des) passages?\b/) && !has(q, /\bpouce\b/)) return talk('Un passage, c’est une phrase de la musique, quelques mesures qui vont ensemble. On apprend un passage à la fois, puis on les relie.');
   // trop dur : où ça accroche, et le droit de le laisser pour plus tard
-  if (hard && ctx.run && !whole && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
-  if (hard && ctx.title && (whole || !ctx.weak?.length)) return simpler.length ? done('Tu peux prendre une version plus simple de ce morceau, ou apprendre plus tranquillement.', ...simpler, act('Changer mon allure', 'way'), ...(ctx.next && !ctx.run ? [act(ctx.next, 'next')] : [])) : done('Tu peux apprendre plus tranquillement, ou prendre un morceau plus abordable.', act('Changer mon allure', 'way'), ...softer().slice(0, 2).map(open));
+  if (hard && ctx.run && !whole && !where && !ctx.weak?.length) return done('On peut le laisser, et y revenir plus tard : souvent, ça rentre mieux après une nuit.', act('Passer à un autre passage', 'skip', true));
+  if (hard && ctx.title && (whole || (!ctx.weak?.length && !where))) return relief(ctx, { done, act, open });
   if (hard || has(q, /\b(refaire|retravailler|travailler|accroche\w*|trompe\w*|erreur|erreurs|faute|fautes|rate\w*|du mal|mal joue|joue mal|probleme|problemes|ameliorer|dois je faire|je fais quoi|faire maintenant|hesite\w*|(comprends? pas|explique moi|comment (jouer|faire|apprendre|travailler)) (ce|le|un) passage)\b/)) { const l = report(ctx); return hard && ctx.run ? { ...l, acts: [...l.acts.slice(0, 2), act('Passer à un autre passage', 'skip', true)] } : l; }
 
   // une note, un mot de musique, le morceau

@@ -1,6 +1,7 @@
 // Le guide : découpe le morceau en passages, repère les répétitions, choisit la prochaine étape.
 // Un passage s'apprend sur plusieurs jours : les notes d'abord, l'écran allumé ; puis l'aide s'efface, un peu plus à chaque révision.
 import { beatUnit } from './song.js';
+import { markOld } from './merge.js';
 
 const signature = (song, m) => `${m.num}/${m.den}|` + song.notes.filter((n) => n.m === m.i).map((n) => `${n.hand}${n.midi}@${Math.round((n.beat - m.beat) * 24)}`).sort().join(' ');
 
@@ -414,12 +415,13 @@ export class Coach {
     // cut : façon de découper. Les progrès d'un ancien découpage ne correspondent plus aux nouveaux passages
     if (c[level]?.cut !== CUT) { if (c[level]) (c.avant ??= {})[level] = c[level]; c[level] = { cut: CUT }; }
     this.data = c[level];
-    // avant, réussir une seule fois suffisait, même note après note : les passages en cours sont à consolider
-    if (!this.data.su) { this.data.su = 1; for (const [k, g] of Object.entries(this.data)) if (/^\d+$/.test(k) && g.done && !g.done.tempo) { g.done = {}; delete g.v; } }
-    // avant, un passage était appris sans jamais avoir été joué sans aide : il le reste, et la prochaine révision commencera par là
-    if (this.data.su < 2) {
-      this.data.su = 2;
-      for (const p of this.toLearn()) { const g = this.data[p.i], d = g?.done, one = (h) => !p[h] || p[`know${h}`] || d[h]; if (d && g.due === undefined && one('R') && one('L') && (!(p.R && p.L) || d.both) && (d.tempo || d.listen) && (d.link || !(p.i > 0 && p.few))) g.due = morning(g.u || 0, 3); }
+    // des progrès d'avant, sur cet appareil ou venus d'un autre : un passage était appris sans jamais avoir été joué sans aide. Il le reste, et la prochaine révision commencera par là
+    markOld(this.data);
+    for (const p of this.toLearn()) {
+      const g = this.data[p.i], d = g?.done, one = (h) => !p[h] || p[`know${h}`] || d[h];
+      if (!g?.o) continue;
+      delete g.o;
+      if (g.due === undefined && one('R') && one('L') && (!(p.R && p.L) || d.both) && (d.tempo || d.listen) && (d.link || !(p.i > 0 && p.few))) g.due = morning(g.u || 0, 3);
     }
     this.plan = this.order();
     this.rec = rec;
@@ -572,13 +574,14 @@ export class Coach {
 
   // mémoire des endroits difficiles : elle s'efface à mesure que ça passe
   remember(p, spot, range) {
-    const g = this.get(p), from = p.a - (p.off || 0), base = this.song.measures[p.a].beat - this.song.measures[this.root(p).a + (p.off || 0)].beat + this.song.measures[this.root(p).a].beat, w = (g.w ??= {});
+    const g = this.get(p), from = p.a - (p.off || 0), base = this.song.measures[p.a].beat - this.song.measures[this.root(p).a + (p.off || 0)].beat + this.song.measures[this.root(p).a].beat, w = (g.w ??= {}), had = JSON.stringify(w);
     for (const [k, x] of Object.entries(w)) { const b = base + +k; if (b >= range[0] - 0.1 && b < range[1]) { x[0] = Math.round(x[0] * 50) / 100; if (x[0] < 0.5) { delete w[k]; const ok = (this.data.ok ??= []); ok.unshift({ m: p.a + x[3], hand: x[1], wait: x[5] || 0, t: Date.now() }); ok.length = Math.min(ok.length, 12); } } }
     if (spot && spot.v >= 1) {
       const at = Math.round((spot.a - base) * 4) / 4;
       const k = Object.keys(w).find((q) => Math.abs(q - at) < 1.01) ?? at, old = w[k]?.[0] || 0, wait = Math.round((spot.wait || 0) * 10) / 10;
       w[k] = [Math.min(6, Math.round((old + spot.v) * 100) / 100), spot.hand, Math.round((spot.b - spot.a) * 100) / 100, spot.m - from, Date.now(), w[k]?.[5] || wait, wait, Math.round(((spot.at ?? spot.a) - spot.a) * 1000) / 1000];
     }
+    if (JSON.stringify(w) !== had) g.wu = Date.now();
     if (!Object.keys(w).length) delete g.w;
   }
   // les endroits qui accrochent le plus, dans tout le morceau

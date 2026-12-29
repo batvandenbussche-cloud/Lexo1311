@@ -123,7 +123,8 @@ function map(node, m, sel) {
   }));
 }
 const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)}\u00a0min\u00a0${String(Math.round(s % 60)).padStart(2, '0')}`);
-const save = (rec = S.rec) => { if (!rec || rec.kind === 'gym') return null; if (S.model?.rec === rec) rec.pct = pct(S.model); return store.put(rec); };
+// si la version a changé depuis un autre appareil, pendant qu'on jouait, le pourcentage est à recalculer
+const save = (rec = S.rec) => { if (!rec || rec.kind === 'gym') return null; if (S.model?.rec === rec) { if (S.model.level === (rec.opt.level || 'full')) rec.pct = pct(S.model); else delete rec.pct; } return store.put(rec); };
 
 // le nom de la prochaine chose à faire, et comment la lancer
 const nextName = (n) => (n.whole ? 'Jouer le morceau en entier' : n.section ? `Passages ${n.section.a + 1} à ${n.section.b + 1} d’un trait` : n.review ? `Réviser le passage ${n.p.i + 1}` : `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`);
@@ -476,7 +477,7 @@ $('photo').onchange = async (e) => {
 };
 function coverRow() { $('cover-now').src = coverOf(S.rec); $('cover-reset').hidden = !S.rec.cover; }
 $('cover-pick').onclick = () => $('photo').click();
-$('cover-reset').onclick = () => { delete S.rec.cover; save(); songPage(); coverRow(); };
+$('cover-reset').onclick = () => { S.rec.cover = null; save(); songPage(); coverRow(); };
 async function leaveSong() { trip++; S.rec = S.ses = null; try { sessionStorage.removeItem('lexo.open'); } catch { /* sans importance */ } show('home'); await home(); }
 $('song-back').onclick = leaveSong;
 $('hear').onclick = () => { S.queue = null; listenTo(S.rec, 'song'); };
@@ -810,9 +811,9 @@ function leavePractice() {
   if (!run?.concert) save();
   // la séance passe d'un morceau à l'autre : on revient à celui du jour
   const main = ses && ses.id !== S.rec.id && records().find((r) => r.id === ses.id);
-  const back = () => { show('song'); songPage(); };
-  if (main) return openSong(main, true).then((ok) => { if (!ok && !$('practice').hidden) back(); });
-  back();
+  const back = async () => { show('song'); songPage(); try { if (await modelOf(S.rec) !== S.model) await redo(); } catch { /* la page reste telle quelle */ } };
+  if (main) return openSong(main, true).then((ok) => (!ok && !$('practice').hidden ? back() : null));
+  return back();
 }
 $('back').onclick = leavePractice;
 
@@ -1353,11 +1354,13 @@ async function profContext() {
   const recs = records(), gym = S.rec?.kind === 'gym' && S.back, rec = gym ? gym.rec : S.rec || recs.find((r) => r.used);
   let m = null;
   try { m = rec && (gym ? gym.model : S.rec === rec && S.model ? S.model : await modelOf(rec)); } catch { /* il parlera du reste */ }
-  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) : hardness(r) }));
+  // got : jusqu'où la personne est déjà allée, avec la version qu'elle joue
+  const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) ?? hardness(r) : hardness(r), pct: r.pct || 0, got: r.pct >= 50 ? played(r) : undefined }));
   const harder = nextUp(ladder(recs)), kp = rec && kept(rec.id);
   if (!m) return { songs, harder, habits: habitsNow() };
-  const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next();
+  const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next(), hardest = [...all].sort((a, b) => b.load - a.load)[0];
   return {
+    tough: hardest && { i: hardest.i, a: hardest.a, b: hardest.b },
     songs, harder, habits: habitsNow(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over),
     rec, level: m.level, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, passages: c.passages.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
@@ -1380,6 +1383,7 @@ async function profDo(a, ctx, close) {
   if (a.do === 'way') { await askWay(); return true; }
   if (a.do === 'list') { if (!$('practice').hidden) await leavePractice(); if (!$('song').hidden) await leaveSong(); goTab('all'); return true; }
   if (a.do === 'open') { if (!$('practice').hidden) await leavePractice(); await openSong(find(a.arg)); return true; }
+  if (a.do === 'openAs') { const [id, level] = a.arg; if (!$('practice').hidden) await leavePractice(); if (await openSong(find(id))) await relevel({ level }); return true; }
   if (a.do === 'version') { if (!$('practice').hidden) await leavePractice(); if ((S.rec === ctx.rec && !$('song').hidden) || await openSong(ctx.rec)) await relevel({ level: a.arg }); return true; }
   if (a.do === 'hear') { S.queue = null; await listenTo(find(a.arg), $('home').hidden ? 'song' : 'home'); return true; }
   // reprendre, recommencer, passer, ou écouter le modèle : c'est ce qui est en cours, tel quel

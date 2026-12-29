@@ -1,4 +1,5 @@
 // Bibliothèque : gardée sur l'appareil, et dans l'espace privé de la personne quand la page en offre un.
+import { absorb } from './merge.js';
 
 let db = null, col = null;
 const mem = new Map(), timers = new Map(), queue = new Map();
@@ -17,45 +18,6 @@ const st = (mode) => db.transaction('songs', mode).objectStore('songs');
 
 export const all = () => [...mem.values()].filter((s) => !s.deleted);
 export const get = (id) => mem.get(id);
-
-// --- réunir deux états de la même fiche, venus de deux appareils ou d'une sauvegarde -------------------------
-const flat = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
-const AGENDA = ['due', 'h', 'k', 'kd', 's'], dayOf = (n) => new Date(n?.[0] || 0).getTime();
-// un passage : toutes les étapes faites d'un côté ou de l'autre ; pour le reste, l'état le plus récent. Un passage appris le reste
-function join(old, late) {
-  const g = { ...old, ...late, done: { ...old.done, ...late.done }, t: Math.max(old.t || 0, late.t || 0) }, v = { ...old.v, ...late.v }, from = late.due !== undefined || old.due === undefined ? late : old;
-  if (Object.keys(v).length) g.v = v;
-  for (const k of ['w', 'l']) if (!(k in late)) delete g[k];
-  for (const k of AGENDA) { if (from[k] === undefined) delete g[k]; else g[k] = from[k]; }
-  if (from !== late) delete g.l;
-  return g;
-}
-// a reçoit, sur place, ce que b a de plus : rien de ce qui a été appris ne se perd. Rend vrai si a a changé
-export function absorb(a, b) {
-  const newer = (b.u || 0) > (a.u || 0);
-  let got = newer, learned = false;
-  if (newer) for (const [k, v] of Object.entries(b)) if (k !== 'stats' && v !== undefined) a[k] = v;
-  const s = (a.stats ??= {});
-  for (const [k, v] of Object.entries(b.stats || {})) if (k !== 'coach' && (newer || s[k] === undefined)) { s[k] = v; got = true; }
-  for (const [level, from] of Object.entries(b.stats?.coach || {})) {
-    const all = (s.coach ??= {}), to = all[level], cut = (x) => x.cut || 0;
-    if (!to) { all[level] = from; learned = true; continue; }
-    if (level === 'avant' || cut(from) < cut(to)) continue; // un ancien découpage : ses passages ne correspondent plus
-    if (cut(from) > cut(to)) { for (const k of Object.keys(to)) delete to[k]; Object.assign(to, from); learned = true; continue; }
-    for (const [k, v] of Object.entries(from)) {
-      if (!/^\d+$/.test(k)) { if (newer && !['s', 'k', 'n', 'su'].includes(k)) to[k] = v; continue; }
-      if (!v.u && !Object.keys(v.done || {}).length) continue;
-      const g = !to[k] ? v : (v.u || 0) > (to[k].u || 0) ? join(to[k], v) : join(v, to[k]);
-      if (!to[k] || flat(g) !== flat(to[k])) { to[k] = g; learned = true; }
-    }
-    const done = [...new Set([...(to.s || []), ...(from.s || [])])].sort((x, y) => x - y);
-    if (done.length > (to.s || []).length) { to.s = done; learned = true; }
-    if ((from.k || 0) > (to.k || 0)) to.k = from.k;
-    if (dayOf(from.n) > dayOf(to.n) || (from.n && dayOf(from.n) === dayOf(to.n) && from.n[1] > to.n[1])) to.n = from.n;
-  }
-  if (learned) delete a.pct; // à recalculer
-  return got || learned;
-}
 
 // Garde toujours le morceau en mémoire ; renvoie false si l'appareil refuse de l'enregistrer.
 export async function put(s, { quiet = false } = {}) {

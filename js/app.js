@@ -11,7 +11,7 @@ import { CATALOG } from './catalog.js';
 import { decode } from './catalog-format.js';
 import { info, coverOf, sceneOf, picture, fromPhoto } from './cover.js';
 import * as store from './store.js';
-import { quiet, speak, speaking, wake } from './voice.js';
+import { attach, prepare, quiet, speak, speaking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const { prefs } = store;
@@ -39,7 +39,7 @@ const S = { rec: null, model: null, sel: 0, run: null };
 let sayT;
 function say(t, ms = 2600) { const s = $('say'); s.textContent = t; s.style.top = `${(view.mode === 'both' ? view.sh || 0 : 0) + 10}px`; s.classList.add('on'); clearTimeout(sayT); if (ms) sayT = setTimeout(hush, ms); else guide(t); }
 // les consignes sont dites à voix haute, jamais pendant que l'on joue : le micro entendrait la voix
-function guide(t) { if (settings.voice && settings.source !== 'mic' && S.run && !S.run.concert && !S.run.free && !eng.playing) speak(t); }
+function guide(t) { if (settings.voice && S.run && !S.run.concert && !S.run.free && !eng.playing) speak(t); }
 // fait f après ms, et après la fin de la phrase
 function then(f, ms) { clearTimeout(S.auto); S.auto = setTimeout(() => (speaking() ? then(f, 150) : f()), ms); }
 function hush() { $('say').classList.remove('on'); }
@@ -538,7 +538,7 @@ function refreshPlay() {
     wakeLock?.release().catch(() => {}); wakeLock = null;
   }
 }
-async function ready() { await piano.start(); if (!piano.buf.size) await Promise.race([piano.loading, new Promise((r) => setTimeout(r, 2500))]); }
+async function ready() { await piano.start(); if (settings.voice) piano.loading.then(prepare); if (!piano.buf.size) await Promise.race([piano.loading, new Promise((r) => setTimeout(r, 2500))]); }
 
 async function toggle() {
   const run = S.run;
@@ -730,6 +730,7 @@ function stopMic() { mic.stop(); showSource(); }
 // le micro s'est coupé tout seul : il se relance, et on ne parle que si ça ne suffit pas
 const LOST = 'Le micro s’est coupé. Touche l’écran pour le relancer.';
 mic.onLost = () => { if (!$('practice').hidden) say(LOST, 60000); };
+mic.deaf = speaking;
 mic.onBack = () => { if ($('say').textContent === LOST) hush(); };
 addEventListener('pointerup', () => { if (mic.on && mic.tries > 0) { piano.ctx.resume().catch(() => {}); mic.revive(true); } });
 
@@ -856,8 +857,8 @@ $('names').onchange = (e) => { settings.names = view.names = e.target.checked; v
 $('fingers').onchange = (e) => { settings.fingers = view.fingers = e.target.checked; view.layout(); saveSettings(); };
 function setMetro(v) { settings[inTime() ? 'tick' : 'metro'] = v; eng.set({ metro: v }); saveSettings(); }
 $('metro').onchange = (e) => setMetro(e.target.checked);
-$('voice').onchange = (e) => { settings.voice = e.target.checked; saveSettings(); if (settings.voice && !mic.on) speak('Je te guide à voix haute.'); else quiet(); };
-addEventListener('pointerup', wake, { once: true });
+$('voice').onchange = (e) => { settings.voice = e.target.checked; saveSettings(); if (settings.voice) piano.start().then(() => speak('Je te guide à voix haute.')); else quiet(); };
+attach(piano);
 $('accomp').onchange = (e) => { settings.accomp = e.target.checked; if (S.run?.free || S.run?.drill?.timed) eng.set({ accomp: settings.accomp }); saveSettings(); };
 $('vol').oninput = (e) => { settings.vol = +e.target.value; piano.setVolume(settings.vol); saveSettings(); };
 $('vol').onchange = async () => { await ready(); piano.note(60, 90, 0, 0.8); };

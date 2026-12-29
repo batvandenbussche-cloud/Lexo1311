@@ -40,13 +40,14 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | `tools/build.mjs` | fabrique la bibliothèque à partir de fichiers MIDI. `tools/pieces.txt` : titres et tempos ; `tools/arrange.mjs`, `tools/hits.mjs`, `tools/folk.mjs` : arrangements ; `tools/hands.txt` : mains relues morceau par morceau |
 | `js/store.js` | sauvegarde |
 | `js/view.js` | portée, touches qui tombent, clavier |
-| `js/voice.js` | la voix qui guide (celle de l'appareil) |
+| `js/voice.js` | la voix qui guide : phrases enregistrées par `tools/voice.mjs` |
 | `js/app.js` | interface |
 
 ## Crédits
 
 - Sons : Salamander Grand Piano V3, Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), convertis en MP3 et raccourcis
 - Polices : Bravura (Steinberg, réduite aux signes utilisés), Gabarito, Figtree et Bodoni Moda, [SIL Open Font License 1.1](https://openfontlicense.org)
+- Voix : [Piper](https://github.com/OHF-Voice/piper1-gpl), voix `fr_FR-siwis-medium`, corpus [SIWIS](https://datashare.is.ed.ac.uk/handle/10283/2353), CC BY 4.0
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.
 - La Campanella : partition du jeu de données [ASAP](https://github.com/fosfrancesco/asap-dataset), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `assets/pieces/campanella.json` reste sous cette licence : pas d'usage commercial.
 - L'hiver de Vivaldi (cordes) : réduit pour piano dans `tools/arrange.mjs` à partir de l'édition Mutopia, CC BY-SA 3.0. Carol of the Bells : arrangement libre écrit pour l'application, dans le même fichier

@@ -33,7 +33,7 @@ export class MicInput {
     await this.piano.start();
     this.piano.session('play-and-record');
     try { await this.open(); } catch (e) { this.piano.session('playback'); throw e; }
-    this.on = true; this.tries = 0; this.zeros = false;
+    this.on = true; this.tries = 0; this.zeros = false; this.deafT = -1e9;
     this.timer = setInterval(() => this.tick(), 20);
   }
 
@@ -69,8 +69,11 @@ export class MicInput {
     if (this.zeros && !was) { this.revive(); return; }
     if (ok) { this.okAt = now; if (this.tries) { this.tries = 0; this.onBack?.(); } }
     else if (now - this.okAt > 500) { this.revive(); return; }
-    const r = this.det.process(this.buf, this.piano.time, this.expected());
+    const fuss = this.det.fuss, r = this.det.process(this.buf, this.piano.time, this.expected());
     this.level = r.level;
+    // quand l'application parle, le micro l'entend : ce n'est ni une note ni du bruit dans la pièce
+    if (this.deaf?.()) this.deafT = now;
+    if (now - this.deafT < 350) { this.det.fuss = fuss; this.det.wait = []; return; }
     for (const m of r.hits) this.onNote(m, r.late);
     if (r.heard !== null) this.onHeard(r.heard);
   }

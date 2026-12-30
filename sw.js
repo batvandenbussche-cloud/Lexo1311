@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne : réseau d'abord pour le code, cache d'abord pour les sons et polices.
-const CACHE = 'lexo-26';
+const CACHE = 'lexo-27';
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'assets/fonts/figtree.woff2', 'assets/fonts/bravura-subset.woff2', 'assets/fonts/gabarito.woff2', 'assets/fonts/bodoni.woff2', 'assets/icon-180.png', 'assets/ear.bin',
   ...['app', 'audio', 'beauty', 'catalog', 'catalog-format', 'chat', 'coach', 'course', 'cover', 'dsp', 'ear', 'ear-worker', 'engine', 'feedback', 'find', 'fingers', 'gym', 'inputs', 'lesson', 'lesson-art', 'lessons', 'level', 'listen', 'merge', 'midi-file', 'musicxml', 'prof', 'prof-level', 'profile', 'rhythm', 'session', 'song', 'store', 'tracks', 'view', 'voice'].map((f) => `js/${f}.js`),
   ...Array.from({ length: 30 }, (_, i) => `assets/samples/${21 + i * 3}.mp3`)];

@@ -127,3 +127,18 @@ test('un fichier d’orchestre : la partie de piano, ou la mélodie et la basse'
   assert.deepEqual(waysToPlay(parseMidi(midi(line(0, 0, [72]), line(1, 0, [64]), line(2, 0, [48]), line(3, 0, [40])))), { piano: ['R', 'R', 'L', 'L'], song: null });
   assert.ok(shops('Birds & Co').some((s) => s.url.endsWith('q=Birds%20%26%20Co')));
 });
+
+test('clavier affiché : assez large pour se repérer, commence par un Do, contient toujours les notes à jouer', async () => {
+  globalThis.document ??= { createElement: () => ({ getContext: () => ({}) }) };
+  const { View } = await import('../js/view.js');
+  const at = (m) => Math.floor(m / 12) * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][m % 12];
+  for (const [w, least] of [[390, 15], [820, 22], [1180, 29], [1500, 36]]) for (let lo = 21; lo <= 108; lo++) for (const size of [0, 7, 12, 19, 26, 40, 87]) {
+    const hi = Math.min(108, lo + size), v = Object.create(View.prototype); v.w = w;
+    const [a, b] = v.span(lo, hi);
+    assert.ok(b - a >= least && a >= at(21) && b <= at(108) + 1, `${w} ${lo}-${hi} : ${a}-${b}`);
+    assert.ok(a <= at(lo) && b >= at(hi) + 1, `${w} ${lo}-${hi} : la note est hors du clavier`);
+  }
+  const v = Object.create(View.prototype); v.w = 390;
+  assert.equal(v.span(72, 76)[0] % 7, 0);
+  v.near = () => true; assert.equal(v.span(60, 64)[1] - v.span(60, 64)[0], 10); // sur l’écran, touches larges
+});

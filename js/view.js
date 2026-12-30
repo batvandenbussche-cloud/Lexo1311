@@ -86,19 +86,21 @@ export class View {
   taps(eng) { return eng.opt.mode === 'learn' && (eng.opt.tap ?? null) !== null; }
   slide(pos, dy) { return this.timeAt(this.height(pos) + dy); }
 
-  // étendue visée, en touches blanches : ce qu'on joue, et une touche de marge de chaque côté
+  // étendue visée, en touches blanches : de quoi reconnaître l’endroit du piano, et pas seulement les touches à jouer
   aim() {
     let lo = Infinity, hi = 0;
     for (const n of this.focus || this.song.notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
     this.goal = this.span(lo, hi);
   }
   span(lo, hi) {
-    const min = this.w < 600 ? 10 : 14, first = white(21), last = white(108) + 1;
-    let a = white(lo) - 1, b = white(hi) + 2;
-    for (let i = 0; b - a < min; i++) if (i % 2) a--; else b++;
-    if (a < first) { b = Math.min(last, b + first - a); a = first; }
-    if (b > last) { a = Math.max(first, a - b + last); b = last; }
-    return [a, b];
+    const first = white(21), last = white(108) + 1, w = this.w, a = white(lo), b = white(hi) + 1;
+    // si l’on joue sur l’écran, les touches restent larges pour les doigts
+    const min = this.near?.() ? (w < 600 ? 10 : w < 900 ? 15 : 22) : w < 600 ? 15 : w < 900 ? 22 : w < 1300 ? 29 : 36;
+    const n = Math.min(last - first, Math.max(min, b - a + 2)), fit = (x) => Math.max(first, Math.min(last - n, x)), mid = fit(Math.round((a + b - n) / 2));
+    // le clavier commence par un Do quand c’est possible : on s’y retrouve tout de suite
+    const c = white(24), near = [Math.floor, Math.ceil].map((f) => fit(c + 7 * f((mid - c) / 7))).filter((x) => x <= a && x + n >= b).sort((x, y) => Math.abs(x - mid) - Math.abs(y - mid));
+    const x = near.length ? near[0] : mid;
+    return [x, x + n];
   }
   // le clavier suit la musique : il ne bouge que si les prochaines notes sortent du cadre, ou s'il peut nettement s'agrandir
   follow(notes) {
@@ -138,8 +140,10 @@ export class View {
     // hauteur stable, même quand le clavier zoome
     const per = w / Math.min(24, this.goal[1] - this.goal[0]);
     this.kh = this.bare || (this.look === 'sheet' && h < 380 && !this.veil) ? 0 : Math.max(64, Math.min(h * 0.26, per * 5.4, 230));
-    this.ky = h - this.kh;
-    this.sh = this.look === 'keys' ? 0 : this.look === 'sheet' ? this.ky - 6 : Math.round((h - this.kh) * (h < 420 ? 0.5 : this.tags && h < 700 ? 0.42 : 0.34));
+    // sous les touches, le piano entier en tout petit : on voit où l’on est
+    this.mh = this.kh && h >= 330 ? 22 : 0;
+    this.ky = h - this.kh - this.mh;
+    this.sh = this.look === 'keys' ? 0 : this.look === 'sheet' ? this.ky - 6 : Math.round(this.ky * (h < 420 ? 0.5 : this.tags && h < 700 ? 0.42 : 0.34));
 
     // portée : l'espace vertical dépend de la tessiture réelle
     const e = this.ext, top = Math.max(3, e.tTop), gap = Math.max(5.5, e.tBot + e.bTop + 1.5), bot = Math.max(2.5, e.bBot);
@@ -591,13 +595,14 @@ export class View {
       g.fillStyle = '#050405'; g.beginPath(); g.roundRect(k.x, ky, k.w, bh, [0, 0, 4, 4]); g.fill();
       g.fillStyle = c || '#2b282d'; g.beginPath(); g.roundRect(k.x + 1.5, ky, k.w - 3, bh - (c ? 2 : 7), [0, 0, 4, 4]); g.fill();
     }
+    if (this.mh) this.drawMap(wait, lit);
     // liseré lumineux entre les notes et le clavier
     g.fillStyle = '#fbf7ef'; g.fillRect(0, ky - 2, w, 2);
     // nom des touches à jouer, dans une étiquette lisible
     if (this.fingers) for (const [m, n] of wait) {
       const k = this.keys.get(m);
-      const r = Math.min(14, (k?.w || 0) * 0.4);
-      if (!n.f || r < 8) continue;
+      const r = Math.min(14, (k?.w || 0) * 0.46);
+      if (!n.f || r < 7) continue;
       const cy = ky + (k.black ? kh * 0.62 - r - (k.w >= 30 && this.names ? 34 : 8) : kh - 34 - r);
       g.fillStyle = C.night; g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, 7); g.fill();
       g.fillStyle = '#fff'; g.font = `800 ${r * 1.3}px Figtree, sans-serif`; g.textBaseline = 'middle'; g.fillText(n.f, k.x + k.w / 2, cy + 1); g.textBaseline = 'alphabetic';
@@ -614,8 +619,26 @@ export class View {
     }
   }
 
+  // le piano entier, de la première à la dernière touche : la partie affichée est claire, les touches à jouer sont colorées
+  drawMap(wait, lit) {
+    const { g, w } = this, first = white(21), y = this.ky + this.kh + 5, H = this.mh - 5, kw = w / (white(108) + 1 - first), [a, b] = this.cam;
+    g.fillStyle = C.night; g.fillRect(0, y - 5, w, this.mh);
+    for (const black of [false, true]) for (let m = 21; m <= 108; m++) {
+      if (isBlack(m) !== black) continue;
+      const i = white(m), n = wait.get(m), c = lit.get(m)?.c || (n ? C[n.hand] : null), inside = i >= a - 0.5 && i < b - 0.5;
+      const x = (i - first) * kw + (black ? kw * 0.7 : 0), bw = black ? kw * 0.6 : kw - Math.min(1, kw * 0.12);
+      g.fillStyle = c || (black ? '#17131a' : inside ? '#f8f4ed' : '#6f6874');
+      g.fillRect(x, y, bw, black ? H * 0.58 : H);
+    }
+    // le Do du milieu, repéré par un point sur le petit piano comme sur le grand
+    const dot = (x, cy, r) => { g.fillStyle = '#17131a'; g.beginPath(); g.arc(x, cy, r, 0, 7); g.fill(); };
+    dot((white(60) - first + 0.5) * kw, y + H - 4, Math.min(2.6, kw * 0.3));
+    const k = this.keys.get(60);
+    if (k && !wait.has(60) && !lit.has(60)) dot(k.x + k.w / 2, this.ky + this.kh - (this.names ? 34 : 14), 3.2);
+  }
+
   keyAt(x, y) {
-    if (y < this.ky || !this.kh) return null;
+    if (y < this.ky || !this.kh || y >= this.ky + this.kh) return null;
     const hit = (b) => { for (const [m, k] of this.keys) if (!!k.black === b && x >= k.x && x < k.x + k.w) return m; return null; };
     return (y < this.ky + this.kh * 0.62 ? hit(true) : null) ?? hit(false);
   }

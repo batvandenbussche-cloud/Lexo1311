@@ -31,6 +31,7 @@ const $ = (id) => document.getElementById(id);
 const { prefs } = store;
 const piano = new Piano();
 const view = new View($('cv'));
+view.near = () => settings.source === 'touch';
 const settings = { view: 'both', names: true, fingers: true, accomp: true, metro: false, tick: true, voice: true, vol: 1.5, source: null, way: 0, fade: false, ...prefs.get('settings2', {}) };
 const saveSettings = () => prefs.set('settings2', settings);
 const ICON = {
@@ -1590,7 +1591,7 @@ ro.observe($('stage'));
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW || !$('practice').hidden) { lastW = innerWidth; redraw(); } });
 
-// le clavier montre la mesure en cours et la suivante, pas tout le morceau : les touches restent grandes
+// le clavier suit la musique, et ne bouge que si les prochaines notes sortent du cadre
 let focusAt = -1;
 function followKeys() {
   if (view.taps(eng)) { if (focusAt !== 'tap') { focusAt = 'tap'; view.setFocus([{ midi: eng.opt.tap }]); } return; }

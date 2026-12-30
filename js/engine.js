@@ -40,7 +40,9 @@ export class Engine {
   refresh() {
     const s = this.song, l = this.opt.loop;
     if (!s) return;
-    this.startT = l ? s.measures[l[0]].t : 0;
+    // une partition ajoutée commence parfois par de longues mesures vides : on part juste avant la première note
+    const first = s.notes[0]?.t || 0;
+    this.startT = l ? s.measures[l[0]].t : first > 2 ? first - 1 : 0;
     const last = l && s.measures[l[1]], r = this.opt.range; // range : un fragment, en temps du morceau
     this.endT = l ? s.toSec(last.beat + last.len) : s.duration;
     if (r) { this.startT = s.toSec(r[0]); this.endT = Math.min(s.duration, s.toSec(r[1])); }

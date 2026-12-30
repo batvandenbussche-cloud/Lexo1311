@@ -67,7 +67,8 @@ function file(id) {
 function clip(id) {
   const old = clips.get(id);
   if (old) { clips.delete(id); clips.set(id, old); return old; }
-  const c = file(id).then((a) => a && new Promise((ok, no) => { piano.ctx.decodeAudioData(a.slice(0), ok, no); })).catch(() => null).then((b) => { if (!b) clips.delete(id); return b; });
+  // un son arrêté ne répond plus : on ne l'attend pas, la phrase se préparera la prochaine fois
+  const c = file(id).then((a) => a && new Promise((ok, no) => { piano.ctx.decodeAudioData(a.slice(0), ok, no); setTimeout(no, 4000); })).catch(() => null).then((b) => { if (!b) clips.delete(id); return b; });
   clips.set(id, c);
   if (clips.size > 30) clips.delete(clips.keys().next().value);
   return c;

@@ -154,3 +154,10 @@ test('le piano accompagne la personne : jamais avant elle, et la fin se joue en 
     assert.equal(r.out.length, song.duo.length, `${s.title} : tout l’accompagnement a sonné`);
   }
 });
+test('un long silence au début ne se traverse pas : on part juste avant la première note', () => {
+  for (const [song, far] of [[buildSong(piece('ex-ode')), false], [buildSong(piece('ex-ode')), true]]) {
+    if (far) for (const n of song.notes) { n.t += 15; n.end += 15; }
+    const r = { now: 0 }, e = new Engine({ get time() { return r.now; }, stopAll() {}, click() {}, note() {} }, {}); e.load(song);
+    for (const mode of ['listen', 'learn', 'play']) { e.set({ mode, hands: 'both', input: 'midi' }); e.seek(0); assert.ok(song.notes[0].t - e.pos <= 1.001, `${mode} : ${song.notes[0].t - e.pos}`); assert.equal(e.pos === 0, !far); }
+  }
+});

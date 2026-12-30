@@ -1,27 +1,37 @@
 // Son : piano échantillonné (Salamander Grand Piano) et métronome.
 
 const KEYS = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
+// une horloge du son immobile depuis plus longtemps que ça s'est arrêtée
+const STUCK = 0.3;
+const soon = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Piano {
-  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 1.5; }
+  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 1.5; this.base = this.last = 0; this.beat = { at: -1, now: 0 }; }
 
   // à appeler depuis un geste de l'utilisateur
   async start() {
-    if (!this.ctx) {
-      this.session('playback');
-      const C = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new C({ latencyHint: 'interactive' });
-      this.out = this.ctx.createGain();
-      this.out.gain.value = this.volume;
-      // limiteur : fort sans saturer, même sur un haut-parleur de téléphone
-      const lim = this.ctx.createDynamicsCompressor();
-      lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16;
-      this.out.connect(lim).connect(this.ctx.destination);
-      this.lim = lim;
-      this.loading = this.load();
-    }
+    // Sur iPad, un autre écran (choisir un fichier, répondre à un appel) peut couper le son pour de bon : on en ouvre un neuf, tant que le doigt est sur l'écran
+    if (!this.ctx || (this.stuck && !this.recording)) this.open();
     this.unmute();
-    if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
+    // resume() ne répond pas toujours : au-delà d'un instant, on continue sans l'attendre, sinon rien ne démarrerait
+    if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume().catch(() => {}), soon(500)]);
+  }
+
+  open() {
+    const old = this.ctx, C = window.AudioContext || window.webkitAudioContext;
+    if (!this.recording) this.session('playback');
+    const ctx = this.ctx = new C({ latencyHint: 'interactive' });
+    this.out = ctx.createGain();
+    this.out.gain.value = this.volume;
+    // limiteur : fort sans saturer, même sur un haut-parleur de téléphone
+    const lim = this.lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16;
+    this.out.connect(lim).connect(ctx.destination);
+    this.voices.clear();
+    // le nouveau son repart de zéro ; l'heure du jeu, elle, ne recule pas
+    this.beat = { at: ctx.currentTime, now: performance.now() / 1000 }; this.base = this.last - ctx.currentTime;
+    if (this.buf.size < KEYS.length) this.loading = this.load();
+    try { old?.close().catch(() => {}); } catch { /* déjà fermé */ }
   }
 
   // iPhone et iPad coupent le son des pages quand le bouton silencieux est mis.
@@ -45,7 +55,7 @@ export class Piano {
   session(type) { this.recording = type === 'play-and-record'; if (this.recording) this.silent?.pause(); try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* non pris en charge */ } }
 
   async load() {
-    const order = [...KEYS].sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));
+    const order = KEYS.filter((k) => !this.buf.has(k)).sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));
     await Promise.all(order.map(async (k) => {
       try {
         const r = await fetch(`assets/samples/${k}.mp3`);
@@ -63,12 +73,33 @@ export class Piano {
     }));
   }
 
-  get time() { return this.ctx ? this.ctx.currentTime : performance.now() / 1000; }
+  // L'heure du jeu. Elle suit l'horloge du son, pour que chaque note s'entende au moment où on la voit.
+  // Si le son s'arrête, l'horloge de l'appareil prend le relais : les notes avancent quand même.
+  get time() {
+    const now = performance.now() / 1000;
+    if (!this.ctx) return this.last = now;
+    const at = this.ctx.currentTime, b = this.beat;
+    if (at !== b.at) { b.at = at; b.now = now; this.base = Math.max(this.base, this.last - at); }
+    return this.last = Math.max(this.last, at + this.base + Math.max(0, now - b.now - STUCK));
+  }
+  get stuck() { return !!this.ctx && this.ctx.currentTime === this.beat.at && performance.now() / 1000 - this.beat.now > STUCK; }
+  // à chaque image : un son arrêté se relance souvent tout seul, si on le lui demande
+  watch() {
+    if (!this.ctx) return;
+    this.time;
+    if (!this.stuck) { this.nap = 0; return; }
+    const now = performance.now(), c = this.ctx;
+    if (!this.nap) { this.nap = 700; this.again = now + 700; return; }
+    if (now < this.again || this.recording) return;
+    this.nap = Math.min(20000, this.nap * 2); this.again = now + this.nap;
+    (c.state === 'running' ? c.suspend().then(() => c.resume()) : c.resume()).catch(() => {});
+  }
   setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v; }
 
   note(midi, vel = 80, when = 0, dur = 1) {
-    if (!this.ctx) return null;
-    const ctx = this.ctx, t = Math.max(when, ctx.currentTime), g = ctx.createGain();
+    // son arrêté : des notes posées maintenant sonneraient toutes d'un coup à son retour
+    if (!this.ctx || this.stuck) return null;
+    const ctx = this.ctx, t = Math.max(when - this.base, ctx.currentTime), g = ctx.createGain();
     const amp = 0.3 + 0.7 * (vel / 127) ** 1.2;
     let k = null;
     for (const x of this.buf.keys()) if (k === null || Math.abs(x - midi) < Math.abs(k - midi)) k = x;
@@ -92,26 +123,26 @@ export class Piano {
     const v = { src, g };
     this.voices.add(v);
     src.onended = () => this.voices.delete(v);
-    if (dur !== null) this.release(v, t + Math.max(dur, 0.08));
+    if (dur !== null) this.release(v, t + this.base + Math.max(dur, 0.08));
     return v;
   }
 
   release(v, at = this.time) {
     if (!v) return;
-    v.g.gain.setTargetAtTime(0, at, 0.07);
-    try { v.src.stop(at + 0.5); } catch { /* déjà arrêté */ }
+    const t = at - this.base;
+    try { v.g.gain.setTargetAtTime(0, t, 0.07); v.src.stop(t + 0.5); } catch { /* déjà arrêté */ }
   }
 
   stopAll() {
-    const t = this.time;
+    const t = this.ctx?.currentTime ?? 0;
     for (const v of this.voices) {
       try { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.03); v.src.stop(t + 0.2); } catch { /* déjà arrêté */ }
     }
   }
 
   click(when, force) {
-    if (!this.ctx) return;
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = Math.max(when, this.ctx.currentTime);
+    if (!this.ctx || this.stuck) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain(), t = Math.max(when - this.base, this.ctx.currentTime);
     o.frequency.value = force === 1 ? 1812 : force > 0.4 ? 1209 : 906; // entre deux touches : le micro ne les confond pas avec une note
     g.gain.setValueAtTime(0.35 * force, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);

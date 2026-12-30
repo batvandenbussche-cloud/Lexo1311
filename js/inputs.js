@@ -57,7 +57,7 @@ export class MicInput {
   async open() {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const ctx = this.piano.ctx;
-    if (ctx.state !== 'running') await ctx.resume();
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
     this.src = ctx.createMediaStreamSource(this.stream);
     this.an = ctx.createAnalyser();
     this.an.fftSize = BUFFER;
@@ -69,7 +69,7 @@ export class MicInput {
 
   // l'iPad coupe parfois le micro sans prévenir (voix, appel, autre son) : piste arrêtée, horloge figée ou silence parfait
   alive() {
-    const t = this.stream?.getAudioTracks()[0], now = this.piano.time, moved = now !== this.clock;
+    const t = this.stream?.getAudioTracks()[0], now = this.piano.ctx.currentTime, moved = now !== this.clock;
     this.clock = now;
     if (this.buf.some((x) => x !== 0)) this.heardAt = performance.now();
     // certains micros rendent un vrai zéro quand la pièce est calme : on ne rouvre qu'une fois pour ça

@@ -1209,7 +1209,10 @@ mic.onLost = () => { if (!$('practice').hidden) say(LOST, 60000); };
 mic.deaf = () => speaking() || course.busy;
 mic.since = () => (course.asking ? course.since : eng.playing ? eng.since : -9);
 mic.onBack = () => { if ($('say').textContent === LOST) hush(); };
-addEventListener('pointerup', () => { if (mic.on && mic.tries > 0) { piano.ctx.resume().catch(() => {}); mic.revive(true); } });
+addEventListener('pointerup', () => { if (mic.on && mic.tries > 0) { if (piano.stuck) piano.open(); else piano.ctx.resume().catch(() => {}); mic.revive(true); } });
+// le son s'est arrêté (choix d'un fichier, appel, autre application) : le premier toucher le remet, où qu'il soit
+const MUTE = 'Le son s’est coupé. Touche l’écran pour le remettre.';
+for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (piano.stuck) piano.start(); }, true);
 
 const SOURCES = {
   mic: ['Sur mon piano, au micro', 'Pose l’appareil sur le piano : je t’écoute jouer.', '#ff6f8b', 'Micro'],
@@ -1515,9 +1518,13 @@ function followKeys() {
   if (first) view.setFocus(near); else view.follow(near);
 }
 
-let lastWhere = '';
+let lastWhere = '', muted = false;
 function loop() {
   requestAnimationFrame(loop);
+  piano.watch();
+  // le jeu continue sans le son ; on ne le dit que si le son ne revient pas tout seul
+  if (!muted && piano.nap > 2000 && eng.playing && !mic.on) { muted = true; say(MUTE, 0); }
+  if (muted && !piano.stuck) { muted = false; if ($('say').textContent === tie(MUTE)) hush(); }
   if (mic.on) { const v = `${Math.max(0, Math.min(100, Math.round(140 + 40 * Math.log10(mic.level + 1e-5))))}%`; $('level').style.setProperty('--v', v); if (checking) $('heard').style.setProperty('--v', v); }
   if ($('practice').hidden || !eng.song) return;
   eng.frame(); tickSession();

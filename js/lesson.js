@@ -17,7 +17,7 @@ export function course(ctx) {
   const wait = (ms) => new Promise((ok) => { timer = setTimeout(ok, ms); });
 
   const keys = new Keys($('l-keys'), {
-    down(m) { const v = piano.note(m, 85, 0, null); held.set(m, v); piano.start(); note(m, true, 'touch'); },
+    down(m) { piano.start(); held.set(m, piano.note(m, 85, 0, null)); note(m, true, 'touch'); },
     up(m) { piano.release(held.get(m)); held.delete(m); off(m); },
   });
   const held = new Map();

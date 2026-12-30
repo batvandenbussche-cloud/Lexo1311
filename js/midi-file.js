@@ -11,7 +11,7 @@ export function parseMidi(buffer) {
   p += hlen;
   if (div & 0x8000) throw new Error('Ce fichier MIDI utilise un minutage vidéo (SMPTE), non pris en charge.');
   const raw = { tracks: [], tempos: [], timesigs: [], keysigs: [], pedals: [] };
-  const dec = new TextDecoder();
+  const dec = new TextDecoder(), prog = new Map(); // l'instrument choisi sur chaque canal
 
   for (let tr = 0; tr < ntrk && p + 8 <= u8.length; tr++) {
     const id = str(4), len = d.getUint32(p); p += 4;
@@ -43,6 +43,7 @@ export function parseMidi(buffer) {
           if (!byCh.has(ch)) byCh.set(ch, []);
           byCh.get(ch).push(n);
         } else if (cmd === 8 || cmd === 9) close(key, beat);
+        else if (cmd === 12) { if (!byCh.has(ch) || !prog.has(ch)) prog.set(ch, a); }
         else if (cmd === 11 && a === 64) raw.pedals.push({ beat, ch, on: b >= 64 });
       }
     }
@@ -52,6 +53,7 @@ export function parseMidi(buffer) {
     }
     p = end;
   }
+  for (const t of raw.tracks) t.prog = prog.has(t.ch) ? prog.get(t.ch) : prog.size ? 0 : -1;
   if (!raw.tracks.length) throw new Error('Aucune note trouvée dans ce fichier MIDI.');
   return raw;
 }

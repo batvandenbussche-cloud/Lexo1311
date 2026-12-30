@@ -1,5 +1,5 @@
 // « Donner mon avis » : un petit résumé que la personne relit et envoie elle-même. Rien ne part tout seul.
-export const APP = '25'; // la même version que la mémoire hors ligne (sw.js)
+export const APP = '26'; // la même version que la mémoire hors ligne (sw.js)
 
 const HAND = { R: 'main droite', L: 'main gauche', both: 'les deux mains' };
 export const SOURCE = { mic: 'au micro', midi: 'avec le câble', touch: 'sur l’écran', self: 'sans écoute' };

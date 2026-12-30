@@ -105,7 +105,7 @@ p { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; align-items: center; }
 #op-text { width: 100%; min-height: 110px; padding: 14px 16px; border: 1px solid #ffffff3d; border-radius: 14px; background: var(--up2); color: var(--ink); font: inherit; font-size: 17px; line-height: 1.4; resize: vertical; }
 .sum { display: grid; gap: 6px; } .sum p { color: var(--soft); font-size: 15px; } .sum pre { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--up2); font: inherit; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-#find, #who, .trk select, #a-input { min-height: 50px; border: 1px solid #ffffff3d; border-radius: 14px; padding: 0 16px; background: var(--up); font-size: 17px; }
+#find, #who, .trk select, #a-input, #shop-q { min-height: 50px; border: 1px solid #ffffff3d; border-radius: 14px; padding: 0 16px; background: var(--up); font-size: 17px; }
 #find { flex: 1 1 260px; max-width: 420px; }
 #find::placeholder { color: var(--soft); opacity: 1; }
 option { background: var(--up); }
@@ -347,3 +347,8 @@ h2:focus { outline: none; }
 .pack { position: absolute; z-index: 3; top: 5px; height: 25px; border-radius: 7px; background: #ffd27a; color: var(--dark); font: 800 16px/1 Gabarito, Figtree, sans-serif; display: grid; place-items: center; pointer-events: none; box-shadow: 0 2px 6px #0009; }
 @media (max-width: 480px) { #l-source-name { display: none; } .lboard { padding-inline: 14px; } .kb { height: clamp(120px, 24vh, 190px); } .k b { font-size: 12px; } .tabs button { font-size: 12.500px; } }
 @media (max-height: 480px) { .lboard { flex-direction: row; gap: 20px; text-align: left; padding-block: 2px; } #l-end .medal { display: none; } #l-end h1 { font-size: 34px; } #l-end { gap: 7px; } #lesson.talk .lboard { flex-direction: column; text-align: center; } #l-art { width: auto; flex: 0 1 46%; } #l-art .art { max-height: 36vh; } .lsay { justify-items: start; gap: 5px; } .talk .lsay { justify-items: center; } #l-text { font-size: 18px; } .talk #l-text { font-size: 22px; } #l-ask { font-size: 28px; } #l-tip { min-height: 0; } .kb { height: 32vh; } .lacts { position: absolute; right: 8px; bottom: calc(32vh + 6px); padding: 0; z-index: 3; } .lacts button { min-width: 0; min-height: 44px; padding: 8px 16px; font-size: 16px; } #l-again { background: var(--up2); } }
+
+#shop-q { width: 100%; }
+#shop-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#shop-list a { display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--up2); color: var(--ink); text-decoration: none; }
+#shop-list b { font: 700 18px/1.2 Gabarito, Figtree, sans-serif; } #shop-list small { color: var(--soft); font-size: 15px; line-height: 1.35; }

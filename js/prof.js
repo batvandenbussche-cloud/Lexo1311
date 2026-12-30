@@ -319,7 +319,7 @@ export function reply(text, ctx) {
   if (ctx.title && (has(q, /\b(ce|le) morceau\b/) || has(q, /\bqui a (compose|ecrit|fait)\b/) || has(q, /\bcompositeur\b/))) return talk(`${ctx.title}${ctx.by ? `, de ${ctx.by}` : ''}.${BIO[ctx.by] ? ` ${BIO[ctx.by]}` : ''}`);
   if (term) return talk(term[1]);
   const name = words(text).join(' '), short = q.split(' ').length <= 4 && !has(q, /\b(quel\w*|qui|quoi|quand|pourquoi|comment|combien|est ce)\b/);
-  if (name && ((wants && !how && !what) || short)) return { kind: 'lost', song: true, text: `Je n’ai pas de morceau « ${name} ». Les chansons récentes ont des droits d’auteur, je ne peux pas les fournir. Mais si tu trouves la partition en MIDI, ajoute-la : elle reste chez toi. Je note ta demande.`, acts: [act('Ajouter une partition', 'import'), act('Chercher dans les morceaux', 'list')] };
+  if (name && ((wants && !how && !what) || short)) return { kind: 'lost', song: true, text: `Je n’ai pas de morceau « ${name} ». Les chansons récentes ont des droits d’auteur, je ne peux pas les fournir. Mais tu peux acheter le fichier du morceau et l’ajouter : il reste chez toi. Je note ta demande.`, acts: [act('Où le trouver', 'shop', name), act('Ajouter une partition', 'import'), act('Chercher dans les morceaux', 'list')] };
   return { kind: 'lost', text: 'Là, je ne sais pas répondre. Je connais tes endroits difficiles, les morceaux, les réglages et les mots de la musique. Je note ta question.', acts: [] };
 }
 

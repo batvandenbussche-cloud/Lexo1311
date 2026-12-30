@@ -115,3 +115,15 @@ test('rien, dans le code, qu’un iPad de 2021 ne sache pas lire', async () => {
   const no = [/\(\?<[=!]/, /\.at\(/, /\.findLast/, /structuredClone\(/, /\.(toSorted|toReversed|toSpliced)\(/, /Object\.(groupBy|hasOwn)\(/];
   for (const f of fs.readdirSync(dir)) { const src = fs.readFileSync(new URL(f, dir), 'utf8'); for (const r of no) assert.ok(!r.test(src), `${f} : ${r}`); }
 });
+
+test('un fichier d’orchestre : la partie de piano, ou la mélodie et la basse', async () => {
+  const { waysToPlay, instrument, shops } = await import('../js/tracks.js');
+  const line = (ch, prog, midis, each = 48) => [0, 0xc0 | ch, prog, ...Array.from({ length: Math.floor(1536 / each) }, (_, i) => midis[i % midis.length]).flatMap((c) => [...[c].flat().flatMap((m) => [0, 0x90 | ch, m, 80]), ...[c].flat().flatMap((m, j) => [j ? 0 : each, 0x80 | ch, m, 0])]), 0, 0xff, 0x2f, 0];
+  const raw = parseMidi(midi(line(0, 33, [36, 38]), line(1, 1, [[60, 64, 67], [48, 55]]), line(3, 87, [72, 74, 76]), line(5, 25, [[50, 57, 62]], 12), line(9, 0, [35, 38], 12), line(6, 89, [[60, 64, 67]], 96)));
+  assert.deepEqual(raw.tracks.map(instrument), ['Basse', 'Piano', 'Synthé soliste', 'Guitare', 'Nappe de synthé']);
+  assert.deepEqual(waysToPlay(raw), { piano: ['none', 'auto', 'none', 'none', 'none'], song: ['L', 'none', 'R', 'none', 'none'] });
+  // un piano ordinaire ne change pas ; un piano écrit en quatre voix les garde toutes
+  assert.equal(waysToPlay(parseMidi(midi(line(0, 0, [72]), line(0, 0, [48])))), null);
+  assert.deepEqual(waysToPlay(parseMidi(midi(line(0, 0, [72]), line(1, 0, [64]), line(2, 0, [48]), line(3, 0, [40])))), { piano: ['R', 'R', 'L', 'L'], song: null });
+  assert.ok(shops('Birds & Co').some((s) => s.url.endsWith('q=Birds%20%26%20Co')));
+});

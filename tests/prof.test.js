@@ -17,7 +17,7 @@ const first = (q, c = ctx) => { const r = reply(q, c); return r.acts[0] && `${r.
 test('il trouve un morceau, même mal écrit ou sous un autre nom', () => {
   for (const [q, id] of [['je veux jouer la lettre a elise', 'elise'], ['joue moi la marche turque', 'marche-turque'], ['campanela', 'campanella'], ['Mets Tetris s’il te plaît', 'korobeiniki'], ['jingle bells', 'vive-le-vent'], ['moonlight sonata 3e mouvement', 'sonate-clair-3'], ['nocturne op 9 numéro 2', 'nocturne-2'], ['Clair de lune', 'clair-de-lune'], ['sonate facile', 'sonate-facile']]) assert.equal(first(q), `open ${id}`, q);
   for (const c of CATALOG) assert.ok(findSongs(c.title, CATALOG).slice(0, 3).some((x) => x.id === c.id), c.title);
-  for (const q of ['interstellar', 'champagne coast', 'nuvole bianche', 'Rush E']) { const r = reply(q, ctx); assert.equal(r.kind, 'lost', q); assert.ok(r.song, q); assert.equal(r.acts[0].do, 'import'); }
+  for (const q of ['interstellar', 'champagne coast', 'nuvole bianche', 'Rush E']) { const r = reply(q, ctx); assert.equal(r.kind, 'lost', q); assert.ok(r.song, q); assert.equal(r.acts[0].do, 'shop'); assert.equal(r.acts[1].do, 'import'); }
   // un morceau ajouté par la personne se demande comme les autres
   assert.equal(first('ma chanson bleue', { songs: [...CATALOG, { id: 's1', title: 'Chanson bleue' }] }), 'open s1');
 });

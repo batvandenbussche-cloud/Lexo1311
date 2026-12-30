@@ -2,6 +2,7 @@ import { parseMidi } from './midi-file.js';
 import { parseMusicXml } from './musicxml.js';
 import { buildSong, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
+import { instrument, shops, waysToPlay } from './tracks.js';
 import { MidiInput, MicInput, micTrouble, midiSupported } from './inputs.js';
 import { Pitch, fromC, pitchText } from './listen.js';
 import { Engine } from './engine.js';
@@ -321,7 +322,8 @@ function find() {
   const l = records().filter((r) => (level === '0' || info(r)?.lv === +level) && (!who || info(r)?.by === who) && (!q || q.split(/\s+/).every((w) => plain(`${r.title} ${byline(r)}`).includes(w))));
   if (!q) l.sort((a, b) => (info(a)?.lv || 0) - (info(b)?.lv || 0) || (hardness(a) || 0) - (hardness(b) || 0));
   const ids = l.map((r) => r.id);
-  $('count').textContent = l.length > 1 ? `${l.length} morceaux` : l.length ? '1 morceau' : 'Rien à ce nom. Si tu as la partition en MIDI, ajoute-la dans « À moi ».';
+  $('count').textContent = l.length > 1 ? `${l.length} morceaux` : l.length ? '1 morceau' : 'Rien à ce nom.';
+  $('find-shop').hidden = !!l.length;
   $('found').replaceChildren(el('ul', { className: 'tiles grid' }, ...l.map((r) => tile(r, ids))));
 }
 $('find').oninput = find;
@@ -337,6 +339,12 @@ function drawWeek() {
   $('days').replaceChildren(...list);
 }
 
+// un fichier d'orchestre : que va-t-on jouer au piano ?
+async function pickWay({ piano, song }, title) {
+  if (!piano || !song) return piano || song;
+  const p = await ask({ title: 'Que veux-tu jouer ?', text: `« ${title} » contient plusieurs instruments. Je peux te donner la mélodie avec la basse, plus simple et facile à reconnaître, ou la partie de piano du morceau, sans la voix. Tu pourras changer dans les réglages du morceau.`, ok: 'La mélodie et la basse', no: 'La partie de piano' });
+  return p ? song : piano;
+}
 async function importFiles(files) {
   let last = null;
   for (const f of files) {
@@ -347,15 +355,17 @@ async function importFiles(files) {
       try { data = await f.arrayBuffer(); } catch { throw new Error('le téléphone n’arrive pas à l’ouvrir. S’il est dans iCloud, ouvre-le une fois dans Fichiers pour le télécharger, puis réessaie.'); }
       if (!data.byteLength) throw new Error('il est vide. Télécharge-le de nouveau.');
       const head = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
-      if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF.`, no: null }); continue; }
+      if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF, sauf pour les partitions « officielles ».`, no: null }); continue; }
       if (/\.msc[zx]$/i.test(f.name)) throw new Error('c’est le format interne de MuseScore. Choisis plutôt MIDI ou MusicXML au téléchargement.');
       const kind = head.startsWith('MThd') || head.startsWith('RIFF') ? 'mid' : 'xml';
       if (kind === 'xml' && !head.startsWith('PK') && !/[<\ufeff]|ÿþ|þÿ|ï»¿/.test(head)) throw new Error('ce n’est ni du MIDI ni du MusicXML.');
-      const raw = await parse(kind, data), song = buildSong(raw);
+      const raw = await parse(kind, data), ways = waysToPlay(raw), song = buildSong(raw);
       if (!song.notes.length) throw new Error('il ne contient aucune note de piano.');
       let title = f.name.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/[_-]+/g, ' ').trim() || 'Sans titre';
       title = title.charAt(0).toUpperCase() + title.slice(1);
       rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title, kind, data, added: Date.now(), stats: {}, opt: {} };
+      const tracks = ways && await pickWay(ways, title);
+      if (tracks) rec.opt.tracks = tracks;
     } catch (e) { await ask({ title: 'Je n’ai pas pu lire ce fichier', text: `« ${f.name} » : ${e.message}`, no: null }); continue; }
     // l'enregistrement peut échouer (navigation privée) : le morceau reste jouable
     if (!(await store.put(rec))) await ask({ title: 'Morceau ajouté pour cette fois', text: 'Ton navigateur refuse de l’enregistrer, sans doute parce que la navigation est privée. Tu peux le jouer maintenant, mais il faudra l’ajouter de nouveau la prochaine fois.', no: null });
@@ -364,6 +374,17 @@ async function importFiles(files) {
   await home();
   if (last && files.length === 1) openSong(last);
 }
+
+// --- trouver un morceau : où acheter le fichier d'une chanson d'aujourd'hui ---
+function drawShops() {
+  $('shop-list').replaceChildren(...shops($('shop-q').value).map((s) => el('li', {}, el('a', { href: s.url, target: '_blank', rel: 'noopener' }, el('b', { textContent: s.name }), el('small', { textContent: tie(s.what) })))));
+}
+function openShop(q = '') { $('shop-q').value = q; drawShops(); return sheet($('shop')); }
+$('shop-q').oninput = drawShops;
+$('shop-q').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('shop-q').blur(); } };
+$('shop-go').onclick = () => openShop();
+$('find-shop').onclick = () => openShop($('find').value.trim());
+$('shop-add').onclick = () => { $('shop').close('no'); $('file').click(); };
 
 // --- sauvegarde et installation -------------------------------------------------------
 async function takeBackup(f) {
@@ -512,7 +533,7 @@ $('song-gear').onclick = async () => {
     const s = el('select', { id: `trk-${i}` });
     for (const [v, n] of [['R', 'Main droite'], ['L', 'Main gauche'], ['auto', 'Séparer les mains'], ['none', 'Ne pas jouer']]) s.add(new Option(n, v, false, m.tracks[i] === v));
     s.onchange = () => { const tr = [...S.model.tracks]; tr[i] = s.value; if (tr.every((x) => x === 'none')) { s.value = S.model.tracks[i]; return; } relevel({ tracks: tr }); };
-    return el('label', { className: 'trk' }, el('span', { textContent: `Portée ${i + 1}, ${t.notes.length} notes` }), s);
+    return el('label', { className: 'trk' }, el('span', { textContent: `${instrument(t) && m.raw.tracks.length > 2 ? instrument(t) : `Portée ${i + 1}`}, ${t.notes.length} notes` }), s);
   }));
   $('song-admin').hidden = rec.kind === 'ex';
   await sheet($('songset'));
@@ -1485,6 +1506,7 @@ async function profDo(a, ctx, close) {
   }
   if (a.do === 'pause') { resume = null; close(); return true; }
   if (a.do === 'import') { $('file').click(); return false; }
+  if (a.do === 'shop') { resume = null; close(); await openShop(a.arg || ''); return true; }
   resume = null; close();
   if (S.run?.tune && ['resume', 'again', 'skip', 'model'].includes(a.do)) { if (a.do === 'skip') $('skip').click(); else if (a.do === 'model') { S.run.keep = true; playModel(); } else { if (a.do === 'again') eng.seek(eng.startT); toggle(); } return true; }
   if (a.do === 'source') { await chooseSource(); return true; }

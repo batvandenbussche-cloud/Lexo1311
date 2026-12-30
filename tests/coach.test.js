@@ -278,6 +278,34 @@ test('sans écoute : un passage qui tient revient de moins en moins souvent, et 
   c.cap = () => 4; assert.equal(c.veil(p, c.due(p)), 3);
 });
 
+test('au départ, l’aide de l’écran reste : on apprend en rejouant, rien ne s’éteint', () => {
+  const s = buildSong(piece('elise')), day = 864e5, t0 = new Date(2026, 4, 4, 18).getTime(), ok = { known: true, wait: 0.2, pace: 1 };
+  for (const way of [0, 1, 2]) {
+    const c = new Coach(s, { stats: {} }, 'full', way); c.cap = () => 0; const l = c.toLearn();
+    for (const p of l) { assert.ok(!c.steps(p).includes('alone')); assert.deepEqual(c.steps(p), stepsOf(p, way).filter((x) => x !== 'alone')); }
+    const p = l[0];
+    for (const x of c.steps(p)) {
+      const d = new Drill(s, p, x, { way, fades: c.fades, veil: c.veil(p) }); let r, n = 0;
+      const seen = []; do { r = d.push(88, null, ok); seen.push(r.do); assert.equal(d.veil, 0); assert.ok(!['dim', 'relight', 'show'].includes(r.do), r.do); } while (r.do !== 'done' && n++ < 9);
+      if (way < 2 && ['R', 'L', 'both'].includes(x)) assert.deepEqual(seen, ['firm', 'done'], `${x} : une seconde fois, tout affiché`);
+      assert.equal(r.do, 'done'); c.finish(p, x, t0, true, null);
+    }
+    assert.ok(c.complete(p)); assert.equal(c.progress(p), 1);
+    // il revient le lendemain, puis de plus en plus tard, toujours avec tout à l'écran
+    const gaps = []; let last = t0; for (let k = 1; k < 90 && gaps.length < 6; k++) { const t = t0 + k * day; if (c.reviews(t).includes(p)) { const n = c.next(t); assert.equal(n.step, 'alone'); assert.equal(c.veil(p, t), 0); const d = new Drill(s, p, 'alone', { way, fades: false, veil: 0 }); assert.equal(d.push(90).do, 'done'); assert.equal(d.veil, 0); gaps.push(Math.round((t - last) / day)); last = t; assert.equal(c.finish(p, 'alone', t, true, 0), true); } }
+    assert.deepEqual(gaps, [1, 2, 4, 7, 14, 30]); assert.ok(!c.heart(p) && !c.hearts());
+    // raté : il revient demain
+    const t = c.due(p) + day / 2, d = new Drill(s, p, 'alone', { way, fades: false, veil: 0 }); let r; for (let i = 0; i < 3; i++) r = d.push(50); assert.ok(r.soft); assert.equal(c.finish(p, 'alone', t, false, r.veil), false); assert.equal(Math.ceil((c.due(p) - t) / day), 1);
+  }
+});
+test('choisir plus tard de jouer sans l’aide, ou y renoncer, ne fait rien perdre', () => {
+  const s = buildSong(piece('elise')), day = 864e5, t0 = new Date(2026, 4, 4, 18).getTime(), c = new Coach(s, { stats: {} }, 'full', 1); let most = 0; c.cap = () => most;
+  const [p, q] = c.toLearn(); for (const x of c.steps(p)) c.finish(p, x, t0, true, null); const total = c.total();
+  most = 4; assert.ok(c.complete(p), 'ce qui est appris le reste'); assert.ok(Math.abs(c.total() - total) < 1e-9); assert.ok(c.veil(p, t0 + day) >= 1); assert.ok(c.steps(q).includes('alone'));
+  for (const x of c.steps(q)) c.finish(q, x, t0, true, x === 'alone' ? 2 : null); assert.equal(c.veil(q, t0 + day), 3);
+  most = 0; assert.ok(c.complete(q)); assert.equal(c.veil(q, t0 + day), 0); assert.equal(c.finish(q, 'alone', t0 + day, true, 0), true); most = 4; assert.equal(c.veil(q, c.due(q)), 3, 'l’aide reprend là où elle en était');
+});
+
 test('un long silence de la partition n’a rien à apprendre ni à réviser', () => {
   const N = (beat, midi, hand) => ({ beat, dur: 0.9, midi, vel: 70, ch: 0, hand }), notes = [];
   for (let b = 0; b < 32; b++) notes.push(N(b, 60 + (b * 5) % 12, 'R')); for (let b = 0; b < 32; b += 2) notes.push(N(b, 48 + (b % 7), 'L'));

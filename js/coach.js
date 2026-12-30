@@ -1,5 +1,6 @@
 // Le guide : découpe le morceau en passages, repère les répétitions, choisit la prochaine étape.
-// Un passage s'apprend sur plusieurs jours : les notes d'abord, l'écran allumé ; puis l'aide s'efface, un peu plus à chaque révision.
+// Un passage s'apprend sur plusieurs jours : les notes d'abord, l'écran allumé, puis il revient, de plus en plus tard.
+// En option, pour les profs ou pour retenir par cœur : l'aide de l'écran s'efface, un peu plus à chaque révision.
 import { beatUnit } from './song.js';
 import { firm, join } from './merge.js';
 
@@ -134,6 +135,8 @@ export const STEPS = {
   tempo: { name: 'Plus fluide', flow: true, go: 'Jouer plus fluide', why: 'Les notes avancent à ta vitesse, et je t’attends toujours.', tip: 'Maintenant, un peu plus fluide. Je t’attends toujours à chaque note.' },
   link: { name: 'Enchaîner', flow: true, go: 'Enchaîner avec le passage d’avant', why: 'Les deux passages à la suite, et je t’attends toujours.', tip: 'On relie ce passage au précédent. Je t’attends toujours à chaque note.' },
   alone: { name: 'Sans aide', go: 'Jouer sans aide', why: 'Avec la partition seule. Si tu bloques, la note s’allume.', tip: 'Avec la partition seule. Si tu bloques, la note s’allume.' },
+  // le même, quand l'aide ne s'efface pas : une simple révision
+  again: { name: 'Révision', go: 'Rejouer ce passage', why: 'Tout est affiché, et je t’attends à chaque note.', tip: 'Rejoue ce passage. Je t’attends à chaque note.' },
   section: { name: 'Jouer quatre passages à la suite', flow: true, go: 'Jouer ces passages à la suite', why: 'Un palier avant le morceau entier.' },
 };
 // ce que l'écran cache, de plus en plus. 1 sert à la deuxième reprise d'une étape, 2 à 4 aux passages joués sans aide
@@ -168,7 +171,8 @@ export function fluency(log, two = false) {
 // la vitesse à laquelle faire avancer les notes : un peu moins que celle que la personne vient de tenir
 const startAt = (pace, top) => Math.max(SLOW, Math.min(top, Math.floor(pace * 0.9 * 20 + 0.01) / 20));
 
-export function stepsOf(p, way = 0) {
+// fades : l'aide de l'écran s'efface. Sinon, un passage est appris quand il est joué en entier, un peu plus fluide
+export function stepsOf(p, way = 0, fades = true) {
   const s = [], two = p.R && p.L, hard = two && p.hard === 2 && way < 2;
   // une main déjà apprise ailleurs, note pour note, n'est pas à refaire ; la fluidité d'une main seule ne se travaille qu'aux endroits durs
   if (p.R && !p.knowR) { s.push('R'); if (hard) s.push('Rt'); }
@@ -182,7 +186,7 @@ export function stepsOf(p, way = 0) {
   if (p.tap && way < 2) s.push('tap');
   if (p.R || p.L) s.push('tempo'); else s.push('listen');
   if (p.i > 0 && p.few) s.push('link'); // un long morceau se relie par paliers de quatre passages
-  if (p.R || p.L) s.push('alone');
+  if (fades && (p.R || p.L)) s.push('alone');
   return s;
 }
 
@@ -251,14 +255,14 @@ export function weakSpot(song, log) {
 }
 
 // Séance sur une étape. On essaie le passage entier. Des notes justes mais cherchées une à une ne sont pas sues : on refait, puis par petits bouts,
-// jusqu'à ce qu'elles viennent. Des fautes : l'endroit qui accroche, ou de petits fragments, puis le tout. Une fois juste, on le rejoue sans les
-// touches allumées : c'est là qu'on voit si c'est su. Rien n'est demandé sans fin : après quelques reprises on avance, et on y revient après.
+// jusqu'à ce qu'elles viennent. Des fautes : l'endroit qui accroche, ou de petits fragments, puis le tout. Une fois juste, on le rejoue une fois,
+// sans les touches allumées si la personne a choisi que l'aide s'efface. Rien n'est demandé sans fin : après quelques reprises on avance, et on y revient après.
 // push(score, spot) dit quoi faire ensuite, sans que la personne ait à toucher l'écran.
 const STOP = 1.5; // secondes
 const near = (x, y) => Math.abs((x.at ?? x.a) - (y.at ?? y.a)) < 1.01;
 export class Drill {
-  constructor(song, p, step, { rate, zoom, spot, review, hand, veil = 2, way = 0 } = {}) {
-    this.song = song; this.p = p; this.step = step; this.flow = !!STEPS[step]?.flow; // les notes avancent à une vitesse, mais attendent toujours la personne
+  constructor(song, p, step, { rate, zoom, spot, review, hand, veil = 2, way = 0, fades = true } = {}) {
+    this.song = song; this.p = p; this.step = step; this.fades = fades; this.flow = !!STEPS[step]?.flow; // les notes avancent à une vitesse, mais attendent toujours la personne
     this.hands = hand || STEPS[step]?.hand || 'both';
     this.only = p && (step === 'meet' || step === 'light') ? pick(song, p, step).ids : null;
     const { units, plan } = p ? fragments(song, p, this.hands, this.only) : { units: [], plan: [null] };
@@ -269,7 +273,7 @@ export class Drill {
     // on ne vise pas tout de suite la vitesse finale : elle vient aux révisions
     this.top = GOAL[step] || 1; this.climb = review ? 0.1 : way > 1 ? 0.3 : 0.2;
     this.goal = this.aim();
-    // reprises justes à la suite pour dire que c'est su ; la seconde se fait sans les touches allumées
+    // reprises justes à la suite pour dire que c'est su ; si l'aide s'efface, la seconde se fait sans les touches allumées
     this.need = way < 2 && ['R', 'L', 'both'].includes(step) ? 2 : 1; this.wins = 0;
     this.solo = step === 'alone'; this.fade = this.solo ? veil : 0;
     this.stage = 'try'; this.k = -1; this.here = 0; this.tries = 0; this.scores = [];
@@ -344,6 +348,7 @@ export class Drill {
     if (score >= SURE && known) {
       // du premier coup et sans une hésitation : c'était déjà su
       if (++this.wins >= this.need || (this.tries === 1 && score >= 95) || this.here >= cap) return { do: 'done', score };
+      if (!this.fades) return { do: 'firm' };
       this.fade = 1;
       return { do: 'dim' };
     }
@@ -398,7 +403,7 @@ export class Drill {
 }
 // une fois su de mémoire deux jours différents, un passage revient de plus en plus tard
 const GAPS = [7, 14, 30, 60], MAX_REVIEWS = 4;
-// sans écoute, la partition défile et reste à l'écran : rien n'est su par cœur, mais ce qui tient s'espace aussi
+// quand la partition reste à l'écran, rien n'est dit su par cœur, mais ce qui tient s'espace aussi
 const AWAY = [2, 4, 7, 14, 30];
 // passages nouveaux appris ce jour-là, dans les données d'un morceau
 export const learntIn = (data, now = Date.now()) => (data?.n?.[0] === new Date(now).toDateString() ? data.n[1] : 0);
@@ -450,7 +455,7 @@ export class Coach {
   }
   root(p) { return p.same === null ? p : this.passages[p.same]; }
   get(p) { return (this.data[this.root(p).i] ??= { done: {}, t: 0, u: 0 }); }
-  steps(p) { return stepsOf(this.root(p), this.way); }
+  steps(p) { return stepsOf(this.root(p), this.way, this.fades); }
   isDone(p, s) {
     const g = this.get(p), d = g.done;
     // les étapes intermédiaires sont dépassées dès que la suite est faite : changer d'allure ne fait rien perdre
@@ -465,14 +470,15 @@ export class Coach {
   stepFor(p) { return this.steps(p).find((s) => !this.isDone(p, s)) || 'alone'; }
   // ce que l'écran cachera la prochaine fois qu'on le joue sans aide. Le jour venu, un cran de plus que ce qui a déjà tenu ;
   // avant l'heure, la même aide que la dernière fois : rien ne presse
-  // most : ce que la façon de jouer permet de cacher, au plus
+  // most : ce qu'on peut cacher, au plus, selon la façon de jouer. 0 : l'aide de l'écran reste toujours là
   get most() { return this.cap?.() ?? 4; }
+  get fades() { return this.most > 0; }
   veil(p, now = Date.now()) { const h = this.get(p).h, more = this.complete(p) && now < this.due(p) ? 0 : 1; return Math.min(this.most, h === undefined ? 2 : Math.max(1, Math.min(4, h + more))); }
   // su par cœur : joué sans rien à l'écran, deux jours différents
   heart(p) { return (this.get(p).k || 0) > 1; }
   hearts() { return this.toLearn().filter((p) => this.heart(p)).length; }
 
-  // révisions : le lendemain, avec un peu moins d'aide à chaque fois ; puis, une fois su par cœur, de plus en plus tard
+  // révisions : le lendemain, puis de plus en plus tard. Si l'aide s'efface, un peu plus à chaque fois, et on n'espace qu'une fois su par cœur
   due(p) { const g = this.get(p); return g.due ?? morning(g.u, 3); }
   reviews(now = Date.now()) {
     const seen = this.rec.stats.review, n = seen === new Date(now).toDateString() ? 1 : seen?.day === new Date(now).toDateString() ? seen.n : 0;

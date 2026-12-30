@@ -23,6 +23,7 @@ test('la voix dit aussi les parties de la séance, les aides qui s’effacent, l
   const all = (t) => assert.equal(script(t).length, t.split(/(?<=[.!?])\s+/).length, t);
   for (const p of PARTS) all(p.tip);
   for (const v of VEILS) if (v.tip) all(v.tip);
+  all('Très bien. Encore une fois, pour que ça reste dans les doigts.'); all('Un passage rejoué.');
   for (const h of Object.values(HABITS)) all(h.how);
   all('La main gauche couvre la mélodie. Joue-la beaucoup plus doucement, comme si elle chuchotait.');
   all('Tu lâches les touches trop tôt, et la mélodie est hachée. Garde chaque doigt enfoncé jusqu’à la note suivante.');

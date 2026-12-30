@@ -225,7 +225,7 @@ dialog .seg { background: var(--up2); }
 fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 .sw { display: flex; gap: 12px; align-items: center; min-height: 40px; font-weight: 500; }
-.sw input { width: 26px; height: 26px; accent-color: var(--ok); flex: none; }
+.sw input { width: 26px; height: 26px; accent-color: var(--ok); flex: none; } .sw small { display: block; font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--soft); }
 .rng { display: flex; gap: 14px; align-items: center; font-weight: 700; }
 .rng input { flex: 1; accent-color: var(--key); min-height: 44px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -274,7 +274,7 @@ h2:focus { outline: none; }
   .judge { bottom: 8%; } .judge .big { min-height: 50px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-@media (min-width: 560px) and (max-width: 999px) { .how ol { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 560px) { .how ol { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 480px) { .hero { min-height: 310px; } .hero h1 { font-size: 36px; } .hero .over { padding-bottom: 16px; gap: 6px; } .tabs button { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 0; } #home { padding-bottom: 64px; } .poster { min-height: 270px; } }
 @media (max-height: 480px) and (min-width: 900px) { .poster { min-height: 0; } }
 #cable .how ol { grid-template-columns: 1fr; margin: 0; gap: 14px; }

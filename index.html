@@ -45,7 +45,7 @@
       <section class="card course" id="course" hidden><img id="course-img" alt=""><div><h2 id="course-title"></h2><p id="course-line"></p><div class="row"><button class="big" id="course-go"></button><button class="plain" id="course-no">Je joue déjà</button></div></div></section>
       <section class="day" id="day" hidden><div class="dayhead"><div><h2 id="day-title">Ta séance</h2><p id="day-min"></p></div><button class="chip" id="way-now"></button><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
       <section class="card" id="habit" hidden><h2>Ce que ton prof a remarqué</h2><p id="habit-line"></p><div class="row"><button class="soft" id="habit-go">Faire un exercice de deux minutes</button></div></section>
-      <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, pour l’avoir dans l’oreille.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, en douceur</b>D’abord les notes où elles se retrouvent, puis l’essentiel, puis tout.</li><li><b>Sans l’aide de l’écran</b>Elle s’efface un peu plus chaque jour. Si tu bloques, la note revient.</li></ol></section>
+      <section class="how" id="how" hidden><h2>Comment tu vas apprendre</h2><ol><li><b>Tu écoutes</b>Un passage court, pour l’avoir dans l’oreille.</li><li><b>Une main à la fois</b>Je t’attends à chaque note. Si ça coince, je découpe en plus petit.</li><li><b>Les deux mains, en douceur</b>D’abord les notes où elles se retrouvent, puis l’essentiel, puis tout.</li><li><b>Tu le retiens</b>Chaque passage appris revient le lendemain, puis de plus en plus tard.</li></ol></section>
       <section class="card" id="install" hidden><img src="assets/icon-180.png" alt="" width="64" height="64"><div><h2>Mettre Lexo Piano sur l’écran d’accueil</h2><p id="install-line"></p><div class="row"><button class="big" id="install-go">Installer</button><button class="plain" id="install-no">Plus tard</button></div></div></section>
       <div id="shelves"></div>
     </div>
@@ -203,6 +203,7 @@
   <label class="sw"><input type="checkbox" id="fingers"> Doigtés proposés, de 1 (pouce) à 5</label>
   <label class="sw"><input type="checkbox" id="metro"> Métronome</label>
   <label class="sw"><input type="checkbox" id="voice"> Voix qui guide</label>
+  <label class="sw"><input type="checkbox" id="fade"> <span>Jouer sans l’aide de l’écran<small>Les touches s’éteignent, puis la partition s’efface peu à peu. Pour les profs, ou pour apprendre par cœur.</small></span></label>
   <label class="sw" id="accomp-row"><input type="checkbox" id="accomp"> L’application joue l’autre main</label>
   <label class="rng">Volume <input type="range" id="vol" min="0" max="2.4" step="0.1"></label>
   <p class="keys">Au clavier : <kbd>Espace</kbd> jouer ou pause, <kbd>←</kbd> <kbd>→</kbd> mesure, <kbd>↑</kbd> <kbd>↓</kbd> vitesse, <kbd>M</kbd> métronome, <kbd>Échap</kbd> revenir.</p>

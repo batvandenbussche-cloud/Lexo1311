@@ -26,6 +26,7 @@ export function chat({ context, perform, keep, closed }) {
     li.append(make('div', { className: 'acts' }, ...acts.map((a) => { const b = make('button', { type: 'button', className: 'soft', textContent: a.label }); b.onclick = () => go(a); return b; })));
   }
   async function go(a) {
+    if (a.say) return send(a.say); // comme si la personne l'avait écrit
     acted = true;
     if (await perform(a, ctx, () => box.close())) return;
     acted = false;

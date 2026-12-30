@@ -55,6 +55,11 @@ test('en Tranquille, un débutant avance chaque jour sans que les séances débo
   assert.ok(a.coach.total() > 0.999, String(a.coach.total())); assert.ok(day >= 4 && day <= 25, String(day)); assert.ok(max.every((x) => x <= 1200), max.join(' '));
 });
 
+test('quand l’aide de l’écran reste, une révision est un passage qu’on rejoue', () => {
+  const a = make('elise'), now = T0 + DAY; a.coach.cap = () => 0; const l = a.coach.toLearn(); know(a.coach, l[0], T0); know(a.coach, l[1], T0);
+  const s = new Session([a], null, { now }); assert.match(s.outline(now).find((x) => x.k === 'mix').text, /^2 passages à rejouer$/);
+  const all = live(s, now, (it) => (it.part === 'mix' ? 40 : 90), doing([a], now)); assert.equal(all.filter((x) => x.part === 'mix').length, 2); assert.match(s.summary(), /2 passages rejoués\./); assert.ok(!/aide/.test(s.summary()));
+});
 test('le bilan dit ce qui tient et ce qui reviendra vraiment demain, sans jamais « 0 sur 1 »', () => {
   // [tenu, tiré au sort, reviendra demain]
   const p = { i: 0 }, say = (...l) => { const x = new Session([make('elise')], null, { now: T0 }); for (const [held, extra, back] of l) x.mark({ part: 'mix', kind: 'step', id: 'elise', p, step: 'alone', ...(extra ? { again: true } : { review: true }) }, { held, back }); return x.summary(); };

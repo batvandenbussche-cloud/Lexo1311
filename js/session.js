@@ -34,7 +34,9 @@ export class Session {
   get weary() { const last = this.scores.slice(-3), key = last[0]?.[0]; return !this.tired && this.k < FUN && this.total >= 360 && last.length === 3 && last.every(([k, v]) => k === key && v < 60) && this.scores.slice(0, -3).some(([k, v]) => k === key && v >= 80); }
 
   did(part, kind) { return this.done.some((d) => d.part === part && (!kind || d.kind === kind)); }
-  // ce qui vient d'être fait. held : rejoué sans aide, il tient. back : il reviendra demain
+  // l'aide de l'écran s'efface-t-elle ? Sinon, une révision est un passage qu'on rejoue, rien de plus
+  get fades() { return this.songs[0].coach?.fades !== false; }
+  // ce qui vient d'être fait. held : rejoué, il tient. back : il reviendra demain
   mark(it, { learned = false, held = false, back = !!it.review && !held } = {}) { this.done.push({ part: it.part, kind: it.kind, id: it.id, ...(it.p ? { i: it.p.i } : {}), ...(it.step ? { step: it.step } : {}), ...(learned ? { learned } : {}), ...(held ? { held } : {}), ...(back || (it.review && !held) ? { back: true } : {}), ...(it.review ? { review: true } : {}) }); }
   // la note d'un essai, et de quelle étape
   score(v, key) { this.scores.push([key, v]); }
@@ -109,15 +111,15 @@ export class Session {
     if (it.kind === 'section') return `Passages ${it.section.a + 1} à ${it.section.b + 1}, à la suite`;
     if (it.kind === 'play') return it.a === it.b ? `Passage ${it.a + 1}, sans rien compter` : `Passages ${it.a + 1} à ${it.b + 1} à la suite, sans rien compter`;
     if (it.kind === 'listen') return 'Écouter où tu vas arriver';
-    if (it.review) { const l = this.due(now), many = new Set(l.map((x) => x.id)).size; return `${l.length} passage${s(l.length)}${many > 1 ? ` de ${many} morceaux` : ''}, avec moins d’aide`; }
+    if (it.review) { const l = this.due(now), many = new Set(l.map((x) => x.id)).size; return `${l.length} passage${s(l.length)}${many > 1 ? ` de ${many} morceaux` : ''}${this.fades ? ', avec moins d’aide' : ' à rejouer'}`; }
     if (it.part === 'mix' || it.step === 'alone' && it.again) return 'Un passage que tu connais, tiré au sort';
     return it.again ? `Le passage ${it.p.i + 1}, que tu connais` : `Passage ${it.p.i + 1} : ${STEPS[it.step].name.toLowerCase()}`;
   }
   // ce qui a été fait, en phrases courtes
   summary() {
-    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => (d.review || d.part === 'mix') && (d.held || d.back)), held = seen.filter((d) => d.held).length, left = seen.length - held, out = [];
+    const learned = this.done.filter((d) => d.learned).length, seen = this.done.filter((d) => (d.review || d.part === 'mix') && (d.held || d.back)), held = seen.filter((d) => d.held).length, left = seen.length - held, solo = this.fades ? ' sans aide' : '', out = [];
     if (learned) out.push(learned > 1 ? `${learned} passages appris.` : 'Un passage appris.');
-    if (held) out.push(left ? `${held} passage${s(held)} sur ${seen.length} rejoué${s(held)} sans aide.` : held > 1 ? `${held} passages rejoués sans aide.` : 'Un passage rejoué sans aide.');
+    if (held) out.push(left ? `${held} passage${s(held)} sur ${seen.length} rejoué${s(held)}${solo}.` : held > 1 ? `${held} passages rejoués${solo}.` : `Un passage rejoué${solo}.`);
     if (left) out.push(`${held ? (left > 1 ? 'Les autres reviendront' : 'L’autre reviendra') : left > 1 ? `${left} passages reviendront` : 'Un passage reviendra'} demain.`);
     if (!learned && this.did('new')) out.push('Le passage en cours avance, tu le reprendras demain.');
     if (!out.length) out.push('Tu as joué, c’est ce qui compte.');

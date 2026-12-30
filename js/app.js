@@ -29,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 const { prefs } = store;
 const piano = new Piano();
 const view = new View($('cv'));
-const settings = { view: 'both', names: true, fingers: true, accomp: true, metro: false, tick: true, voice: true, vol: 1.5, source: null, way: 0, ...prefs.get('settings2', {}) };
+const settings = { view: 'both', names: true, fingers: true, accomp: true, metro: false, tick: true, voice: true, vol: 1.5, source: null, way: 0, fade: false, ...prefs.get('settings2', {}) };
 const saveSettings = () => prefs.set('settings2', settings);
 const ICON = {
   mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5 11a7 7 0 0014 0M12 18v3',
@@ -59,7 +59,8 @@ function say(t, ms = 2600) { const s = $('say'); s.textContent = tie(t); s.style
 // les consignes sont dites à voix haute, jamais pendant que l'on joue : le micro entendrait la voix
 function guide(t) { if (settings.voice && S.run && !S.run.concert && !S.run.free && !eng.playing) speak(t); }
 // fait f après ms, et après la fin de la phrase
-function then(f, ms) { clearTimeout(S.auto); S.auto = setTimeout(() => (speaking() ? then(f, 150) : f()), ms); }
+function then(f, ms) { stopAuto(); S.soon = f; S.auto = setTimeout(() => { if (speaking()) then(f, 150); else { S.soon = null; f(); } }, ms); }
+function stopAuto() { clearTimeout(S.auto); S.soon = null; }
 function hush() { $('say').classList.remove('on'); }
 // le temps de lire une consigne avant que ça démarre ; avec la voix, on attend de toute façon qu'elle ait fini
 const reading = (t, min = 1200) => (settings.voice ? min : Math.max(min, Math.min(7000, 900 + 42 * t.length)));
@@ -109,7 +110,8 @@ async function modelOf(rec) {
   if (rec.kind !== 'ex' || level !== 'full') (rec.ds ??= {})[level] ??= difficulty(song);
   const m = { key, rec, raw, song, tracks, level, coach: new Coach(song, rec, level, settings.way) };
   // le nouveau appris aujourd'hui dans les autres morceaux compte aussi : la journée est la même
-  m.coach.cap = () => (settings.source === 'self' ? 2 : 4); // sans écoute, la partition défile toute seule : la cacher davantage n'aurait pas de sens
+  // l'aide de l'écran ne s'efface que si la personne le demande dans les réglages. Sans écoute, la partition défile toute seule : la cacher davantage n'aurait pas de sens
+  m.coach.cap = () => (!settings.fade ? 0 : settings.source === 'self' ? 2 : 4);
   m.coach.elsewhere = (now) => records().reduce((a, r) => a + (r.id === rec.id ? 0 : learntIn(r.stats.coach?.[r.opt.level || 'full'], now)), 0);
   models.set(rec.id, m);
   return m;
@@ -131,6 +133,8 @@ const clock = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)}\u00
 const save = (rec = S.rec) => { if (!rec || rec.kind === 'gym') return null; if (S.model?.rec === rec) { if (S.model.level === (rec.opt.level || 'full')) rec.pct = pct(S.model); else delete rec.pct; } return store.put(rec); };
 
 // le nom de la prochaine chose à faire, et comment la lancer
+// sans l'option « sans l'aide de l'écran », rejouer un passage appris est une simple révision
+const stepInfo = (c, s) => STEPS[s === 'alone' && !c.fades ? 'again' : s];
 const nextName = (n) => (n.whole ? 'Jouer le morceau en entier' : n.section ? `Passages ${n.section.a + 1} à ${n.section.b + 1} d’un trait` : n.review ? `Réviser le passage ${n.p.i + 1}` : `Passage ${n.p.i + 1} : ${STEPS[n.step].name.toLowerCase()}`);
 function startNext(n, extra) { if (n.whole) { startWhole(); return; } S.sel = n.p.i; if (n.section) startSection(n.section); else startStep(n.p, n.step, extra); }
 const pct = (m) => Math.round(m.coach.total() * 100);
@@ -525,7 +529,7 @@ const eng = new Engine(piano, {
 const noteName = (m) => nameFr(spell(m, eng.song ? eng.song.measures[eng.song.measureAt(eng.song.toBeat(Math.max(0, eng.pos)))].fifths : 0));
 
 function enter(run) {
-  S.run = run; clearTimeout(S.auto); eng.pressed.clear();
+  S.run = run; stopAuto(); eng.pressed.clear();
   const m = S.model;
   $('title').textContent = run.title;
   $('freebar').hidden = $('strip').hidden = !run.free;
@@ -565,16 +569,16 @@ function tapKey(song, p, hand) {
 function startStep(p, step, extra = {}) {
   const m = S.model, c = m.coach, q = c.passages[S.sel] && c.root(c.passages[S.sel]) === c.root(p) ? c.passages[S.sel] : p;
   const tapped = step === 'tap' ? c.root(q).tap || (q.R ? 'R' : 'L') : null;
-  const st = STEPS[step], hands = tapped || st.hand || 'both', mode = step === 'listen' ? 'listen' : 'learn';
+  const veil = c.veil(q), st = stepInfo(c, step), hands = tapped || st.hand || 'both', mode = step === 'listen' ? 'listen' : 'learn';
   const from = step === 'link' && q.i ? { ...q, a: c.passages[q.i - 1].a } : q; // enchaîner : on part du passage d'avant
-  const veil = c.veil(q), self = settings.source === 'self', done = c.isDone(q, step);
-  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot, review: done, hand: tapped || undefined, veil, way: extra.again ? 2 : c.way });
+  const self = settings.source === 'self', done = c.isDone(q, step);
+  const drill = step === 'listen' ? null : new Drill(m.song, from, step, { rate: c.rate(q, step), zoom: extra.zoom, spot: extra.spot, review: done, hand: tapped || undefined, veil, fades: c.fades, way: extra.again ? 2 : c.way });
   // pour travailler le son, on reste à la vitesse où les notes viennent toutes seules
   if (extra.care) drill.goal = drill.rate;
   else if (extra.tail) drill.rate = drill.start = drill.goal; // « une dernière fois », et une seule
   const a = m.song.measures[from.a], z = m.song.measures[from.b];
   S.sel = q.i;
-  enter({ p: q, from, step, mode, hands, drill, tap: tapped && tapKey(m.song, q, tapped), flow: drill?.flow && !drill.task, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: extra.title || (innerWidth < 600 && st.short ? st.short : st.name), lead: extra.lead, tip: extra.tip || (step === 'alone' ? VEILS[veil].tip : st.tip), care: extra.care, just: extra.just, tail: extra.tail,
+  enter({ p: q, from, step, mode, hands, drill, tap: tapped && tapKey(m.song, q, tapped), flow: drill?.flow && !drill.task, range: drill ? drill.range : [a.beat, z.beat + z.len], rate: drill ? drill.rate : 1, title: extra.title || (innerWidth < 600 && st.short ? st.short : st.name), lead: extra.lead, tip: extra.tip || (step === 'alone' && c.fades ? VEILS[veil].tip : st.tip), care: extra.care, just: extra.just, tail: extra.tail,
     // un passage tout neuf s'écoute avant de se jouer
     first: !!drill && !self && !extra.spot && !done && !c.begun(q) && !c.get(q).heard });
   if (drill?.task) block();
@@ -611,7 +615,7 @@ function startGym(h, lead = '') {
   const rec = { id: 'gym', kind: 'gym', title: x.title, stats: {}, opt: {} }, p = { i: 0, a: 0, b: song.measures.length - 1, R: x.hand !== 'L', L: x.hand !== 'R', same: null, off: 0, hard: 0 };
   S.back = { rec: S.rec, model: back, sel: S.sel }; S.rec = rec;
   S.model = { key: 'gym', rec, raw: x.raw, song, tracks: x.hands, level: 'full', coach: new Coach(song, rec, 'full', 2) };
-  const drill = new Drill(song, p, x.hand, { way: 2 });
+  const drill = new Drill(song, p, x.hand, { way: 2, fades: settings.fade });
   enter({ gym: h, p, from: p, step: x.hand, mode: 'learn', hands: x.hand, drill, flow: false, range: drill.range, rate: 1, title: innerWidth < 600 ? x.short : x.title, look: S.back.rec, lead, tip: `Un petit exercice, fait pour toi. ${habitTip(h)}` });
 }
 const habitTip = (h) => tellHabit(h).split('. ').pop();
@@ -660,7 +664,7 @@ function note({ learned = false, held = false, back = false } = {}) {
 // une chose est faite : on la note, et on passe à la suivante
 function itemDone({ lead = '', held = false, back = false } = {}) {
   const ses = S.ses, it = S.item;
-  clearTimeout(S.auto); eng.pause();
+  stopAuto(); eng.pause();
   if (S.run?.gym) { const h = S.run.gym; prefs.set('gym', { ...prefs.get('gym', {}), [`${h.kind}:${h.hand}`]: Date.now() }); leaveGym(); }
   if (!ses || !it) { leavePractice(); return; }
   note({ held, back });
@@ -725,7 +729,7 @@ function showDrill() {
   }
   $('drill').classList.remove('spot');
   if (d.solo || run.step === 'tap') {
-    $('drill-line').textContent = d.solo ? VEILS[d.veil].name : settings.source === 'mic' ? `Tape sur le ${noteName(run.tap)}` : 'Tape sur n’importe quelle touche';
+    $('drill-line').textContent = d.solo ? (d.fades ? VEILS[d.veil].name : 'Je t’attends à chaque note') : settings.source === 'mic' ? `Tape sur le ${noteName(run.tap)}` : 'Tape sur n’importe quelle touche';
     for (let i = 0; i < 3; i++) dots.push(i < d.here ? 'ok' : i === d.here ? 'now' : '');
   } else if (d.flow) {
     $('drill-line').textContent = 'Je t’attends à chaque note';
@@ -744,7 +748,7 @@ function showDrill() {
 }
 // « Passer » marche toujours : l'écoute, le fragment en cours, ou l'étape entière
 $('skip').onclick = () => {
-  const run = S.run, d = run.drill; clearTimeout(S.auto); eng.pause();
+  const run = S.run, d = run.drill; stopAuto(); eng.pause();
   if (run.fun) { itemDone(); return; }
   if (run.model || run.first) { S.model.coach.get(run.p).heard = 1; run.first = false; endModel(); goOn(run.tune ? YOURS : `À toi. ${run.tip}`, 900); return; }
   if (run.tune) { course.skip(); return; }
@@ -756,7 +760,7 @@ $('skip').onclick = () => {
 // « passe », dit au prof : comme le bouton. all : ce n'est pas une étape qu'on veut passer, c'est tout le passage
 function pass(all) {
   const run = S.run, c = S.model.coach;
-  clearTimeout(S.auto); eng.pause();
+  stopAuto(); eng.pause();
   if (run.section) { c.finishSection(run.section); save(); }
   if (run.free || (run.section && !S.ses)) startNext(c.next());
   else if (!run.drill && !run.fun && !run.tune) { if (S.ses) itemDone(); else leavePractice(); } else if (all && run.drill && !run.gym && !run.just && !c.complete(run.p)) { if (!putAside(run.p, run.step)) { if (S.ses) itemDone(); else startNext(c.next()); } } else $('skip').click();
@@ -818,7 +822,7 @@ $('seek').onchange = () => { if (scrub) eng.play(); scrub = null; };
 // rend une promesse quand il faut d'abord rouvrir un autre morceau
 function leavePractice() {
   if (S.run?.tune) { course.leave(); return; }
-  clearTimeout(S.auto); $('judge').hidden = true;
+  stopAuto(); $('judge').hidden = true;
   eng.pause(); if (mic.on) stopMic(); hush(); quiet();
   const run = S.run, ses = S.ses;
   S.run = null; dropSession(); leaveGym();
@@ -848,7 +852,7 @@ async function ready() { await piano.start(); if (settings.voice) piano.loading.
 async function toggle() {
   const run = S.run;
   if (!run) return;
-  clearTimeout(S.auto); $('judge').hidden = true;
+  stopAuto(); $('judge').hidden = true;
   const on = eng.playing;
   if (on) eng.pause();
   endModel();
@@ -877,7 +881,7 @@ async function playModel(whole = false) {
   const run = S.run;
   if (run.model) { eng.pause(); endModel(); return; }
   eng.pause();
-  clearTimeout(S.auto); $('judge').hidden = true;
+  stopAuto(); $('judge').hidden = true;
   if (mic.on && !run.keep) stopMic();
   run.model = true; run.back = eng.pos; hush(); quiet();
   const wait = ready();
@@ -891,6 +895,15 @@ async function playModel(whole = false) {
 }
 // l'écoute est finie, ou interrompue : l'exercice retrouve ses propres réglages
 function endModel() { const run = S.run; if (!run?.model) return; run.model = run.keep = run.heard = false; veilTo(run.drill?.veil || run.veil || 0); eng.set(aims(run)); eng.seek(run.free ? run.back : eng.startT); if (run.drill) reframe(run.drill); refreshPlay(); showDrill(); }
+// les réglages et le prof mettent tout en pause. En revenant, ce qui jouait ou allait partir repart tout seul
+function hold() {
+  const run = S.run, soon = S.soon, on = eng.playing, model = run?.model, first = run?.heard, keep = run?.keep;
+  stopAuto(); eng.pause(); endModel();
+  return () => {
+    if (!run || S.run !== run || eng.playing || document.hidden) return;
+    if (soon) soon(); else if (model && !first) { run.keep = keep; playModel(); } else if (on || model) { if (first) run.first = true; toggle(); }
+  };
+}
 $('play').onclick = toggle;
 $('model').onclick = () => playModel();
 
@@ -985,10 +998,10 @@ function judged(score, res) {
       split: 'On le prend par petits bouts.', next: 'Fragment suivant.', again: `Encore une fois.${late}`,
       more: d.task || d.stage === 'parts' || d.only ? 'Bien. Encore une fois.' : r.end ? 'Une dernière fois, puis on avance.' : r.better ? 'Mieux : tu cherches moins tes notes. Encore une fois.' : d.here > 1 ? 'Encore une fois. Lis déjà la note d’après pendant que tu joues.' : 'Les notes y sont. Encore une fois, pour les avoir dans les doigts.',
       faster: score >= 97 ? 'Propre ! On accélère un peu.' : 'Bien. On accélère un peu.', slower: 'On ralentit un peu.',
-      dim: 'Très bien. Encore une fois, sans les touches allumées.', relight: 'On rallume les touches. Encore une fois.', almost: 'Presque. Encore une fois.',
+      firm: 'Très bien. Encore une fois, pour que ça reste dans les doigts.', dim: 'Très bien. Encore une fois, sans les touches allumées.', relight: 'On rallume les touches. Encore une fois.', almost: 'Presque. Encore une fois.',
       show: 'Je te remontre un peu plus de partition. Encore une fois.', beat: 'Encore une fois. Tiens bien les notes longues.',
     }[r.do];
-    goOn(text, reading(text, r.do === 'spot' ? 4800 : ['split', 'join', 'wide', 'back', 'leave', 'more', 'dim', 'relight', 'show', 'beat'].includes(r.do) ? 2600 : 1500));
+    goOn(text, reading(text, r.do === 'spot' ? 4800 : ['split', 'join', 'wide', 'back', 'leave', 'more', 'firm', 'dim', 'relight', 'show', 'beat'].includes(r.do) ? 2600 : 1500));
   };
   // le rythme : on montre l'endroit le plus net, une seule fois par étape. Ce n'est jamais un échec
   if (cmp?.focus && !run.card && (tap ? r.do === 'beat' : r.do === 'done' && !r.soft && cmp.score < 85 && !run.care)) { run.card = true; showRhythm(cmp, go); return; }
@@ -1061,7 +1074,7 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   }
   if (!was) note({ learned: !how });
   const more = solo || step === 'tempo' || step === 'link' ? polish(score, res, run.care) : null, care = more && more.kind !== 'good' && !run.care;
-  // le passage tient sans aide : une fois de plus, pour la vitesse ou pour le son. Dans une séance, seulement s'il reste du temps
+  // le passage tient : une fois de plus, pour la vitesse ou pour le son. Dans une séance, seulement s'il reste du temps
   const time = !ses || ses.left > p.sec * 4 + 20;
   if (was && solo && held && alone && time) {
     if (speedy) { startStep(p, 'tempo', { tail: true, title: ses ? S.rec.title : undefined, lead: 'Ce passage tient bien.', tip: 'Une dernière fois, un peu plus vite. Je t’attends toujours à chaque note.' }); return; }
@@ -1077,7 +1090,7 @@ function stepDone(p, step, score, res, d, how, veil = null, cmp = null) {
   const n = c.next();
   if (was && how === 'skip' && !n.whole && !n.enough) { startNext(n, { lead: back ? 'Il reviendra demain.' : '' }); return; }
   const left = c.toLearn().filter((x) => !c.complete(x)).length, soigner = care && { label: 'Le refaire en soignant ça', soft: true, on: () => startStep(p, 'tempo', { care: more.kind, tip: more.text }) };
-  const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : back ? 'Il reviendra demain, avec un peu plus d’aide.' : 'Ce passage est déjà appris.') : `Il reviendra demain${how ? '' : ', avec un peu moins d’aide'}. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
+  const line = was ? (run.care ? (more ? '' : 'Continue comme ça.') : held ? 'Ce passage tient bien.' : back ? `Il reviendra demain${c.fades ? ', avec un peu plus d’aide' : ''}.` : 'Ce passage est déjà appris.') : `Il reviendra demain${how || !c.fades ? '' : ', avec un peu moins d’aide'}. Tu as fait ${pct(S.model)} % du morceau.${left > 1 ? ` Encore ${left} passages.` : left ? ' Encore un passage.' : ''}`;
   const title = was ? (run.care ? 'Bien joué' : how === 'skip' ? 'On passe' : 'Révision faite') : how ? 'Passage terminé' : 'Passage appris !';
   if (ses) { result({ title, line, more, auto: alone ? 7 : 0, acts: [{ label: 'Continuer la séance', on: () => itemDone() }, ...(soigner ? [soigner] : [])] }); return; }
   if (n.enough) { enough('', n, { title, more, soigner }); return; }
@@ -1114,13 +1127,13 @@ function follow(ms = 1800) { const run = S.run; then(() => { if (S.run === run &
 const biasText = (r) => (r && r.mode === 'play' && Math.abs(r.bias) > 0.07 ? (r.bias < 0 ? ', un peu en avance sur le temps.' : ', un peu en retard sur le temps.') : '.');
 
 function result({ title, line, acts = [], score, auto = 0, more = null }) {
-  clearTimeout(S.auto);
+  stopAuto();
   $('r-title').textContent = tie(title); $('r-line').textContent = tie(line); $('r-line').hidden = !line;
   $('r-more').hidden = !more; if (more) { more.shown?.(); $('r-tip').textContent = tie(more.text); drawForces($('r-graph'), more.dots); }
   const d = $('result'), v = score ?? pct(S.model);
   $('r-medal').hidden = !!S.run?.concert;
   $('r-medal').dataset.t = `${v} %`; $('r-medal').dataset.u = score === undefined ? 'appris' : 'juste'; $('r-medal').style.setProperty('--p', `${v}%`);
-  $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { clearTimeout(S.auto); d.close(); a.on(); }; return b; }));
+  $('r-act').replaceChildren(...acts.map((a) => { const b = el('button', { type: 'button', className: a.soft ? 'soft' : 'big wide', textContent: a.label }); b.onclick = () => { stopAuto(); d.close(); a.on(); }; return b; }));
   d.showModal();
   const b = $('r-act').firstChild;
   if (auto) { b.classList.add('count'); b.style.setProperty('--s', `${auto}s`); then(() => { if (d.open && !document.hidden) b.click(); }, auto * 1000); }
@@ -1147,14 +1160,14 @@ function drawForces(box, dots) {
 // ta version et celle de la partition, l'une sous l'autre : on voit la différence, puis on l'entend. Rien à toucher
 function showRhythm(cmp, next) {
   const x = extract(cmp), d = $('rhythm'), rows = [$('rh-mine'), $('rh-good')], full = Math.max(...['got', 'want'].map((k) => x.cells.reduce((a, c) => a + c[k], 0)));
-  clearTimeout(S.auto);
+  stopAuto();
   $('rh-line').textContent = tie(cmp.focus.text);
   rows.forEach((row, k) => {
     const key = k ? 'want' : 'got', wide = x.cells.reduce((a, c) => a + c[key], 0);
     row.replaceChildren(...x.cells.map((c) => { const i = el('i', { className: `${c.hand === 'L' ? 'l' : 'r'}${c.bad ? ' bad' : ''}` }, el('b', { textContent: c.name })); i.style.flexGrow = Math.max(0.04, c[key] / full); return i; }));
     row.style.width = `${100 * wide / full}%`;
   });
-  const quietly = () => { clearTimeout(S.auto); quiet(); piano.stopAll(); rows.forEach((r) => r.classList.remove('on')); };
+  const quietly = () => { stopAuto(); quiet(); piano.stopAll(); rows.forEach((r) => r.classList.remove('on')); };
   const hear = (mine) => {
     const s = sound(x, mine), row = rows[mine ? 0 : 1], span = s.notes[s.notes.length - 1].at;
     quietly(); awake();
@@ -1171,7 +1184,7 @@ function showRhythm(cmp, next) {
   // les deux versions s'enchaînent, puis l'exercice reprend
   then(() => then(() => then(close, hear(false) + 1600), hear(true) + 500), reading(cmp.focus.text, 1500));
 }
-$('result').addEventListener('cancel', (e) => { e.preventDefault(); clearTimeout(S.auto); $('result').close(); leavePractice(); });
+$('result').addEventListener('cancel', (e) => { e.preventDefault(); stopAuto(); $('result').close(); leavePractice(); });
 
 // --- entrées : micro, câble, écran, ou sans écoute ------------------------------------------
 const touch = new Map();
@@ -1294,8 +1307,8 @@ function unveil() {
 const course = makeCourse({
   $, el, svg, ICON, piano, prefs, settings, saveSettings, tie, reading, mic, midi, ready, show, records, byline, home, chooseSource, ensureSource, stopMic,
   voice: { speak, speaking, quiet, knows, learn: teach, load: preload }, sourceName: (s) => SOURCES[s][3], tune: startTune,
-  clear() { clearTimeout(S.auto); eng.pause(); hush(); S.run = null; dropSession(); leaveGym(); },
-  closeTune() { if (!S.run?.tune) return; clearTimeout(S.auto); $('judge').hidden = true; eng.pause(); hush(); S.run = null; leaveGym(); },
+  clear() { stopAuto(); eng.pause(); hush(); S.run = null; dropSession(); leaveGym(); },
+  closeTune() { if (!S.run?.tune) return; stopAuto(); $('judge').hidden = true; eng.pause(); hush(); S.run = null; leaveGym(); },
   played(sec) { const d = prefs.get('days', {}), k = dayKey(new Date()); d[k] = (d[k] || 0) + sec; prefs.set('days', d); },
   async piece(id, level) { const rec = records().find((r) => r.id === id), fresh = !rec.pct && !rec.opt.level; if (!await openSong(rec)) { show('home'); return; } if (fresh) await relevel({ level }); startSession(rec); },
 });
@@ -1353,19 +1366,28 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (!$('home').hidden && e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]); });
 const inTime = () => !!S.run?.audition;
 $('gear').onclick = async () => {
-  const run = S.run, on = eng.playing && !run?.model;
-  eng.pause(); clearTimeout(S.auto); endModel();
+  const back = hold();
   seg('view-seg', settings.view, (v) => { settings.view = view.mode = v; view.layout(); saveSettings(); });
   seg('way-seg', String(settings.way), (v) => setWay(+v));
-  $('voice').checked = settings.voice; $('names').checked = settings.names; $('fingers').checked = settings.fingers; $('accomp').checked = settings.accomp; $('metro').checked = inTime() ? settings.tick : settings.metro; $('vol').value = settings.vol;
+  $('voice').checked = settings.voice; $('fade').checked = settings.fade; $('names').checked = settings.names; $('fingers').checked = settings.fingers; $('accomp').checked = settings.accomp; $('metro').checked = inTime() ? settings.tick : settings.metro; $('vol').value = settings.vol;
   $('accomp-row').hidden = !S.run?.free;
   await sheet($('settings'));
-  if (on && S.run === run && !eng.playing && !document.hidden) toggle(); // on reprend où l'on en était
+  back();
 };
 $('names').onchange = (e) => { settings.names = view.names = e.target.checked; view.layout(); saveSettings(); };
 $('fingers').onchange = (e) => { settings.fingers = view.fingers = e.target.checked; view.layout(); saveSettings(); };
 function setMetro(v) { settings[inTime() ? 'tick' : 'metro'] = v; eng.set({ metro: v }); saveSettings(); }
 $('metro').onchange = (e) => setMetro(e.target.checked);
+// l'aide de l'écran s'efface, ou reste : l'exercice en cours suit tout de suite, sans rien recommencer
+$('fade').onchange = (e) => {
+  settings.fade = e.target.checked; saveSettings();
+  const run = S.run, d = run?.drill;
+  if (!d) return;
+  d.fades = settings.fade;
+  if (!settings.fade && d.fade) { d.fade = 0; veilTo(d.veil); eng.set(aims(run)); }
+  if (d.solo) $('title').textContent = stepInfo(S.model.coach, 'alone').name;
+  showDrill();
+};
 $('voice').onchange = (e) => { settings.voice = e.target.checked; saveSettings(); if (settings.voice) piano.start().then(() => speak('Je te guide à voix haute.')); else quiet(); };
 attach(piano);
 $('accomp').onchange = (e) => { settings.accomp = e.target.checked; if (S.run?.free) eng.set({ accomp: settings.accomp }); saveSettings(); };
@@ -1387,10 +1409,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keydown', (e) => { if (e.defaultPrevented || document.querySelector('dialog[open]')) return; if (e.key === '/' && !$('home').hidden && e.target.tagName !== 'INPUT') { e.preventDefault(); goTab('all'); $('find').focus(); } else if (e.code === 'Escape' && !$('song').hidden) leaveSong(); });
 addEventListener('keyup', (e) => { if (e.code === 'Space' && !$('practice').hidden && !document.querySelector('dialog[open]')) e.preventDefault(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { course.sleep(); clearTimeout(S.auto); quiet(); eng.pause(); endModel(); if (mic.on) stopMic(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { course.sleep(); stopAuto(); quiet(); eng.pause(); endModel(); if (mic.on) stopMic(); } });
 
 // --- le prof : il explique, propose, et répond aux messages ------------------------------------------------
-let resume = false;
+let resume = null;
 async function profContext() {
   // sur l'accueil, il parle du dernier morceau travaillé
   // et au milieu d'un petit exercice, du morceau pour lequel on le fait
@@ -1401,11 +1423,11 @@ async function profContext() {
   // got : jusqu'où la personne est déjà allée, avec la version qu'elle joue
   const songs = recs.map((r) => ({ id: r.id, title: r.title, by: info(r)?.by, lv: info(r)?.lv, d: r === rec ? played(r) ?? hardness(r) : hardness(r), full: hardness(r), pct: r.pct || 0, got: r.pct >= 50 ? played(r) : undefined }));
   const harder = nextUp(ladder(recs)), kp = rec && kept(rec.id);
-  if (!m) return { songs, harder, habits: habitsNow(), course: course.info() };
+  if (!m) return { songs, harder, habits: habitsNow(), course: course.info(), fade: settings.fade };
   const c = m.coach, all = c.toLearn(), weak = c.weak(), n = c.next(), hardest = [...all].sort((a, b) => b.load - a.load)[0];
   return {
     tough: hardest && { i: hardest.i, a: hardest.a, b: hardest.b },
-    songs, harder, habits: habitsNow(), course: course.info(), hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over),
+    songs, harder, habits: habitsNow(), course: course.info(), fade: settings.fade, hearts: c.hearts(), due: c.reviews(Date.now()).length, over: !!kp?.over, going: !!S.ses || (!!kp && !kp.over),
     rec, level: m.level, title: rec.title, by: info(rec)?.by, song: m.song, measures: m.song.measures.length, passages: c.passages.length, two: c.passages.some((p) => p.R && p.L), run: !!S.run && !S.run.concert,
     weak, fixed: (c.data.ok || []).filter((x) => !weak.some((w) => w.spot.m === x.m)), started: Object.keys(c.data).some((k) => /^\d+$/.test(k) && c.data[k].u),
     pct: pct(m), learned: all.filter((p) => c.complete(p)).length, total: all.length, next: n.whole || n.section || n.review ? nextName(n) : `Continuer au passage ${n.p.i + 1}`, review: !!n.review,
@@ -1420,9 +1442,9 @@ async function profDo(a, ctx, close) {
     if (k === 'metro') setMetro(v); else { const box = $(k); box.checked = v; box.onchange({ target: box }); }
     return false;
   }
-  if (a.do === 'pause') { resume = false; close(); return true; }
+  if (a.do === 'pause') { resume = null; close(); return true; }
   if (a.do === 'import') { $('file').click(); return false; }
-  resume = false; close();
+  resume = null; close();
   if (S.run?.tune && ['resume', 'again', 'skip', 'model'].includes(a.do)) { if (a.do === 'skip') $('skip').click(); else if (a.do === 'model') { S.run.keep = true; playModel(); } else { if (a.do === 'again') eng.seek(eng.startT); toggle(); } return true; }
   if (a.do === 'source') { await chooseSource(); return true; }
   if (a.do === 'way') { await askWay(); return true; }
@@ -1462,7 +1484,7 @@ async function profDo(a, ctx, close) {
 const prof = chat({
   context: profContext, perform: profDo,
   keep(t) { const l = prefs.get('asks', []).filter((x) => x !== t); l.unshift(t); prefs.set('asks', l.slice(0, 50)); drawAsks(); },
-  closed(acted) { if (resume && !acted && S.run && !eng.playing) toggle(); resume = false; if (!acted && !$('song').hidden) songPage(); },
+  closed(acted) { if (!acted) resume?.(); resume = null; if (!acted && !$('song').hidden) songPage(); },
 });
 function drawAsks() { const l = prefs.get('asks', []); $('asks').hidden = !l.length; $('asks-list').replaceChildren(...l.map((t) => el('li', { textContent: t }))); }
 drawAsks();
@@ -1476,7 +1498,7 @@ function opinionNow() {
   const gym = S.rec?.kind === 'gym' && S.back, rec = gym ? gym.rec : S.rec || records().find((r) => r.used), m = gym ? gym.model : S.rec && S.model, run = S.run && !S.run.concert ? S.run : null, p = run && !gym ? run.p : null;
   return {
     title: rec?.title, level: rec?.opt.level, pct: rec?.pct, passage: p && p.i + 1, of: m?.coach.passages.length, measure: run && !gym && eng.song ? eng.song.measureAt(eng.song.toBeat(Math.max(0, eng.pos))) + 1 : 0,
-    step: course.on ? course.where : gym ? 'petit exercice' : run && (STEPS[run.step]?.name || (run.whole ? 'morceau en entier' : run.free ? 'jeu libre' : '')), hand: run?.drill?.hand || '', weak: m ? m.coach.weak().map((w) => ({ m: w.spot.m + 1, hand: w.spot.hand })) : [],
+    step: course.on ? course.where : gym ? 'petit exercice' : run && ((m && stepInfo(m.coach, run.step)?.name) || (run.whole ? 'morceau en entier' : run.free ? 'jeu libre' : '')), hand: run?.drill?.hand || '', weak: m ? m.coach.weak().map((w) => ({ m: w.spot.m + 1, hand: w.spot.hand })) : [],
     source: settings.source, noise: (mic.det?.fuss || 0) > 1, device: device(navigator.userAgent, navigator.maxTouchPoints, !!window.midiweb),
   };
 }
@@ -1496,7 +1518,7 @@ async function opinion() {
 }
 $('opinion-go').onclick = $('opinion-here').onclick = opinion;
 $('nav-prof').onclick = $('song-prof').onclick = () => prof.open();
-$('ask-prof').onclick = () => { resume = eng.playing && !S.run?.model; clearTimeout(S.auto); eng.pause(); endModel(); hush(); quiet(); prof.open(); };
+$('ask-prof').onclick = () => { resume = hold(); hush(); quiet(); prof.open(); };
 
 let rz = 0;
 const redraw = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (!$('practice').hidden) { view.resize(); sizeStrip(); } else if (!$('lesson').hidden) course.refresh(); else if (!$('song').hidden && S.model) { const p = S.model.coach.passages[S.sel]; peek(p, STEPS[S.model.coach.stepFor(p)].hand || 'both'); } }); };

@@ -70,8 +70,18 @@ test('un arrêt net dans un passage qui vient bien est travaillé avant de passe
 test('il connaît la séance, le par cœur, l’allure et le rythme', () => {
   assert.equal(reply('lance ma séance', ctx).run?.do, 'session'); assert.equal(reply('séance', { ...ctx, over: true }).run?.do, 'next'); assert.match(reply('c’est quoi une séance ?', ctx).text, /quart d’heure/);
   assert.equal(first('l’application va trop vite'), 'way'); assert.equal(first('je veux apprendre plus lentement', { ...ctx, run: false }), 'way'); assert.equal(reply('trop vite', ctx).run?.do, 'speed'); assert.equal(first('trop vite', { ...ctx, run: false }), 'way');
-  for (const [q, re] of [['comment apprendre par cœur', /s’efface/], ['je n’arrive pas à jouer en rythme', /une seule touche/], ['comment jouer plus beau', /chanter la mélodie/], ['comment faire ressortir la mélodie', /chanter la mélodie/], ['je suis fatigué', /Arrête-toi/], ['c’est quoi les nuances', /^Les nuances/]]) assert.match(reply(q, ctx).text, re, q);
+  for (const [q, re] of [['comment apprendre par cœur', /de plus en plus tard/], ['je n’arrive pas à jouer en rythme', /une seule touche/], ['comment jouer plus beau', /chanter la mélodie/], ['comment faire ressortir la mélodie', /chanter la mélodie/], ['je suis fatigué', /Arrête-toi/], ['c’est quoi les nuances', /^Les nuances/]]) assert.match(reply(q, ctx).text, re, q);
   assert.match(reply('est-ce que je le sais par cœur', { ...ctx, hearts: 3 }).text, /3 passages par cœur/); assert.match(reply('où j’en suis', { ...ctx, hearts: 1, due: 2 }).text, /un su par cœur.*2 passages sont à rejouer/);
+});
+test('l’aide de l’écran reste, sauf si on lui demande de s’effacer', () => {
+  const on = { ...ctx, fade: true };
+  // éteinte : il ne promet rien qui s'efface, et propose l'option à qui veut jouer par cœur
+  for (const q of ['comment apprendre par cœur', 'est-ce que je le sais par cœur', 'j’oublie tout']) { const r = reply(q, ctx); assert.match(r.text, /reste affiché/, q); assert.ok(r.acts.some((a) => /Effacer/.test(a.label) && reply(a.say, ctx).run.arg.join() === 'fade,true'), q); }
+  assert.match(reply('comment apprendre par cœur', on).text, /s’efface un peu plus/); assert.ok(!reply('comment apprendre par cœur', on).acts.some((a) => a.say)); assert.match(reply('est-ce que je le sais par cœur', on).text, /sans aucune aide/);
+  assert.match(brief(ctx), /Tout reste affiché/); assert.ok(!/s'efface un peu plus/.test(brief(ctx))); assert.match(brief(on), /L'aide s'efface un peu plus/);
+  for (const [q, v] of [['je veux jouer sans l’aide de l’écran', true], ['enlève l’aide de l’écran', true], ['éteins les touches', true], ['remets l’aide de l’écran', false], ['rallume les touches', false], ['je ne veux plus jouer sans aide', false], ['enlève l’option sans aide', false]]) assert.deepEqual(reply(q, ctx).run?.arg, ['fade', v], q);
+  assert.match(reply('pourquoi les touches s’éteignent ?', on).text, /option/); assert.deepEqual(reply(reply('les touches ne s’allument plus', on).acts[0].say, on).run.arg, ['fade', false]); assert.match(reply('les touches ne s’allument plus', ctx).text, /Affichage/);
+  assert.equal(reply('aide-moi', ctx).run, undefined);
 });
 test('il remarque ce qui revient d’un morceau à l’autre, et propose un exercice', () => {
   const h = { kind: 'leap', hand: 'L', rate: 0.33, usual: 0.1, seen: 40, w: 1 }, c = { ...ctx, habits: [h] };

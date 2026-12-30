@@ -31,8 +31,8 @@ export function notesOf(on, up, x, rate) {
     const stop = (t) => { if (cur) { cur.end = Math.max(cur.t + 0.06, t / FPS + lag); out.push(cur); cur = null; } };
     for (let t = 1; t < T - 5; t++) {
       const v = at(on, t, k);
-      // une touche qui sonne encore ne compte de nouveau que si l'attaque est franche
-      if (v > (t - last < 30 && cur ? 0.86 : 0.55) && v >= at(on, t - 1, k) && v > at(on, t + 1, k) && t - last > 4) { stop(t - 1); cur = { midi: 21 + k, t: Math.max(0, t / FPS + lag), end: 0, sure: v }; last = t; continue; }
+      // une touche qui sonne encore ne compte de nouveau que si l'attaque est franche ; une attaque faible, que si la touche se taisait depuis deux secondes
+      if (v > (t - last < 30 && cur ? 0.86 : t - last < 100 ? 0.55 : 0.4) && v >= at(on, t - 1, k) && v > at(on, t + 1, k) && t - last > 4) { stop(t - 1); cur = { midi: 21 + k, t: Math.max(0, t / FPS + lag), end: 0, sure: v }; last = t; continue; }
       if (cur && ((t - last > 4 && at(up, t, k) < 0.35 && at(up, t + 1, k) < 0.35) || t - last > 12 * FPS)) stop(t);
     }
     stop(T - 1);
@@ -48,6 +48,17 @@ export function notesOf(on, up, x, rate) {
   const power = (t) => { let s = 0; const a = Math.max(0, Math.round((t + 0.01) * rate)), b = Math.min(x.length, a + Math.round(0.07 * rate)); for (let i = a; i < b; i++) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, b - a)); };
   const P = keep.map((n) => power(n.t)), top = [...P].sort((a, b) => a - b)[Math.floor(P.length * 0.95)] || 1;
   return keep.map(({ midi, t, end }, i) => ({ midi, t, end, vel: Math.round(Math.max(28, Math.min(112, 100 + 34 * Math.log10(P[i] / top + 1e-4)))) }));
+}
+// un piano seul ? Avec une voix ou un groupe, l'oreille hésite sur beaucoup de touches et ses attaques ne sont pas franches
+export function alone(on, up) {
+  const T = on.length / KEYS; let clear = 0, shy = 0, held = 0, vague = 0;
+  for (let i = KEYS; i < (T - 1) * KEYS; i++) {
+    const v = on[i], u = up[i];
+    if (v > 0.2 && v >= on[i - KEYS] && v > on[i + KEYS]) { if (v > 0.55) clear++; else shy++; }
+    if (u > 0.2) { held++; if (u < 0.8) vague++; }
+  }
+  const doubt = shy / Math.max(1, shy + clear), blur = vague / Math.max(1, held);
+  return !((doubt > 0.45 && blur > 0.88) || (doubt > 0.6 && blur > 0.8)); // aucun des 32 passages de piano essayés n'est pris pour un groupe
 }
 // tout d'un coup, sur place
 export function transcribe(x, rate, weights) { const y = ready(x, rate), { on, up } = hearPart(y, rate, weights, pitchOf(y, rate, weights), 0, frames(y, rate)); return notesOf(on, up, y, rate); }

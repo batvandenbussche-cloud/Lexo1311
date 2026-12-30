@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { agree, pulse, toScore, transcribe } from '../js/transcribe.js';
+import { agree, alone, pulse, toScore, transcribe } from '../js/transcribe.js';
 import { cut, join, notes, pieces, total } from '../js/transcribe-fine.js';
 import { isSound, third } from '../js/recording.js';
 import { buildSong } from '../js/song.js';
@@ -69,4 +69,11 @@ test('le son ralenti pour le grand réseau garde les graves et n’invente rien'
   const tone = (f) => { const y = third(new Float32Array(48000).map((_, i) => Math.sin(2 * Math.PI * f * i / 48000))); let e = 0; for (let i = 2000; i < 14000; i++) e += y[i] * y[i]; return Math.sqrt(2 * e / 12000); };
   for (const f of [27.5, 440, 4186]) assert.ok(Math.abs(tone(f) - 1) < 0.01, `${f} Hz : ${tone(f)}`);
   for (const f of [9500, 12000, 16000]) assert.ok(tone(f) < 0.005, `${f} Hz : ${tone(f)}`);
+});
+
+test('un piano seul se distingue d’une voix ou d’un groupe', () => {
+  const T = 200, make = (on1, up1) => { const on = new Float32Array(T * 88), up = new Float32Array(T * 88); for (let i = 0; i < 40; i++) { const k = (i * 7) % 88, t = 3 + i * 4; on[t * 88 + k] = on1(i); for (let d = 0; d < 20 && t + d < T; d++) up[(t + d) * 88 + k] = up1(i + d); } return alone(on, up); };
+  assert.ok(make((i) => (i % 5 ? 0.95 : 0.4), (i) => (i % 3 ? 0.95 : 0.5)), 'des attaques franches');
+  assert.ok(!make((i) => (i % 4 ? 0.35 : 0.7), () => 0.5), 'que des hésitations');
+  assert.ok(!make((i) => (i % 2 ? 0.9 : 0.4), () => 0.6), 'des attaques, mais tout est flou');
 });

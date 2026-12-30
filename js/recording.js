@@ -1,5 +1,5 @@
 // Un son (fichier ou micro) devient un morceau. Ici, tout ce qui touche à l'appareil : décoder, télécharger, répartir le travail.
-import { agree, frames, notesOf, ready, toScore } from './transcribe.js';
+import { agree, alone, frames, notesOf, ready, toScore } from './transcribe.js';
 import { cut, join, notes, pieces, total, RATE } from './transcribe-fine.js';
 import { loadEar } from './inputs.js';
 import { spots, verdict } from './airs.js';
@@ -42,7 +42,7 @@ async function big(name, size, got) {
 }
 const CNN = 14958714, RNN = 25571569;
 
-// progress(part, de 0 à 1). signal : pour arrêter. quick(morceau) : la première écoute, avant la longue. fine : tenter l'écoute précise
+// progress(part, de 0 à 1). signal : pour arrêter. quick(morceau, piano seul ?) : la première écoute, avant la longue. fine : tenter l'écoute précise
 // team : combien de grands réseaux à la fois, chacun prend un demi-gigaoctet
 export async function toPiece({ x, low }, { progress = () => {}, signal, quick = () => {}, fine = true, team: most = 1 } = {}) {
   const workers = new Set(), cores = navigator.hardwareConcurrency || 4;
@@ -67,7 +67,7 @@ export async function toPiece({ x, low }, { progress = () => {}, signal, quick =
       on.set(r.on, a * KEYS); up.set(r.up, a * KEYS);
     }));
     const first = toScore(notesOf(on, up, y, HEAR)); let found = null; y = null; // la mémoire est comptée sur une tablette
-    if (first) await quick(first);
+    if (first) await quick(first, alone(on, up));
     if (fine) try {
       let got = 0; const tell = (d) => { got += d; progress(0.2 + 0.1 * got / (CNN + RNN)); };
       const cnn = await big('cnn.onnx', CNN, tell), rnn = await big('rnn.onnx', RNN, tell);

@@ -42,6 +42,7 @@
       </div>
     </section>
     <div class="wrap">
+      <button class="spot" id="spot"><i><svg viewBox="0 0 24 24"><path d="M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4"/></svg></i><span><b>Reconnaître une musique</b><small>Fais-la écouter, ses notes tombent</small></span></button>
       <section class="card course" id="course" hidden><img id="course-img" alt=""><div><h2 id="course-title"></h2><p id="course-line"></p><div class="row"><button class="big" id="course-go"></button><button class="plain" id="course-no">Je joue déjà</button></div></div></section>
       <section class="day" id="day" hidden><div class="dayhead"><div><h2 id="day-title">Ta séance</h2><p id="day-min"></p></div><button class="chip" id="way-now"></button><div class="week" id="week"><ol id="days"></ol><p id="week-line"></p></div></div><ol class="todo" id="todo"></ol></section>
       <section class="card" id="habit" hidden><h2>Ce que ton prof a remarqué</h2><p id="habit-line"></p><div class="row"><button class="soft" id="habit-go">Faire un exercice de deux minutes</button></div></section>
@@ -158,15 +159,29 @@
 </form></dialog>
 
 <dialog id="hearing" class="sheet"><form method="dialog">
-  <h2>J’écoute le piano</h2>
-  <p>Un piano seul, sans voix ni autre instrument. Le son doit venir d’un vrai piano ou d’un autre appareil.</p>
+  <h2>J’écoute</h2>
+  <p id="hearing-line" role="status"></p>
   <div class="heard"><i id="hearing-bar"></i><b id="hearing-time">0:00</b></div>
   <button class="big wide" value="ok" id="hearing-ok">J’ai fini</button>
   <button class="plain" value="no">Annuler</button>
 </form></dialog>
 
+<dialog id="known" class="sheet known"><form method="dialog">
+  <img id="known-pic" alt="" width="240" height="240">
+  <h2 id="known-title" tabindex="-1"></h2>
+  <p id="known-by"></p>
+  <button class="big wide" value="ok" id="known-ok">Voir les notes tomber</button>
+  <button class="plain" value="none">Ce n’est pas ce morceau</button>
+</form></dialog>
+
+<dialog id="which" class="sheet"><form method="dialog">
+  <h2>C’est l’un de ceux-là ?</h2>
+  <div class="choices" id="whiches"></div>
+  <button class="plain" value="none">Non, aucun</button>
+</form></dialog>
+
 <dialog id="writing" class="sheet"><form method="dialog">
-  <h2>J’écris les notes</h2>
+  <h2 id="writing-title">J’écris les notes</h2>
   <div class="gauge" id="writing-bar"><i></i></div>
   <p id="writing-line" role="status"></p>
   <button class="plain" value="no">Arrêter</button>

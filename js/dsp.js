@@ -4,7 +4,7 @@
 const LO = 21, HI = 108;
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
-function makeFFT(n) {
+export function makeFFT(n) {
   const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), rev = new Uint32Array(n);
   for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
   const bits = Math.log2(n);

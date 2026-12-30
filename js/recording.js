@@ -2,6 +2,7 @@
 import { agree, frames, notesOf, ready, toScore } from './transcribe.js';
 import { cut, join, notes, pieces, total, RATE } from './transcribe-fine.js';
 import { loadEar } from './inputs.js';
+import { spots, verdict } from './airs.js';
 
 export const LIMIT = 6 * 60; // au-delà, un iPad manque de mémoire
 export const isSound = (f, head = '') => /^(audio|video)\//.test(f.type) && !/midi/.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|mp4|mov|webm|caf|aiff?)$/i.test(f.name) || /^(ID3|OggS|fLaC)/.test(head);
@@ -90,12 +91,31 @@ export async function record(piano) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { piano.session('playback'); throw e; }
   const src = piano.ctx.createMediaStreamSource(stream), an = piano.ctx.createAnalyser(), v = new Float32Array(an.fftSize = 2048), rec = new MediaRecorder(stream, { audioBitsPerSecond: 192000 }), bits = [];
-  src.connect(an); rec.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
+  const wide = piano.ctx.createAnalyser(), w = new Float32Array(wide.fftSize = 8192); wide.smoothingTimeConstant = 0;
+  src.connect(an); src.connect(wide); rec.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); };
   rec.start(1000);
   const close = () => { src.disconnect(); for (const t of stream.getTracks()) t.stop(); piano.session('playback'); };
   return {
+    rate: piano.ctx.sampleRate, size: w.length,
+    hear() { wide.getFloatTimeDomainData(w); return w; }, // les huit mille derniers échantillons
     level() { an.getFloatTimeDomainData(v); let s = 0; for (const x of v) s += x * x; return Math.sqrt(s / v.length); },
     stop: () => new Promise((ok, no) => { rec.onstop = () => { close(); new Blob(bits, { type: rec.mimeType }).arrayBuffer().then(ok, no); }; if (rec.state === 'inactive') rec.onstop(); else rec.stop(); }),
     cancel() { rec.onstop = null; try { rec.stop(); } catch { /* déjà arrêté */ } close(); },
   };
 }
+
+// reconnaît un air parmi nos morceaux et ceux de la personne (mine : [[id, hauteurs]]), à part, sur l'appareil
+export function knower() {
+  const k = new Worker(new URL('./airs-worker.js', import.meta.url), { type: 'module' }); let last = Promise.resolve(), dead = false, wake = () => {};
+  const ask = (msg, move = []) => (last = last.catch(() => {}).then(() => new Promise((ok, no) => {
+    if (dead) { no(new Error('fermé')); return; }
+    wake = () => no(new Error('fermé')); k.onerror = (e) => { e.preventDefault?.(); no(new Error('fil')); }; k.onmessage = ({ data }) => (data.error ? no(new Error(data.error)) : ok(data)); k.postMessage(msg, move);
+  })));
+  return {
+    async load(mine = []) { const r = await fetch('assets/airs.bin'); if (!r.ok) throw new Error('airs'); const index = await r.arrayBuffer(); await ask({ index, mine }, [index]); },
+    // bits : des passages déjà analysés ({ frames, binHz }) ou du son ({ x, rate })
+    async judge(bits, progress = () => {}) { const heard = []; for (let i = 0; i < bits.length; i++) { const { list } = await ask(bits[i]); if (list.length) heard.push(list); progress((i + 1) / bits.length); } return verdict(heard, bits[0].x ? bits[0].x.length / bits[0].rate : bits[0].frames.length / 20); },
+    close() { dead = true; k.terminate(); wake(); },
+  };
+}
+export const passages = (x) => spots(x.length / HEAR).map(([a, b]) => ({ x: x.slice(Math.round(a * HEAR), Math.round(b * HEAR)), rate: HEAR }));

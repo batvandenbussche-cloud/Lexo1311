@@ -3,7 +3,8 @@ import { parseMusicXml } from './musicxml.js';
 import { buildSong, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
 import { instrument, shops, waysToPlay } from './tracks.js';
-import { decode as decodeSound, isSound, LIMIT, record, toPiece } from './recording.js';
+import { decode as decodeSound, isSound, knower, LIMIT, passages, record, toPiece } from './recording.js';
+import { looks, shapeOf, Tape } from './airs.js';
 import { MidiInput, MicInput, micTrouble, midiSupported } from './inputs.js';
 import { Pitch, fromC, pitchText } from './listen.js';
 import { Engine } from './engine.js';
@@ -307,7 +308,7 @@ async function home() {
   const harder = nextUp(ladder(recs), 6).map((x) => at.get(x.id));
   $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...(harder.length ? [shelf('Un peu plus dur, pour la suite', harder)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
-  const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter un morceau' }), el('small', { textContent: 'Un fichier, ou un piano à écouter' }));
+  const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter un morceau' }), el('small', { textContent: 'Une musique à écouter, ou un fichier' }));
   add.onclick = () => openAdd();
   $('mine').replaceChildren(el('ul', { className: 'tiles grid' }, el('li', {}, add), ...mine.map((r) => tile(r, mine.map((x) => x.id)))));
   find();
@@ -354,7 +355,7 @@ async function keepPiece(rec) {
   if (!(await store.put(rec))) await ask({ title: 'Morceau ajouté pour cette fois', text: 'Ton navigateur refuse de l’enregistrer, sans doute parce que la navigation est privée. Tu peux le jouer maintenant, mais il faudra l’ajouter de nouveau la prochaine fois.', no: null });
 }
 async function importFiles(files) {
-  let last = null;
+  let last = null, heard = false;
   for (const f of files) {
     let rec;
     if (/\.json$/i.test(f.name)) { await takeBackup(f); continue; }
@@ -363,7 +364,7 @@ async function importFiles(files) {
       try { data = await f.arrayBuffer(); } catch { throw new Error('le téléphone n’arrive pas à l’ouvrir. S’il est dans iCloud, ouvre-le une fois dans Fichiers pour le télécharger, puis réessaie.'); }
       if (!data.byteLength) throw new Error('il est vide. Télécharge-le de nouveau.');
       const head = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
-      if (isSound(f, head) && !head.startsWith('MThd')) { const got = await fromSound(data, nameOf(f)); if (got) last = got; continue; }
+      if (isSound(f, head) && !head.startsWith('MThd')) { const had = store.all().length, got = await fromSound(data, nameOf(f)); if (got) { last = got; heard = got.kind !== 'ear' || store.all().length === had; } continue; }
       if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF, sauf pour les partitions « officielles ».`, no: null }); continue; }
       if (/\.msc[zx]$/i.test(f.name)) throw new Error('c’est le format interne de MuseScore. Choisis plutôt MIDI ou MusicXML au téléchargement.');
       const kind = head.startsWith('MThd') || head.startsWith('RIFF') ? 'mid' : 'xml';
@@ -379,13 +380,13 @@ async function importFiles(files) {
     last = rec;
   }
   await home();
-  if (last && files.length === 1) openSong(last);
+  if (last && files.length === 1) { if (heard) { S.queue = null; listenTo(last, 'song', 'keys'); } else openSong(last); }
 }
 
-// --- ajouter un morceau : un fichier, ou un piano qu'on fait écouter ---
+// --- ajouter un morceau : une musique qu'on fait écouter, ou un fichier ---
 const ADDS = [
-  ['file', 'Choisir un fichier', 'MIDI, MusicXML, ou l’enregistrement d’un piano', '#ff9b54', 'M6 3h8l4 4v14H6zM14 3v4h4'],
-  ['hear', 'Faire écouter un piano', 'J’écris les notes que j’entends', '#5cb3ff', 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4'],
+  ['hear', 'Reconnaître une musique', 'Fais-la écouter, ses notes tombent', '#5cb3ff', 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4'],
+  ['file', 'Choisir un fichier', 'MIDI, MusicXML ou un enregistrement', '#ff9b54', 'M6 3h8l4 4v14H6zM14 3v4h4'],
   ['shop', 'Trouver une chanson', 'Où acheter le fichier d’une chanson d’aujourd’hui', '#ffd84d', 'M11 17a6 6 0 100-12 6 6 0 000 12zM15.5 15.5L20 20'],
 ];
 function openAdd() {
@@ -394,40 +395,95 @@ function openAdd() {
     const b = el('button', { type: 'button' }, i, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
     b.dataset.k = k;
     // le fichier et le micro doivent être demandés dans le toucher lui-même
-    b.onclick = () => { $('add').close('ok'); if (k === 'file') $('file').click(); else if (k === 'hear') hearPiano(); else openShop(); };
+    b.onclick = () => { $('add').close('ok'); if (k === 'file') $('file').click(); else if (k === 'hear') hearMusic(); else openShop(); };
     return b;
   }));
   sheet($('add'));
 }
-async function hearPiano() {
+// les airs des partitions ajoutées se reconnaissent aussi
+async function myAirs() { const out = []; for (const r of records()) if (r.kind !== 'ex' && out.length < 80) { try { out.push([r.id, shapeOf((await modelOf(r)).song.notes)]); } catch { /* illisible : on s'en passe */ } } return out; }
+const recOf = (id) => records().find((r) => r.id === id);
+// ce que l'écoute a donné. Rend le morceau à ouvrir, null si ce n'est aucun, false si la personne arrête là
+async function showKnown(v) {
+  const r = v && recOf(v.best);
+  if (r && v.sure) {
+    $('known-pic').src = coverOf(r); $('known-title').textContent = tie(r.title); $('known-by').textContent = byline(r);
+    const wait = sheet($('known')); $('known-title').focus(); const said = await wait; return said === 'ok' ? r : said === 'none' ? null : false;
+  }
+  const near = v && v.score > 0.6 ? v.near.map(recOf).filter(Boolean) : [];
+  if (!near.length) return null;
+  let picked = null;
+  $('whiches').replaceChildren(...near.map((x) => { const b = el('button', { type: 'button' }, pic(x), el('span', {}, el('b', { textContent: tie(x.title) }), el('small', { textContent: byline(x) }))); b.onclick = () => { ready(); picked = x; $('which').close('ok'); }; return b; }));
+  const said = await sheet($('which'));
+  return picked || (said === 'none' ? null : false);
+}
+$('known-ok').onclick = () => { ready(); }; // dans le toucher lui-même, sinon le téléphone refuse le son
+$('spot').onclick = () => hearMusic();
+const unknown = () => ask({ title: 'Je ne connais pas encore ce morceau', text: 'Si c’est un piano seul, je peux écrire ses notes. Pour une chanson avec une voix ou un groupe, il faut son fichier de notes.', ok: 'Écrire les notes du piano', alt: 'Trouver la chanson' });
+async function hearMusic() {
   eng.pause(); if (mic.on) stopMic(); hush();
   let r;
   try { r = await record(piano); } catch (e) { await ask({ ...micTrouble(e.name, { apple: isApple, midiweb: !!window.midiweb }), no: null }); return; }
-  const from = performance.now(), live = setInterval(() => {
-    const s = (performance.now() - from) / 1000;
+  const from = performance.now(), tape = new Tape(r.rate, r.size), k = knower(), able = myAirs().then((mine) => k.load(mine)).then(() => true, () => false);
+  let v = null, looked = 0, busy = null, open = true;
+  const tell = (t) => { if ($('hearing-line').textContent !== t) $('hearing-line').textContent = t; };
+  const look = (cuts) => (busy = able.then((ok) => (ok ? k.judge(cuts) : null)).then((x) => { if (x?.best) v = x; if (x?.sure && open) $('hearing').close('known'); }, () => {}).finally(() => { busy = null; }));
+  const live = setInterval(() => {
+    const now = performance.now(), s = (now - from) / 1000; tape.add(r.hear(), now);
     $('hearing-time').textContent = clock(s); $('hearing-bar').style.setProperty('--v', `${Math.min(100, Math.round(Math.sqrt(r.level()) * 220))}%`);
+    tell(!tape.secs && s > 6 ? 'Je n’entends rien. Rapproche la musique, ou monte le son.' : tape.secs > 32 ? 'Je ne la reconnais pas encore. Laisse-la tourner, ou arrête : je te dirai à quoi elle ressemble.' : 'Mets une musique près de moi, ou joue-la. Je te dis dès que je la reconnais.');
+    const t = Math.floor(tape.secs / 5) * 5;
+    if (t > looked && !busy) { looked = t; const at = looks(t); if (at) look(at.map(([a, b]) => tape.cut(a, b))); }
     if (s >= LIMIT) $('hearing').close('ok');
-  }, 80);
-  const said = await sheet($('hearing')); clearInterval(live);
-  if (said !== 'ok') { r.cancel(); return; }
-  const data = await r.stop(), rec = await fromSound(data, '');
+  }, 50);
+  const said = await sheet($('hearing')); clearInterval(live); open = false;
+  if (said !== 'ok' && said !== 'known') { r.cancel(); k.close(); return; }
+  const data = await r.stop();
+  // arrêté avant la réponse : on juge sur tout ce qui a été entendu
+  if (busy) await busy;
+  if (!v?.sure && tape.secs >= 5) { const s = tape.secs, end = s < 28 ? [[Math.max(0, s - 20), s]] : s < 60 ? [[0, 20], [s - 20, s]] : [[s - 60, s - 40], [s - 40, s - 20], [s - 20, s]]; await look(end.map(([a, b]) => tape.cut(a, b))); }
+  k.close();
+  let rec = await showKnown(v);
+  if (rec === false) return;
+  if (rec) { S.queue = null; listenTo(rec, 'song', 'keys'); return; }
+  const what = await unknown();
+  if (what === 'alt') { openShop(); return; }
+  rec = what && await fromSound(data, '');
   if (rec) { await home(); openSong(rec); }
 }
 // un son devient un morceau, gardé sur l'appareil
 async function fromSound(data, title) {
-  const halt = new AbortController(), from = performance.now(); let lock = null, p = 0;
+  const halt = new AbortController(); let lock = null, p = 0, from = performance.now(), searching = !!title;
   const has = window.caches && await caches.match('assets/ecoute/rnn.onnx').catch(() => null), line = () => {
+    if (searching) return;
     const s = (performance.now() - from) / 1000, left = p > 0.05 ? s * (1 - p) / p : 0, m = Math.round(left / 60);
     $('writing-bar').style.setProperty('--p', `${Math.round(p * 100)}%`);
     $('writing-line').textContent = (s > 6 && p > 0.05 && p < 1 ? (m > 1 ? `Encore ${m} minutes environ. ` : 'Encore un petit moment. ') : '') + `Garde cette page ouverte.${has ? '' : ' La première fois, je télécharge 55 Mo.'}`;
   };
   line();
-  const shut = sheet($('writing')).then((v) => { if (v !== 'done') halt.abort(); }), tick = setInterval(line, 1000);
+  let shut = sheet($('writing')).then((x) => { if (x !== 'done') halt.abort(); });
+  const tick = setInterval(line, 1000);
   navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
-  let got = null, bad = null, rec = null;
+  let got = null, bad = null, rec = null, sound = null, v = null;
+  // un fichier : est-ce un morceau qu'on a déjà ? Alors nos notes vérifiées valent mieux qu'une écoute
+  if (title) {
+    $('writing-title').textContent = 'Je cherche ce morceau'; $('writing-line').textContent = 'Quelques secondes.';
+    const fill = (v) => $('writing-bar').style.setProperty('--p', `${Math.round(v * 100)}%`); fill(0.05);
+    const k = knower();
+    try { sound = await decodeSound(data); if (!halt.signal.aborted) { halt.signal.addEventListener('abort', () => k.close()); await k.load(await myAirs()); fill(0.2); v = await k.judge(passages(sound.x), (x) => fill(0.2 + 0.8 * x)); } } catch (e) { if (!sound) bad = e; }
+    k.close();
+    if (!bad && !halt.signal.aborted) {
+      searching = false; $('writing').close('done'); await shut;
+      const r = await showKnown(v), what = r === null && await unknown();
+      if (r || !what || what === 'alt') { clearInterval(tick); lock?.release().catch(() => {}); if (what === 'alt') openShop(title); return r || null; }
+      from = performance.now(); shut = sheet($('writing')).then((x) => { if (x !== 'done') halt.abort(); });
+    }
+  }
+  $('writing-title').textContent = 'J’écris les notes'; searching = false; line();
   const bytes = (raw) => new TextEncoder().encode(JSON.stringify(raw)).buffer, tries = store.prefs.get('heavy-tries', 0);
-  try {
-    got = await toPiece(await decodeSound(data), {
+  if (!bad) try {
+    if (halt.signal.aborted) throw new DOMException('arrêté', 'AbortError');
+    got = await toPiece(sound || await decodeSound(data), {
       signal: halt.signal, progress: (v) => { p = Math.max(p, v); line(); },
       // un petit appareil peut fermer la page pendant l'écoute précise : la première écoute est gardée avant, et après deux arrêts on s'en contente
       fine: tries < 2, team: isApple || /Android/.test(navigator.userAgent) || (navigator.deviceMemory || 8) < 8 ? 1 : 2,
@@ -890,7 +946,7 @@ function goOn(text, ms = 1500) {
 function startFree(mode) { enter({ free: true, mode, hands: 'both', rate: 1, title: S.rec.title }); }
 
 // écouter un morceau entier, comme une vidéo
-async function listenTo(rec, from) {
+async function listenTo(rec, from, view) {
   const wait = ready(), mine = ++trip; // dans le toucher lui-même, sinon le téléphone refuse le son
   let m;
   try { m = await modelOf(rec); } catch (e) { if (mine === trip) ask({ title: 'Je n’ai pas pu ouvrir ce morceau', text: e.message, no: null }); return; }
@@ -898,7 +954,7 @@ async function listenTo(rec, from) {
   // la séance en cours attendra : écouter un morceau ne lui prend pas son temps
   dropSession(); leaveGym();
   S.rec = rec; S.model = m;
-  const run = { concert: true, from, mode: 'listen', hands: 'both', rate: S.pace || 1, title: rec.title };
+  const run = { concert: true, from, view, mode: 'listen', hands: 'both', rate: S.pace || 1, title: rec.title };
   enter(run);
   $('seek').max = m.song.duration; $('t-end').textContent = mmss(m.song.duration); showPace();
   if (!piano.buf.size) say('Je prépare le piano…', 60000);
@@ -909,8 +965,8 @@ const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart
 const showPace = () => { $('pace').textContent = `×${String(S.run.rate).replace('.', ',')}`; $('pace').setAttribute('aria-label', `Vitesse : ${Math.round(S.run.rate * 100)} %`); };
 function neighbour(d) { const all = records(), q = S.queue?.length > 1 && S.queue.includes(S.rec.id) ? S.queue.map((id) => all.find((r) => r.id === id)).filter(Boolean) : all, l = q, i = l.findIndex((r) => r.id === S.rec.id); return l[(i + d + l.length) % l.length]; }
 $('lplay').onclick = () => toggle();
-$('prev').onclick = () => { if (eng.pos > 3) eng.seek(0); else listenTo(neighbour(-1), S.run.from); };
-$('next').onclick = () => listenTo(neighbour(1), S.run.from);
+$('prev').onclick = () => { if (eng.pos > 3) eng.seek(0); else listenTo(neighbour(-1), S.run.from, S.run.view); };
+$('next').onclick = () => listenTo(neighbour(1), S.run.from, S.run.view);
 $('pace').onclick = () => { const l = [1, 0.75, 0.5]; S.pace = S.run.rate = l[(l.indexOf(S.run.rate) + 1) % l.length]; eng.set({ rate: S.pace }); showPace(); };
 $('learn').onclick = () => { eng.pause(); hush(); S.run = null; openSong(S.rec); };
 let scrub = null;

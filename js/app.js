@@ -3,6 +3,7 @@ import { parseMusicXml } from './musicxml.js';
 import { buildSong, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
 import { instrument, shops, waysToPlay } from './tracks.js';
+import { decode as decodeSound, isSound, LIMIT, record, toPiece } from './recording.js';
 import { MidiInput, MicInput, micTrouble, midiSupported } from './inputs.js';
 import { Pitch, fromC, pitchText } from './listen.js';
 import { Engine } from './engine.js';
@@ -87,6 +88,7 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 // --- morceaux -----------------------------------------------------------------
 const models = new Map();
 async function parse(kind, data) {
+  if (kind === 'ear') return JSON.parse(new TextDecoder().decode(data)); // un morceau écrit à l'écoute
   const h = new Uint8Array(data, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return kind === 'mid' ? parseMidi(data) : parseMusicXml(data);
@@ -189,7 +191,7 @@ function goTab(v) {
 }
 for (const b of document.querySelectorAll('.tabs [data-v]')) b.onclick = () => goTab(b.dataset.v);
 $('brand').onclick = (e) => { e.preventDefault(); goTab('now'); };
-$('nav-add').onclick = () => $('file').click();
+$('nav-add').onclick = () => openAdd();
 const TINT = { R: 'var(--right)', Rt: 'var(--right)', L: 'var(--left)', Lt: 'var(--left)' };
 const stepIcon = (s) => ({ listen: ICON.listen, R: ICON.hand, L: ICON.hand, Rt: ICON.tempo, Lt: ICON.tempo, meet: ICON.both, light: ICON.both, both: ICON.both, tap: ICON.tap, tempo: ICON.tempo, link: ICON.link, alone: ICON.alone, spot: ICON.gym, gym: ICON.gym, mix: ICON.mix, fun: ICON.heart }[s]);
 function badge(s, done) { const i = el('i', {}, svg(done ? ICON.check : stepIcon(s))); if (TINT[s] && !done) i.style.setProperty('--c', TINT[s]); if (s === 'R' && !done) i.style.transform = 'scaleX(-1)'; return i; }
@@ -305,8 +307,8 @@ async function home() {
   const harder = nextUp(ladder(recs), 6).map((x) => at.get(x.id));
   $('shelves').replaceChildren(...(going.length ? [shelf('Tes morceaux', going)] : []), ...(harder.length ? [shelf('Un peu plus dur, pour la suite', harder)] : []), ...THEMES.map(([t, ids]) => shelf(t, pick(ids))));
   if (kids === $('shelves').childElementCount) [...$('shelves').querySelectorAll('.tiles')].forEach((u, i) => { u.scrollLeft = scroll[i] || 0; });
-  const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter une partition' }), el('small', { textContent: 'Fichier MIDI ou MusicXML' }));
-  add.onclick = () => $('file').click();
+  const add = el('button', { className: 'add', id: 'import' }, el('span', {}, svg(ICON.plus)), el('b', { textContent: 'Ajouter un morceau' }), el('small', { textContent: 'Un fichier, ou un piano à écouter' }));
+  add.onclick = () => openAdd();
   $('mine').replaceChildren(el('ul', { className: 'tiles grid' }, el('li', {}, add), ...mine.map((r) => tile(r, mine.map((x) => x.id)))));
   find();
   drawWeek();
@@ -346,6 +348,11 @@ async function pickWay({ piano, song }, title) {
   const p = await ask({ title: 'Que veux-tu jouer ?', text: `« ${title} » contient plusieurs instruments. Je peux te donner la mélodie avec la basse, plus simple et facile à reconnaître, ou la partie de piano du morceau, sans la voix. Tu pourras changer dans les réglages du morceau.`, ok: 'La mélodie et la basse', no: 'La partie de piano' });
   return p ? song : piano;
 }
+const nameOf = (f) => { const t = f.name.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/[_-]+/g, ' ').trim() || 'Sans titre'; return t.charAt(0).toUpperCase() + t.slice(1); };
+async function keepPiece(rec) {
+  // l'enregistrement peut échouer (navigation privée) : le morceau reste jouable
+  if (!(await store.put(rec))) await ask({ title: 'Morceau ajouté pour cette fois', text: 'Ton navigateur refuse de l’enregistrer, sans doute parce que la navigation est privée. Tu peux le jouer maintenant, mais il faudra l’ajouter de nouveau la prochaine fois.', no: null });
+}
 async function importFiles(files) {
   let last = null;
   for (const f of files) {
@@ -356,24 +363,88 @@ async function importFiles(files) {
       try { data = await f.arrayBuffer(); } catch { throw new Error('le téléphone n’arrive pas à l’ouvrir. S’il est dans iCloud, ouvre-le une fois dans Fichiers pour le télécharger, puis réessaie.'); }
       if (!data.byteLength) throw new Error('il est vide. Télécharge-le de nouveau.');
       const head = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
+      if (isSound(f, head) && !head.startsWith('MThd')) { const got = await fromSound(data, nameOf(f)); if (got) last = got; continue; }
       if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF, sauf pour les partitions « officielles ».`, no: null }); continue; }
       if (/\.msc[zx]$/i.test(f.name)) throw new Error('c’est le format interne de MuseScore. Choisis plutôt MIDI ou MusicXML au téléchargement.');
       const kind = head.startsWith('MThd') || head.startsWith('RIFF') ? 'mid' : 'xml';
       if (kind === 'xml' && !head.startsWith('PK') && !/[<\ufeff]|ÿþ|þÿ|ï»¿/.test(head)) throw new Error('ce n’est ni du MIDI ni du MusicXML.');
       const raw = await parse(kind, data), ways = waysToPlay(raw), song = buildSong(raw);
       if (!song.notes.length) throw new Error('il ne contient aucune note de piano.');
-      let title = f.name.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/, '').replace(/[_-]+/g, ' ').trim() || 'Sans titre';
-      title = title.charAt(0).toUpperCase() + title.slice(1);
+      const title = nameOf(f);
       rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title, kind, data, added: Date.now(), stats: {}, opt: {} };
       const tracks = ways && await pickWay(ways, title);
       if (tracks) rec.opt.tracks = tracks;
     } catch (e) { await ask({ title: 'Je n’ai pas pu lire ce fichier', text: `« ${f.name} » : ${e.message}`, no: null }); continue; }
-    // l'enregistrement peut échouer (navigation privée) : le morceau reste jouable
-    if (!(await store.put(rec))) await ask({ title: 'Morceau ajouté pour cette fois', text: 'Ton navigateur refuse de l’enregistrer, sans doute parce que la navigation est privée. Tu peux le jouer maintenant, mais il faudra l’ajouter de nouveau la prochaine fois.', no: null });
+    await keepPiece(rec);
     last = rec;
   }
   await home();
   if (last && files.length === 1) openSong(last);
+}
+
+// --- ajouter un morceau : un fichier, ou un piano qu'on fait écouter ---
+const ADDS = [
+  ['file', 'Choisir un fichier', 'MIDI, MusicXML, ou l’enregistrement d’un piano', '#ff9b54', 'M6 3h8l4 4v14H6zM14 3v4h4'],
+  ['hear', 'Faire écouter un piano', 'J’écris les notes que j’entends', '#5cb3ff', 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4'],
+  ['shop', 'Trouver une chanson', 'Où acheter le fichier d’une chanson d’aujourd’hui', '#ffd84d', 'M11 17a6 6 0 100-12 6 6 0 000 12zM15.5 15.5L20 20'],
+];
+function openAdd() {
+  $('adds').replaceChildren(...ADDS.map(([k, t, d, color, path]) => {
+    const i = el('i', {}, svg(path)); i.style.background = color;
+    const b = el('button', { type: 'button' }, i, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
+    b.dataset.k = k;
+    // le fichier et le micro doivent être demandés dans le toucher lui-même
+    b.onclick = () => { $('add').close('ok'); if (k === 'file') $('file').click(); else if (k === 'hear') hearPiano(); else openShop(); };
+    return b;
+  }));
+  sheet($('add'));
+}
+async function hearPiano() {
+  eng.pause(); if (mic.on) stopMic(); hush();
+  let r;
+  try { r = await record(piano); } catch (e) { await ask({ ...micTrouble(e.name, { apple: isApple, midiweb: !!window.midiweb }), no: null }); return; }
+  const from = performance.now(), live = setInterval(() => {
+    const s = (performance.now() - from) / 1000;
+    $('hearing-time').textContent = clock(s); $('hearing-bar').style.setProperty('--v', `${Math.min(100, Math.round(Math.sqrt(r.level()) * 220))}%`);
+    if (s >= LIMIT) $('hearing').close('ok');
+  }, 80);
+  const said = await sheet($('hearing')); clearInterval(live);
+  if (said !== 'ok') { r.cancel(); return; }
+  const data = await r.stop(), rec = await fromSound(data, '');
+  if (rec) { await home(); openSong(rec); }
+}
+// un son devient un morceau, gardé sur l'appareil
+async function fromSound(data, title) {
+  const halt = new AbortController(), from = performance.now(); let lock = null, p = 0;
+  const has = window.caches && await caches.match('assets/ecoute/rnn.onnx').catch(() => null), line = () => {
+    const s = (performance.now() - from) / 1000, left = p > 0.05 ? s * (1 - p) / p : 0, m = Math.round(left / 60);
+    $('writing-bar').style.setProperty('--p', `${Math.round(p * 100)}%`);
+    $('writing-line').textContent = (s > 6 && p > 0.05 && p < 1 ? (m > 1 ? `Encore ${m} minutes environ. ` : 'Encore un petit moment. ') : '') + `Garde cette page ouverte.${has ? '' : ' La première fois, je télécharge 55 Mo.'}`;
+  };
+  line();
+  const shut = sheet($('writing')).then((v) => { if (v !== 'done') halt.abort(); }), tick = setInterval(line, 1000);
+  navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
+  let got = null, bad = null, rec = null;
+  const bytes = (raw) => new TextEncoder().encode(JSON.stringify(raw)).buffer, tries = store.prefs.get('heavy-tries', 0);
+  try {
+    got = await toPiece(await decodeSound(data), {
+      signal: halt.signal, progress: (v) => { p = Math.max(p, v); line(); },
+      // un petit appareil peut fermer la page pendant l'écoute précise : la première écoute est gardée avant, et après deux arrêts on s'en contente
+      fine: tries < 2, team: isApple || /Android/.test(navigator.userAgent) || (navigator.deviceMemory || 8) < 8 ? 1 : 2,
+      quick: async (raw) => { rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title: title || 'Mon morceau', kind: 'ear', data: bytes(raw), added: Date.now(), stats: {}, opt: {} }; store.prefs.set('heavy-tries', tries + 1); await store.put(rec); },
+    });
+  } catch (e) { if (e.name !== 'AbortError') bad = e; }
+  if (tries < 2) store.prefs.set('heavy-tries', 0);
+  clearInterval(tick); lock?.release().catch(() => {});
+  if (halt.signal.aborted) { if (rec) await store.del(rec.id); return null; }
+  $('writing').close('done'); await shut;
+  if (bad) { await ask({ title: 'Je n’ai pas pu en faire un morceau', text: `${title ? `« ${title} » : ${bad.message}` : bad.message.charAt(0).toUpperCase() + bad.message.slice(1)}`, no: null }); return null; }
+  if (!got.fine) await ask({ title: 'Une écoute rapide', text: tries < 2 ? 'L’écoute précise n’a pas pu se lancer : il y aura un peu plus de fausses notes. Réessaie avec une bonne connexion.' : 'Cet appareil n’est pas assez puissant pour l’écoute précise : il y aura un peu plus de fausses notes.', no: null });
+  if (!title) title = (await ask({ title: 'Comment s’appelle ce morceau ?', ok: 'Garder', no: null, input: '' })) || 'Mon morceau';
+  rec ||= { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, kind: 'ear', added: Date.now(), stats: {}, opt: {} };
+  Object.assign(rec, { title, data: bytes(got.raw) });
+  await keepPiece(rec);
+  return rec;
 }
 
 // --- trouver un morceau : où acheter le fichier d'une chanson d'aujourd'hui ---
@@ -454,7 +525,7 @@ function songPage() {
   $('song-by').textContent = info(rec) ? `${info(rec).by}, ${LEVELS[info(rec).lv].toLowerCase()}, ${clock(m.song.duration)}` : clock(m.song.duration);
   setBg($('song-bg'), rec);
   $('add-cover').hidden = !!rec.cover || rec.kind === 'ex';
-  setVersion(m.level); $('level-line').textContent = VERSIONS[m.level];
+  setVersion(m.level); $('level-line').textContent = rec.kind === 'ear' && m.level === 'full' ? 'Notes trouvées à l’écoute : quelques-unes peuvent être fausses.' : VERSIONS[m.level];
   map($('song-segs'), m, S.sel);
   $('p-title').textContent = `Passage ${S.sel + 1}`;
   const twin = p.same !== null;
@@ -563,7 +634,8 @@ function enter(run) {
   $('drill').hidden = !run.drill && !run.fun && !run.tune; $('judge').hidden = true;
   $('model').style.visibility = run.mode === 'listen' ? 'hidden' : '';
   show('practice');
-  view.mode = run.view || settings.view; view.names = run.names ?? settings.names; view.fingers = run.names ?? settings.fingers;
+  view.mode = run.view || (S.rec?.kind === 'ear' ? 'keys' : settings.view); // à l'écoute, la portée serait difficile à lire
+  view.names = run.names ?? settings.names; view.fingers = run.names ?? settings.fingers;
   view.labels = !run.concert; view.hands = run.hands; view.veil = run.drill?.veil || run.veil || 0;
   if (eng.song !== m.song || view.song !== m.song) { view.setSong(m.song); eng.load(m.song); }
   view.setScene(null);
@@ -1506,7 +1578,7 @@ async function profDo(a, ctx, close) {
     return false;
   }
   if (a.do === 'pause') { resume = null; close(); return true; }
-  if (a.do === 'import') { $('file').click(); return false; }
+  if (a.do === 'import') { openAdd(); return false; }
   if (a.do === 'shop') { resume = null; close(); await openShop(a.arg || ''); return true; }
   resume = null; close();
   if (S.run?.tune && ['resume', 'again', 'skip', 'model'].includes(a.do)) { if (a.do === 'skip') $('skip').click(); else if (a.do === 'model') { S.run.keep = true; playModel(); } else { if (a.do === 'again') eng.seek(eng.startT); toggle(); } return true; }

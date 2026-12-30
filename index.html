@@ -26,7 +26,7 @@
     <button data-v="mine"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></svg><span>À moi</span></button>
     <button id="nav-prof"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01"/></svg><span>Prof</span></button>
   </div>
-  <button class="soft" id="nav-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter une partition</button>
+  <button class="soft" id="nav-add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ajouter un morceau</button>
 </nav>
 
 <main id="home">
@@ -71,7 +71,7 @@
     <section class="card" id="keep"><h2>Mes progrès</h2><p id="keep-line">Un seul fichier contient tes partitions, tes pochettes et tes progrès. Il sert à passer d’un appareil à l’autre.</p><div class="row"><button class="soft" id="backup">Créer ma sauvegarde</button><button class="soft" id="restore">Reprendre une sauvegarde</button></div></section>
     <section class="card" id="opinion"><h2>Donner mon avis</h2><p>Quelque chose bloque, ou une idée ? Écris-&#8288;le ici, et envoie-&#8288;le à la personne qui t’a donné l’application.</p><div class="row"><button class="soft" id="opinion-go">Écrire mon avis</button></div></section>
     <section class="card" id="asks" hidden><h2>Mes demandes</h2><p>Ce que tu as demandé au prof et qu’il n’a pas encore. Copie la liste et envoie-la à la personne qui s’occupe de l’application.</p><ul id="asks-list"></ul><div class="row"><button class="soft" id="asks-copy">Copier</button><button class="plain" id="asks-clear">Effacer</button></div></section>
-    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Le micro a appris à reconnaître le piano avec ces mêmes sons, YDP Grand Piano (FreePats, Zenph Studios, CC BY 3.0), Upright Piano KW (FreePats, CC0), les notes de l’université de l’Iowa, et des bruits, des voix et des pièces enregistrés : FSD50K (CC0 et CC BY), Multilingual LibriSpeech (CC BY 4.0), RIRS Noises (Apache 2.0). Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
+    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Le micro a appris à reconnaître le piano avec ces mêmes sons, YDP Grand Piano (FreePats, Zenph Studios, CC BY 3.0), Upright Piano KW (FreePats, CC0), les notes de l’université de l’Iowa, et des bruits, des voix et des pièces enregistrés : FSD50K (CC0 et CC BY), Multilingual LibriSpeech (CC BY 4.0), RIRS Noises (Apache 2.0). Écoute d’un enregistrement : <a href="https://zenodo.org/records/4034264" target="_blank" rel="noopener">High-resolution Piano Transcription</a>, Qiuqiang Kong et ses collègues, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, converti pour le navigateur, et ONNX Runtime, MIT. Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
     <input type="file" id="file" multiple hidden>
   </div>
 </main>
@@ -150,6 +150,27 @@
 </main>
 
 <input type="file" id="photo" accept="image/*" hidden>
+
+<dialog id="add" class="sheet"><form method="dialog">
+  <h2>Ajouter un morceau</h2>
+  <div class="choices" id="adds"></div>
+  <button class="plain" value="no">Annuler</button>
+</form></dialog>
+
+<dialog id="hearing" class="sheet"><form method="dialog">
+  <h2>J’écoute le piano</h2>
+  <p>Un piano seul, sans voix ni autre instrument. Le son doit venir d’un vrai piano ou d’un autre appareil.</p>
+  <div class="heard"><i id="hearing-bar"></i><b id="hearing-time">0:00</b></div>
+  <button class="big wide" value="ok" id="hearing-ok">J’ai fini</button>
+  <button class="plain" value="no">Annuler</button>
+</form></dialog>
+
+<dialog id="writing" class="sheet"><form method="dialog">
+  <h2>J’écris les notes</h2>
+  <div class="gauge" id="writing-bar"><i></i></div>
+  <p id="writing-line" role="status"></p>
+  <button class="plain" value="no">Arrêter</button>
+</form></dialog>
 
 <dialog id="input" class="sheet"><form method="dialog">
   <h2>Comment vas-tu jouer ?</h2>

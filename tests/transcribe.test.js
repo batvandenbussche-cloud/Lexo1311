@@ -1,0 +1,72 @@
+// Un enregistrement de piano devient un morceau à jouer.
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import { agree, pulse, toScore, transcribe } from '../js/transcribe.js';
+import { cut, join, notes, pieces, total } from '../js/transcribe-fine.js';
+import { isSound, third } from '../js/recording.js';
+import { buildSong } from '../js/song.js';
+import { piece } from './piece.js';
+
+const file = fs.readFileSync(new URL('../assets/ear.bin', import.meta.url)), weights = file.buffer.slice(file.byteOffset, file.byteOffset + file.length), RATE = 48000;
+let seed = 1; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+function strike(out, at, midi, vel) {
+  const f = 440 * 2 ** ((midi - 69) / 12);
+  for (let h = 1; h < 24 && h * f < 12000; h++) {
+    const w = 2 * Math.PI * h * f * Math.sqrt(1 + 0.0004 * h * h) / RATE, a = vel * 0.3 * Math.exp(-h * (0.42 - vel * 0.25)), d = 1 / (RATE * (2.2 * 2 ** ((60 - midi) / 24) / (1 + h * 0.3))), ph = rnd() * 6.28;
+    for (let i = 0; i < RATE * 1.2 && at + i < out.length; i++) out[at + i] += a * Math.sin(w * i + ph) * Math.exp(-i * d) * Math.min(1, i / 60);
+  }
+}
+
+test('un air joué au piano est retrouvé, avec ses instants', () => {
+  const tune = [60, 62, 64, 65, 67, 65, 64, 62, 60], x = new Float32Array(RATE * 6).map(() => (rnd() * 2 - 1) * 0.0004);
+  tune.forEach((m, i) => strike(x, Math.round(RATE * (0.5 + i * 0.5)), m, 0.6));
+  const found = transcribe(x, RATE, weights);
+  assert.deepEqual(found.map((n) => n.midi), tune);
+  found.forEach((n, i) => { assert.ok(Math.abs(n.t - (0.5 + i * 0.5)) < 0.06, `note ${i} datée de ${n.t.toFixed(2)}`); assert.ok(n.end > n.t && n.vel >= 28 && n.vel <= 112); });
+});
+
+// ce que donnerait une écoute parfaite d'une interprétation qui respire
+const played = (id, secs) => buildSong(piece(id)).notes.filter((n) => n.t < secs).map((n) => ({ midi: n.midi, t: 0.7 + n.t + 0.15 * Math.sin(n.t / 5) + (rnd() - 0.5) * 0.02, end: 0.7 + n.end, vel: 70 })).sort((a, b) => a.t - b.t);
+test('les notes gardent leur place et les accords restent ensemble', () => {
+  for (const id of ['elise', 'menuet-sol', 'gymnopedie-1', 'bella-ciao']) {
+    const src = played(id, 40), raw = toScore(src), song = buildSong(raw);
+    assert.ok(song.notes.length >= src.length * 0.98, `${id} : ${song.notes.length} notes sur ${src.length}`);
+    const d0 = song.notes[0].t - src[0].t, off = src.map((n) => Math.min(...song.notes.filter((m) => m.midi === n.midi).map((m) => Math.abs(m.t - n.t - d0)))).sort((a, b) => a - b);
+    assert.ok(off[Math.floor(off.length * 0.9)] < 0.09, `${id} : écart de ${off[Math.floor(off.length * 0.9)].toFixed(3)} s`);
+    assert.ok(song.notes.every((n) => Number.isFinite(n.t) && n.end > n.t && (n.hand === 'L' || n.hand === 'R')));
+    assert.ok([3, 4].includes(raw.timesigs[0].num));
+  }
+});
+test('la pulsation avance toujours, et couvre tout le morceau', () => {
+  const src = played('bella-ciao', 40), b = pulse(src);
+  assert.ok(b[0] <= src[0].t + 0.06 && b[b.length - 1] >= src[src.length - 1].t);
+  b.forEach((t, i) => { if (i) assert.ok(t - b[i - 1] > 0.12, `${b[i - 1]} puis ${t}`); });
+});
+test('trop peu de notes : pas de morceau', () => { assert.equal(toScore([{ midi: 60, t: 0, end: 1, vel: 60 }]), null); });
+
+test('une note douteuse ne reste que si les deux oreilles l’ont entendue', () => {
+  const on = new Float32Array(200 * 88), at = Math.round((1 - (16384 / RATE - 0.115)) * 50); on[at * 88 + 60 - 21] = 0.7;
+  const n = (midi, sure) => ({ midi, t: 1, end: 2, vel: 60, sure });
+  assert.deepEqual(agree([n(60, 0.5), n(72, 0.5), n(64, 0.95)], on, RATE).map((x) => x.midi), [60, 64]);
+});
+test('les bouts se recollent sans trou, et chaque sommet donne une note', () => {
+  const x = new Float32Array(16000 * 25), P = pieces(x), T = total(x);
+  assert.ok((P - 1) * 880 < T && P * 880 >= T); assert.equal(cut(x, 0).length, 999 * 160 + 2048);
+  const parts = Array.from({ length: P }, () => ({ onset: new Float32Array(880 * 88), offset: new Float32Array(880 * 88), frame: new Float32Array(880 * 88), velocity: new Float32Array(880 * 88).fill(0.5) }));
+  // une note à cheval sur deux bouts
+  for (let d = -5; d <= 5; d++) { const t = 878 + d, p = parts[Math.floor(t / 880)]; p.onset[(t % 880) * 88 + 39] = 1 - Math.abs(d) / 6; }
+  for (let t = 878; t < 960; t++) parts[Math.floor(t / 880)].frame[(t % 880) * 88 + 39] = 0.8;
+  const [n, ...rest] = notes(join(parts, T), T);
+  assert.equal(rest.length, 0); assert.equal(n.midi, 60); assert.ok(Math.abs(n.t - 8.78) < 0.011 && Math.abs(n.end - 9.6) < 0.05, `${n.t} ${n.end}`);
+});
+test('un fichier son se reconnaît, un fichier MIDI non', () => {
+  const f = (name, type = '') => ({ name, type });
+  assert.ok(isSound(f('a.m4a')) && isSound(f('Enregistrement 3.MP3')) && isSound(f('x', 'audio/mpeg')) && isSound(f('film.mov', 'video/quicktime')) && isSound(f('sans nom'), 'ID3\u0004'));
+  assert.ok(!isSound(f('a.mid', 'audio/midi')) && !isSound(f('a.mid', 'audio/x-midi')) && !isSound(f('a.musicxml')) && !isSound(f('a.pdf', 'application/pdf')));
+});
+test('le son ralenti pour le grand réseau garde les graves et n’invente rien', () => {
+  const tone = (f) => { const y = third(new Float32Array(48000).map((_, i) => Math.sin(2 * Math.PI * f * i / 48000))); let e = 0; for (let i = 2000; i < 14000; i++) e += y[i] * y[i]; return Math.sqrt(2 * e / 12000); };
+  for (const f of [27.5, 440, 4186]) assert.ok(Math.abs(tone(f) - 1) < 0.01, `${f} Hz : ${tone(f)}`);
+  for (const f of [9500, 12000, 16000]) assert.ok(tone(f) < 0.005, `${f} Hz : ${tone(f)}`);
+});

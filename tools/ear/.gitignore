@@ -1,0 +1,11 @@
+# les sons, les poids intermédiaires et les mesures restent sur la machine
+dl/
+data/
+run/
+venv/
+__pycache__/
+js/ep/
+js/vie*/
+js/*.json
+js/*.bin
+js/p.*

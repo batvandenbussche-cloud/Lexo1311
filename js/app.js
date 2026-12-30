@@ -2,7 +2,8 @@ import { parseMidi } from './midi-file.js';
 import { parseMusicXml } from './musicxml.js';
 import { buildSong, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
-import { MidiInput, MicInput, midiSupported } from './inputs.js';
+import { MidiInput, MicInput, micTrouble, midiSupported } from './inputs.js';
+import { Pitch, fromC, pitchText } from './listen.js';
 import { Engine } from './engine.js';
 import { View } from './view.js';
 import { Coach, Drill, STEPS, GOAL, VEILS, fluency, learntIn, weakSpot } from './coach.js';
@@ -65,11 +66,13 @@ function hush() { $('say').classList.remove('on'); }
 // le temps de lire une consigne avant que ça démarre ; avec la voix, on attend de toute façon qu'elle ait fini
 const reading = (t, min = 1200) => (settings.voice ? min : Math.max(min, Math.min(7000, 900 + 42 * t.length)));
 function sheet(d) { if (d.open) d.close('no'); d.returnValue = 'no'; d.showModal(); return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue), { once: true })); }
-async function ask({ title, text = '', ok = 'D’accord', no = 'Annuler', input }) {
+async function ask({ title, text = '', ok = 'D’accord', no = 'Annuler', alt = '', input }) {
   $('a-title').textContent = title; $('a-text').textContent = text; $('a-ok').textContent = ok;
-  $('a-no').hidden = !no; $('a-no').textContent = no || '';
+  $('a-no').hidden = !no; $('a-no').textContent = no || ''; $('a-alt').hidden = !alt; $('a-alt').textContent = alt;
   $('a-input').hidden = input === undefined; $('a-input').value = input ?? '';
-  return (await sheet($('ask'))) === 'ok' ? (input === undefined ? true : $('a-input').value.trim()) : null;
+  const said = await sheet($('ask'));
+  if (said === 'alt') return 'alt';
+  return said === 'ok' ? (input === undefined ? true : $('a-input').value.trim()) : null;
 }
 function seg(id, value, on) {
   const set = (v) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === v); };
@@ -1190,7 +1193,22 @@ $('result').addEventListener('cancel', (e) => { e.preventDefault(); stopAuto(); 
 const touch = new Map();
 let checking = false;
 // pendant l'exercice, seule la bonne note compte : le nom des autres sons n'aide pas, et se trompe quand on parle
-const mic = new MicInput(piano, () => (course.asking ? course.expected() : eng.expected()), (m, late) => { awake(); if (course.asking) course.note(m, false, 'mic'); else eng.noteOn(m, 'mic', late); }, (m) => { if (checking) heardIt(m); else if (course.asking) course.note(m, false, 'mic'); });
+const mic = new MicInput(piano, () => (course.asking ? course.expected() : eng.expected()), (m, late) => { awake(); pitch.right(); if (course.asking) course.note(m, false, 'mic'); else eng.noteOn(m, 'mic', late); }, (m) => { if (checking) { heardIt(m); return; } if (offKey(m)) return; if (course.asking) course.note(m, false, 'mic'); });
+// un vieux piano est parfois accordé un demi-ton plus bas : la touche d'à côté répond toujours. On le propose, et tout suit, le micro comme le son de l'application
+const pitch = new Pitch();
+function setShift(d) { settings.shift = ((d + 18) % 12) - 6; saveSettings(); pitch.reset(); showSource(); }
+function offKey(got) {
+  const e = $('ask').open ? [] : course.asking ? course.expected() : eng.playing && eng.opt.mode === 'learn' ? eng.expected() : [];
+  if (!e.length || e.some((m) => m % 12 !== e[0] % 12)) return false;
+  const want = e.reduce((a, b) => (Math.abs(b - got) < Math.abs(a - got) ? b : a)), d = pitch.other(want, got);
+  if (!d) return false;
+  const all = (settings.shift || 0) + d, a = nameFr(spell(want)), b = nameFr(spell(got));
+  ask({
+    title: all ? `Ton piano est-il accordé plus ${all < 0 ? 'bas' : 'haut'} ?` : 'Est-ce un autre piano ?', ok: 'Oui, adapte-toi', no: 'Non, ce n’était pas la bonne touche',
+    text: `Je demande un ${a}, et j’entends un ${b} à chaque fois. Si tu joues bien le ${a}, ton piano sonne ${all ? `${pitchText(all)} que la partition` : 'maintenant à la hauteur normale'}, et je peux m’y adapter.`,
+  }).then((ok) => { if (ok) { setShift(all); say('C’est réglé. Rejoue la note.'); } else pitch.right(); });
+  return true;
+}
 let plugged = 0, unplugged = false;
 const midi = new MidiInput((n, v) => { awake(); if (checking) { heardIt(n); return; } if (course.asking) { course.note(n, true, 'midi'); return; } eng.noteOn(n, 'midi', 0, v); }, (n) => { eng.noteOff(n); course.off(n); }, (names) => {
   if (!names.length) eng.pedal(false); // plus de piano : sa pédale ne compte plus
@@ -1199,14 +1217,30 @@ const midi = new MidiInput((n, v) => { awake(); if (checking) { heardIt(n); retu
   plugged = names.length; showSource(); course.plug(names);
   if (checking === 'cable') cableLine();
 }, (on) => eng.pedal(on));
-function heardIt(n) { $('heard-note').textContent = nameFr(spell(n)); $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; $('heard').style.setProperty('--v', '100%'); }
+function heardIt(n) {
+  if (probe.tune) { probe.tune = false; setShift((settings.shift || 0) + fromC(n)); n -= fromC(n); probe.word = settings.shift ? `C’est réglé : ton piano sonne ${pitchText(settings.shift)}, j’en tiens compte.` : 'C’était bien un Do. Ton piano est accordé comme il faut.'; } else probe.word = '';
+  $('heard-note').textContent = nameFr(spell(n)); $('heard').style.setProperty('--v', '100%');
+  if (checking === 'cable') $('check-line').textContent = 'Je t’entends bien. Essaie une autre note, ou continue.'; else { probe.note = n; probe.force = probe.now; micLine(); }
+}
+// le test du micro parle clair : trop faible, du bruit sans note, ou tout va bien
+let probe = {};
+function micLine() {
+  if (checking !== 'mic') return;
+  probe.now = Math.max(mic.level, (probe.now || 0) * 0.93); probe.top = Math.max(probe.top || 0, mic.level);
+  $('check-do').hidden = !probe.note || !!probe.tune;
+  const line = probe.tune ? 'Joue un Do, n’importe lequel.' : probe.word || (probe.note ? (probe.force < 0.004 ? 'Je t’entends, mais tout bas. Rapproche l’appareil, ce sera plus sûr.' : `Je t’entends bien${mic.noisy ? ', même avec le bruit autour' : ''}. Essaie une autre note, ou continue.`)
+    : performance.now() - probe.t < 6000 ? 'J’écoute…' : probe.top < 0.002 ? 'Je n’entends presque rien. Rapproche l’appareil et monte le son du piano.' : 'J’entends du son, mais pas encore une note. Joue une seule touche, bien franchement.');
+  if ($('check-line').textContent !== line) $('check-line').textContent = line;
+}
 async function checkNote(cable) {
   checking = cable ? 'cable' : 'mic'; $('heard-note').textContent = '…'; $('heard').style.setProperty('--v', '0%');
-  $('check-blue').hidden = !(cable && window.midiweb?.bluetoothMIDIAvailable);
+  $('check-blue').hidden = !(cable && window.midiweb?.bluetoothMIDIAvailable); $('check-do').hidden = true;
   $('check-line').textContent = 'J’écoute…';
-  $('check-how').textContent = 'Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.';
+  $('check-how').textContent = 'Pose l’appareil sur le piano ou juste à côté. Un piano numérique doit jouer par ses haut-⁠parleurs, pas au casque.';
   if (cable) cableLine();
-  await sheet($('check')); checking = false;
+  probe = { t: performance.now() };
+  const live = cable ? 0 : setInterval(micLine, 60);
+  await sheet($('check')); checking = false; clearInterval(live);
 }
 // l'état du câble, en direct : on voit tout de suite si le piano arrive
 function cableLine() {
@@ -1215,12 +1249,15 @@ function cableLine() {
   $('check-line').textContent = on ? `${on} est branché. J’attends une note…` : 'Aucun piano pour l’instant.';
 }
 $('check-blue').onclick = () => { window.midiweb?.openBluetoothMIDI?.(); };
+$('check-do').onclick = () => { probe.tune = true; $('heard-note').textContent = 'Do ?'; $('heard').style.setProperty('--v', '0%'); micLine(); };
 function stopMic() { mic.stop(); showSource(); }
 // le micro s'est coupé tout seul : il se relance, et on ne parle que si ça ne suffit pas
 const LOST = 'Le micro s’est coupé. Touche l’écran pour le relancer.';
 mic.onLost = () => { if (!$('practice').hidden) say(LOST, 60000); };
 mic.deaf = () => speaking() || course.busy;
 mic.since = () => (course.asking ? course.since : eng.playing ? eng.since : -9);
+mic.done = () => (course.asking ? [] : eng.done);
+mic.onAgain = () => { if (!course.asking) eng.again(); };
 mic.onBack = () => { if ($('say').textContent === LOST) hush(); };
 addEventListener('pointerup', () => { if (mic.on && mic.tries > 0) { if (piano.stuck) piano.open(); else piano.ctx.resume().catch(() => {}); mic.revive(true); } });
 // le son s'est arrêté (choix d'un fichier, appel, autre application) : le premier toucher le remet, où qu'il soit
@@ -1235,6 +1272,7 @@ const SOURCES = {
 };
 function showSource() {
   const s = settings.source || 'mic', live = (s === 'mic' && mic.on) || (s === 'midi' && midi.names.length > 0);
+  mic.shift = settings.shift || 0; piano.shift = s === 'mic' ? mic.shift : 0;
   $('source-ico').setAttribute('d', ICON[s]); $('source-name').textContent = SOURCES[s][3];
   $('source').classList.toggle('live', live);
   $('source').setAttribute('aria-label', `Façon de jouer : ${SOURCES[s][0]}`);
@@ -1267,14 +1305,17 @@ function noCable() {
 async function openSource() {
   const s = settings.source;
   eng.opt.input = s === 'self' ? 'touch' : s;
-  if (s === 'mic' && !mic.on) {
+  while (s === 'mic' && !mic.on) {
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotAllowedError');
+      if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NoMic');
       await mic.start();
     } catch (e) {
-      const go = await ask({ title: e.name === 'NotFoundError' ? 'Aucun micro trouvé' : 'Le micro est bloqué', text: 'Autorise-le si le navigateur te le demande. Dans l’application Claude, il reste bloqué : ouvre alors cette page dans Safari ou Chrome. En attendant, tu peux jouer sans que je t’écoute : la partition défile, et tu dis toi-même si c’était bien.', ok: 'Jouer sans écoute', no: 'Annuler' });
-      if (!go) return false;
+      // on dit ce qui bloque et quoi faire, et on peut réessayer sans quitter
+      const said = await ask({ ...micTrouble(e.name, { apple: isApple, midiweb: !!window.midiweb }), ok: 'Réessayer', alt: 'Jouer sans écoute' });
+      if (said === true) continue;
+      if (!said) return false;
       settings.source = 'self'; eng.opt.input = 'touch'; unveil(); showDrill();
+      break;
     }
   }
   if (s === 'midi') {
@@ -1499,7 +1540,7 @@ function opinionNow() {
   return {
     title: rec?.title, level: rec?.opt.level, pct: rec?.pct, passage: p && p.i + 1, of: m?.coach.passages.length, measure: run && !gym && eng.song ? eng.song.measureAt(eng.song.toBeat(Math.max(0, eng.pos))) + 1 : 0,
     step: course.on ? course.where : gym ? 'petit exercice' : run && ((m && stepInfo(m.coach, run.step)?.name) || (run.whole ? 'morceau en entier' : run.free ? 'jeu libre' : '')), hand: run?.drill?.hand || '', weak: m ? m.coach.weak().map((w) => ({ m: w.spot.m + 1, hand: w.spot.hand })) : [],
-    source: settings.source, noise: (mic.det?.fuss || 0) > 1, device: device(navigator.userAgent, navigator.maxTouchPoints, !!window.midiweb),
+    source: settings.source, noise: mic.noisy, ear: mic.how, device: device(navigator.userAgent, navigator.maxTouchPoints, !!window.midiweb),
   };
 }
 async function opinion() {

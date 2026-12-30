@@ -244,7 +244,7 @@ export class Engine {
     const s = this.steps[this.stepIdx], prev = this.steps[this.stepIdx - 1], r = this.opt.rate;
     // au micro, un accord est validé même si une de ses notes se fond dans les autres (gros accord, octave)
     const left = this.need.size, played = s && left && left < s.notes.length;
-    if (played && this.opt.input === 'mic' && now - this.heardAt > 0.3 && (left <= s.notes.length / 3 || (left === 1 && s.notes.some((n) => !this.need.has(n.midi) && ECHO.includes(Math.abs(n.midi - [...this.need][0])))))) {
+    if (played && this.opt.input === 'mic' && now - this.heardAt > 0.3 && (left <= s.notes.length / 3 || (left <= s.notes.length / 2 && [...this.need].every((m) => s.notes.some((n) => !this.need.has(n.midi) && ECHO.includes(Math.abs(n.midi - m))))))) {
       for (const n of s.notes) this.state.set(n.id, 'hit');
       this.nextStep(s);
       return;
@@ -351,6 +351,10 @@ export class Engine {
 
   // la touche ratée appartient à la main qui joue le plus près
   blame(s, midi) { let b = null; for (const n of s.notes) if (this.need.has(n.midi) && (!b || Math.abs(n.midi - midi) < Math.abs(b.midi - midi))) b = n; const h = (b || s.notes[0]).hand; this.tried.set(h, (this.tried.get(h) || 0) + 1); }
+  // au micro : les notes de l'accord demandé déjà reconnues
+  get done() { const s = this.steps?.[this.stepIdx]; return s && this.playing && this.opt.mode === 'learn' && this.opt.tap === null && this.need.size && this.need.size < s.notes.length ? s.notes.map((n) => n.midi).filter((m) => !this.need.has(m)) : []; }
+  // au micro : l'accord vient d'être rejoué en entier. S'il n'en manque que la moitié ou moins, on n'insiste pas
+  again() { const s = this.steps[this.stepIdx]; if (!this.done.length || this.need.size > s.notes.length / 2) return; for (const n of s.notes) this.state.set(n.id, 'hit'); this.nextStep(s); }
   // au micro : une autre note que celle attendue, sans certitude
   doubt(midi) { const s = this.steps[this.stepIdx]; if (!s || !this.playing || this.opt.mode !== 'learn' || this.stepDoubt >= 2) return; this.stepDoubt++; this.blame(s, midi); }
 

@@ -19,7 +19,7 @@ Application web gratuite pour travailler le piano avec ses propres partitions.
 - **Retenir** : chaque passage appris revient le lendemain, puis après 3, 7, 14, 30 et 60 jours (trois révisions par jour au plus). Tous les quatre passages, on les joue d'un trait avant le morceau entier
 - **Voir ses progrès** : une case se remplit par passage appris
 - **Jouer librement** : vitesse, mains séparées, boucle, trois versions (facile, moyenne, complète)
-- Écoute du piano **au micro** (iPad, piano acoustique) ou **par câble MIDI** : Chrome ou Edge sur ordinateur et Android ; sur iPad et iPhone, Safari ne le permet pas, il faut ouvrir le site dans un navigateur MIDI comme [MIDIWeb Browser](https://apps.apple.com/app/midiweb-browser/id6757226617)
+- Écoute du piano **au micro** (iPad, piano acoustique), sur l'appareil, sans rien envoyer : une petite oreille entraînée sur de vrais pianos, avec la télé, des voix ou l'eau qui coule autour, ou **par câble MIDI** : Chrome ou Edge sur ordinateur et Android ; sur iPad et iPhone, Safari ne le permet pas, il faut ouvrir le site dans un navigateur MIDI comme [MIDIWeb Browser](https://apps.apple.com/app/midiweb-browser/id6757226617)
 
 Les partitions et les progrès restent sur l'appareil (ou dans l'espace privé de la personne quand la page est ouverte sur claude.ai).
 Ce dépôt est public : n'y ajoutez pas de partitions achetées.
@@ -39,7 +39,11 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | --- | --- |
 | `js/midi-file.js`, `js/musicxml.js` | lecture des partitions |
 | `js/song.js` | mains (croisements compris), mesures, tempo, niveaux |
-| `js/dsp.js` | reconnaissance des notes au micro |
+| `js/ear.js`, `js/ear-worker.js`, `assets/ear.bin` | l'oreille du micro : un petit réseau de neurones (23 000 poids) qui dit, toutes les 20 ms, quelles touches viennent d'être frappées. Il s'accorde tout seul aux pianos un peu faux |
+| `js/listen.js` | ce que l'application décide de ce que l'oreille entend : une frappe par note, pas de note inventée |
+| `js/inputs.js` | le câble MIDI et le micro |
+| `js/dsp.js` | l'ancienne reconnaissance, gardée pour les appareils trop lents |
+| `tools/ear` | l'entraînement de l'oreille : préparation des sons, réseau, mesures |
 | `js/engine.js` | modes de jeu et score |
 | `js/lessons.js`, `js/course.js`, `js/lesson.js`, `js/lesson-art.js` | le cours pour débuter : son contenu, ses règles (tout testé), son écran, ses dessins |
 | `js/prof.js` | le prof : explications, compréhension des messages |
@@ -62,6 +66,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 ## Crédits
 
 - Sons : Salamander Grand Piano V3, Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), convertis en MP3 et raccourcis
+- Oreille du micro : entraînée avec Salamander Grand Piano et [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (FreePats, Zenph Studios), CC BY 3.0 ; [Upright Piano KW](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (FreePats), CC0 ; [notes de piano de l'université de l'Iowa](https://theremin.music.uiowa.edu/MISpiano.html) ; bruits de [FSD50K](https://zenodo.org/records/4060432), extraits CC0 et CC BY seulement ; voix de [Multilingual LibriSpeech](https://www.openslr.org/94/), CC BY 4.0 ; acoustique de pièces de [RIRS Noises](https://www.openslr.org/28/), Apache 2.0. Vérifiée avec un piano qu'elle n'a jamais entendu : K18 Upright Piano, Rudi Fiasco, CC BY 4.0. Aucun de ces enregistrements n'est dans l'application
 - Polices : Bravura (Steinberg, réduite aux signes utilisés), Gabarito, Figtree et Bodoni Moda, [SIL Open Font License 1.1](https://openfontlicense.org)
 - Voix : [Piper](https://github.com/OHF-Voice/piper1-gpl), voix `fr_FR-siwis-medium`, corpus [SIWIS](https://datashare.is.ed.ac.uk/handle/10283/2353), CC BY 4.0
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.

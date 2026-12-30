@@ -6,7 +6,7 @@ const STUCK = 0.3;
 const soon = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Piano {
-  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 1.5; this.base = this.last = 0; this.beat = { at: -1, now: 0 }; }
+  constructor() { this.ctx = null; this.buf = new Map(); this.voices = new Set(); this.volume = 1.5; this.shift = 0; this.base = this.last = 0; this.beat = { at: -1, now: 0 }; }
 
   // à appeler depuis un geste de l'utilisateur
   async start() {
@@ -99,6 +99,7 @@ export class Piano {
   note(midi, vel = 80, when = 0, dur = 1) {
     // son arrêté : des notes posées maintenant sonneraient toutes d'un coup à son retour
     if (!this.ctx || this.stuck) return null;
+    midi += this.shift; // un piano accordé plus bas : l'application joue avec lui, pas à côté
     const ctx = this.ctx, t = Math.max(when - this.base, ctx.currentTime), g = ctx.createGain();
     const amp = 0.3 + 0.7 * (vel / 127) ** 1.2;
     let k = null;

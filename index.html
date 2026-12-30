@@ -71,7 +71,7 @@
     <section class="card" id="asks" hidden><h2>Mes demandes</h2><p>Ce que tu as demandé au prof et qu’il n’a pas encore. Copie la liste et envoie-la à la personne qui s’occupe de l’application.</p><ul id="asks-list"></ul><div class="row"><button class="soft" id="asks-copy">Copier</button><button class="plain" id="asks-clear">Effacer</button></div></section>
     <details><summary>Où trouver un fichier MIDI ?</summary>
       <p>L’application lit le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) d’une partition, pas le PDF. Sur MuseScore, ouvre la partition, touche Télécharger et choisis MIDI. Sur téléphone, le fichier arrive dans Fichiers, dossier Téléchargements. Reviens ici et touche Ajouter. Sur ordinateur, tu peux aussi glisser le fichier dans la page.</p></details>
-    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project, ASAP Dataset et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
+    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Le micro a appris à reconnaître le piano avec ces mêmes sons, YDP Grand Piano (FreePats, Zenph Studios, CC BY 3.0), Upright Piano KW (FreePats, CC0), les notes de l’université de l’Iowa, et des bruits, des voix et des pièces enregistrés : FSD50K (CC0 et CC BY), Multilingual LibriSpeech (CC BY 4.0), RIRS Noises (Apache 2.0). Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
     <input type="file" id="file" multiple hidden>
   </div>
 </main>
@@ -159,10 +159,11 @@
 
 <dialog id="check" class="sheet"><form method="dialog">
   <h2>Joue une note sur ton piano</h2>
-  <p id="check-how">Pose l’appareil sur le piano ou juste à côté. Je dois reconnaître la note.</p>
+  <p id="check-how">Pose l’appareil sur le piano ou juste à côté. Un piano numérique doit jouer par ses haut-&#8288;parleurs, pas au casque.</p>
   <div class="heard" id="heard" role="status"><i id="heard-bar"></i><b id="heard-note">…</b></div>
   <p id="check-line">J’écoute…</p>
   <button class="soft" type="button" id="check-blue" hidden>Relier en Bluetooth</button>
+  <button class="soft" type="button" id="check-do" hidden>Ce n’est pas la touche que j’ai jouée</button>
   <button class="big wide" value="ok" id="check-ok">Continuer</button>
 </form></dialog>
 
@@ -248,7 +249,7 @@
 <dialog id="ask" class="sheet"><form method="dialog">
   <h2 id="a-title"></h2><p id="a-text"></p>
   <input id="a-input" type="text" aria-label="Nouveau nom" hidden>
-  <div class="stack"><button class="big wide" id="a-ok" value="ok"></button><button class="plain" id="a-no" value="no">Annuler</button></div>
+  <div class="stack"><button class="big wide" id="a-ok" value="ok"></button><button class="plain" id="a-alt" value="alt" hidden></button><button class="plain" id="a-no" value="no">Annuler</button></div>
 </form></dialog>
 
 <script type="module" src="js/app.js"></script>

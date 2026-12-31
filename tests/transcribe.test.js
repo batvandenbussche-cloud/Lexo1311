@@ -94,6 +94,8 @@ test('à l’écoute, un morceau écrit d’après un son garde le toucher et le
   assert.equal(up[3].beat, low[3].beat, 'à l’écran, un seul accord');
   const played = [], piano = { time: 0, start: async () => {}, note: (m, v, t, d, amp) => { played.push({ m, t, amp }); }, stopAll() {}, click() {} }, eng = new Engine(piano);
   eng.load(song); eng.set({ mode: 'listen' });
+  // ce qui sonne allume aussi les touches : la main, la fin et le numéro de chaque note restent connus
+  assert.ok(eng.sound.every((n) => n.end > n.t && n.id !== undefined && (n.hand === 'R' || n.hand === 'L')));
   assert.equal(eng.sound.length, song.notes.length); assert.ok(eng.sound.every((n, i, l) => !i || n.t >= l[i - 1].t));
   const a = eng.sound.filter((n) => n.midi === 76)[3], b = eng.sound.filter((n) => n.midi === 52)[3]; assert.ok(b.t - a.t > 0.015 && b.t - a.t < 0.045, `${b.t - a.t}`);
 });

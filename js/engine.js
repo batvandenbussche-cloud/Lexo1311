@@ -12,7 +12,7 @@ const ECHO = [0, 12, 19, 24, 28, 31];
 const HELP = 3.5;  // sans aide : après tant de secondes de blocage, la note revient à l'écran, elle seule
 
 // un morceau écrit à l'écoute : le son garde les instants du pianiste, l'écran montre la mesure
-const asHeard = (l, from) => (l.some((n) => n.at !== undefined) ? l.map((n) => (n.at === undefined ? n : { midi: n.midi, vel: n.vel, amp: n.amp, t: Math.max(from, n.at), ring: n.at + n.ring - n.t })).sort((a, b) => a.t - b.t) : l);
+const asHeard = (l, from) => (l.some((n) => n.at !== undefined) ? l.map((n) => (n.at === undefined ? n : { ...n, t: Math.max(from, n.at), end: n.at + n.end - n.t, ring: n.at + n.ring - n.t })).sort((a, b) => a.t - b.t) : l);
 
 export class Engine {
   constructor(piano, on = {}) {

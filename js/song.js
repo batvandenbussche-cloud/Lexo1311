@@ -125,25 +125,37 @@ function lift(notes) {
   }
   return notes;
 }
-// Alléger : toute la mélodie, les basses, et entre les deux un accompagnement régulier, sans les répétitions rapides qu'un arrangement
-// pour virtuose empile. Le morceau reste reconnaissable, et il tient dans deux mains
-function lighten(notes) {
-  const G = chordsOf(notes), top = G.map((g) => g.all[g.all.length - 1].midi), last = new Map(), out = [];
-  let low = -9, voice = null;
-  G.forEach((g, i) => {
-    let high = 0; for (let d = -1; d <= 1; d += 2) for (let k = i + d; G[k] && Math.abs(G[k].beat - g.beat) < 0.8; k += d) high = Math.max(high, top[k]);
-    const sung = top[i] >= 60 && top[i] >= high - 7, even = Math.abs(g.beat * 2 - Math.round(g.beat * 2)) < 0.06, keep = [];
-    g.all.forEach((n, x) => {
-      // une note du milieu qui tremble pendant que la mélodie se tait n'est pas la mélodie
-      const lead = sung && x === g.all.length - 1 && (!voice || g.beat - voice.beat > 0.2 || (n.midi !== voice.midi && n.midi > 71)) && g.beat - (last.get(n.midi) ?? -9) > 0.2, bass = x === 0 && n.midi < 52 && g.beat - low > 0.45;
-      if (bass) low = g.beat;
-      if (lead) voice = { beat: g.beat, midi: n.midi };
-      if (lead || bass || (even && g.beat - (last.get(n.midi) ?? -9) > 0.7)) { keep.push(n); last.set(n.midi, g.beat); }
-    });
-    // au plus une basse, une note au milieu et la mélodie, doublée à l'octave si le pianiste la double
-    while (keep.length > 4) { const mid = keep.slice(1, -1).sort((a, b) => a.vel - b.vel)[0]; keep.splice(keep.indexOf(mid), 1); }
-    out.push(...keep);
-  });
+// Alléger un morceau entendu, main par main : ce qui compte n'est pas le nombre de notes, mais ce qu'une main peut faire à cette allure.
+// Tout l'air reste, toutes les basses aussi. L'accompagnement suit la même règle tant que l'allure ne change pas : il ne disparaît jamais par endroits
+const LIGHT = { medium: { R: 0.13, L: 0.285, two: 0.24, three: 0.55 }, easy: { R: 0.22, L: 0.5, two: 0.9, three: 9 } };
+function lighten(notes, toSec, level) {
+  const K = LIGHT[level], out = [], sec = new Map(notes.map((n) => [n, toSec(n.beat)]));
+  const lows = notes.filter((n) => n.midi < 55), deep = (n) => n.midi < 55 && !lows.some((o) => o.midi < n.midi - 2 && Math.abs(sec.get(o) - sec.get(n)) < 0.35);
+  const right = notes.filter((n) => n.hand === 'R'), hits = notes.filter((n) => n.hand === 'L' && deep(n)).map((n) => sec.get(n));
+  for (const hand of ['R', 'L']) {
+    const G = []; for (const n of notes) if (n.hand === hand) { const t = sec.get(n), g = G[G.length - 1]; if (g && t - g.t < 0.045) g.all.push(n); else G.push({ t, all: [n] }); }
+    for (const g of G) g.high = Math.max(...g.all.map((n) => n.midi));
+    // l'allure de cette main autour de chaque attaque
+    G.forEach((g, i) => { const d = []; for (let k = i - 6; k < i + 6; k++) if (G[k] && G[k + 1] && Math.abs(G[k].t - g.t) < 1.6) d.push(G[k + 1].t - G[k].t); g.pace = d.length ? d.sort((x, y) => x - y)[d.length >> 1] : 1; });
+    let last = null, twice = -9; const struck = new Map();
+    for (const g of G) {
+      // l'air passe parfois à la main gauche, quand la droite se tait
+      const sings = hand === 'L' && !right.some((n) => Math.abs(sec.get(n) - g.t) < 0.45) && g.high >= 60, s = g.all.sort((x, y) => (hand === 'R' || sings ? y.midi - x.midi : x.midi - y.midi)), key = s[0], bass = hand === 'L' ? deep(key) : hits.some((t) => Math.abs(t - g.t) < 0.05), gap = last ? g.t - last.t : 9;
+      // trop vite pour cette main : une attaque sur deux, ou sur trois, sauf les vraies basses. L'allure est celle de tout le passage, donc rien ne va et vient
+      const skip = Math.ceil(K[hand] / g.pace - 1e-6), wait = skip > 1 ? (skip - 0.5) * g.pace : 0.6 * Math.min(g.pace, K[hand] * 1.2);
+      if (gap < wait && !(hand === 'L' && bass && !last.bass && gap > 0.12)) continue;
+      // sous l'air, une note de remplissage trop loin pour revenir à temps
+      if (hand === 'R' && G.some((o) => Math.abs(o.t - g.t) < 0.36 && Math.abs(o.t - g.t) > 0.05 && o.high > key.midi + 12)) continue;
+      // une même touche qui tremble plus vite qu'un doigt
+      if (g.t - (struck.get(key.midi) ?? -9) < 0.2) continue;
+      const room = g.pace >= K.three ? 3 : g.pace >= K.two || (bass && g.t - twice > 0.55 && level !== 'easy') ? 2 : 1, more = s.slice(1).filter((n) => Math.abs(n.midi - key.midi) <= 12 && Math.abs(n.midi - key.midi) > 2).sort((x, y) => y.vel - x.vel).slice(0, room - 1);
+      if (more.length) twice = g.t;
+      // une basse doublée à l'octave : la plus forte des deux suffit, sauf quand la main a le temps
+      if (hand === 'L' && more.length && more[0].midi - key.midi === 12 && room < 3) { out.push(more[0].vel > key.vel ? more[0] : key); struck.set(key.midi, g.t); last = { t: g.t, bass }; continue; }
+      for (const n of [key, ...more]) { out.push(n); struck.set(n.midi, g.t); }
+      last = { t: g.t, bass };
+    }
+  }
   return out;
 }
 
@@ -182,8 +194,8 @@ function simplify(notes, level) {
   return keep.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
 }
 
-// plus de six notes par seconde : trop chargé pour apprendre, la version allégée s'ouvre d'abord
-export const crowded = (raw) => { const s = buildSong({ ...raw, heard: true }); return s.notes.length > 40 && s.notes.length / Math.max(1, s.notes[s.notes.length - 1].t - s.notes[0].t) > 6; };
+// plus de 4,5 notes par seconde : trop chargé pour apprendre, la version allégée s'ouvre d'abord
+export const crowded = (raw) => { const s = buildSong({ ...raw, heard: true }); return s.notes.length > 40 && s.notes.length / Math.max(1, s.notes[s.notes.length - 1].t - s.notes[0].t) > 4.5; };
 
 export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {}) {
   // carte des tempos
@@ -202,8 +214,8 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     const h = hands[i] ?? 'none';
     if (h === 'none') return;
     let copy = tr.notes.map((n) => ({ ...n, hand: h }));
-    if (raw.heard && level !== 'full') copy = lighten(copy.sort((a, b) => a.beat - b.beat || a.midi - b.midi));
     if (h === 'auto') splitHands(copy);
+    if (raw.heard && level !== 'full') copy = lighten(copy.sort((a, b) => a.beat - b.beat || a.midi - b.midi), toSec, level);
     notes.push(...copy);
   });
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
@@ -240,7 +252,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     const last = part.length ? part[part.length - 1].beat : 0, low = Math.min(...part.filter((n) => n.beat >= last - 2).map((n) => n.midi));
     if ((((low - 9 - measures[a].fifths * 7) % 12) + 12) % 12 === 0) for (let m = a; m < b; m++) minor.add(m);
   }
-  notes = simplify(notes, level);
+  if (!raw.heard) notes = simplify(notes, level);
   if (raw.heard) { if (level !== 'full') notes = near(notes); lift(notes); }
   notes.forEach((n, id) => {
     n.id = id;

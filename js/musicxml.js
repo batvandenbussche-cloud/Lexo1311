@@ -24,7 +24,7 @@ async function unzipScore(buffer) {
 }
 
 // Ordre de lecture des mesures, reprises et fins 1/2 comprises.
-function unroll(ms) {
+export function unroll(ms) {
   const order = [];
   let start = 0, pass = 1, i = 0;
   while (i < ms.length && order.length < 5000) {

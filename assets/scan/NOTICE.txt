@@ -1,0 +1,8 @@
+Fichiers de ce dossier, tous sous licence Apache 2.0 (texte dans LICENCE.txt)
+
+regard.onnx, juge.onnx, signes.json
+  Copyright 2026 KobiMusic. Poids « copista-2m » (kobimusic/copista-2m), convertis de PyTorch en ONNX pour MusicOCR.
+  This product includes software developed by KobiMusic (https://kobi.music): copisteria, https://github.com/kobimusic/copisteria
+
+pdf.min.mjs, pdf.worker.min.mjs
+  Copyright 2024 Mozilla Foundation. PDF.js 4.10.38, sans modification. https://mozilla.github.io/pdf.js/

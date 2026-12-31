@@ -72,7 +72,7 @@
     <section class="card" id="keep"><h2>Mes progrès</h2><p id="keep-line">Un seul fichier contient tes partitions, tes pochettes et tes progrès. Il sert à passer d’un appareil à l’autre.</p><div class="row"><button class="soft" id="backup">Créer ma sauvegarde</button><button class="soft" id="restore">Reprendre une sauvegarde</button></div></section>
     <section class="card" id="opinion"><h2>Donner mon avis</h2><p>Quelque chose bloque, ou une idée ? Écris-&#8288;le ici, et envoie-&#8288;le à la personne qui t’a donné l’application.</p><div class="row"><button class="soft" id="opinion-go">Écrire mon avis</button></div></section>
     <section class="card" id="asks" hidden><h2>Mes demandes</h2><p>Ce que tu as demandé au prof et qu’il n’a pas encore. Copie la liste et envoie-la à la personne qui s’occupe de l’application.</p><ul id="asks-list"></ul><div class="row"><button class="soft" id="asks-copy">Copier</button><button class="plain" id="asks-clear">Effacer</button></div></section>
-    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Le micro a appris à reconnaître le piano avec ces mêmes sons, YDP Grand Piano (FreePats, Zenph Studios, CC BY 3.0), Upright Piano KW (FreePats, CC0), les notes de l’université de l’Iowa, et des bruits, des voix et des pièces enregistrés : FSD50K (CC0 et CC BY), Multilingual LibriSpeech (CC BY 4.0), RIRS Noises (Apache 2.0). Écoute d’un enregistrement : <a href="https://zenodo.org/records/4034264" target="_blank" rel="noopener">High-resolution Piano Transcription</a>, Qiuqiang Kong et ses collègues, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, converti pour le navigateur, et ONNX Runtime, MIT. Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
+    <details><summary>Crédits</summary><p>Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0. Le micro a appris à reconnaître le piano avec ces mêmes sons, YDP Grand Piano (FreePats, Zenph Studios, CC BY 3.0), Upright Piano KW (FreePats, CC0), les notes de l’université de l’Iowa, et des bruits, des voix et des pièces enregistrés : FSD50K (CC0 et CC BY), Multilingual LibriSpeech (CC BY 4.0), RIRS Noises (Apache 2.0). Écoute d’un enregistrement : <a href="https://zenodo.org/records/4034264" target="_blank" rel="noopener">High-resolution Piano Transcription</a>, Qiuqiang Kong et ses collègues, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, converti pour le navigateur, et ONNX Runtime, MIT. Lecture des partitions : <a href="https://github.com/kobimusic/copisteria" target="_blank" rel="noopener">copista</a>, KobiMusic, converti par MusicOCR, et <a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener">PDF.js</a>, Mozilla, tous deux sous <a href="assets/scan/LICENCE.txt" target="_blank" rel="noopener">licence Apache 2.0</a>. Voix : Piper, corpus SIWIS, CC BY 4.0. Notation : Bravura, OFL. Titres : Bodoni Moda, OFL. Partitions : Mutopia Project et MuseScore, détail ci-dessous. Musiques de Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>) sous licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0</a>, adaptées pour l’application. Peintures : Art Institute of Chicago, domaine public.</p><ul id="credits"></ul></details>
     <input type="file" id="file" multiple hidden>
   </div>
 </main>
@@ -151,10 +151,20 @@
 </main>
 
 <input type="file" id="photo" accept="image/*" hidden>
+<input type="file" id="pages" accept="image/*,application/pdf,.pdf" multiple hidden>
 
 <dialog id="add" class="sheet"><form method="dialog">
   <h2>Ajouter un morceau</h2>
   <div class="choices" id="adds"></div>
+  <button class="plain" value="no">Annuler</button>
+</form></dialog>
+
+<dialog id="scan" class="sheet"><form method="dialog">
+  <h2>Ta partition</h2>
+  <p>Une photo par page, dans l’ordre. La page entière, bien à plat et bien éclairée.</p>
+  <ol id="scan-list"></ol>
+  <button type="button" class="soft wide" id="scan-more">Ajouter une page</button>
+  <button class="big wide" value="ok" id="scan-go">Lire cette page</button>
   <button class="plain" value="no">Annuler</button>
 </form></dialog>
 
@@ -264,7 +274,7 @@
   <p>Les chansons d’aujourd’hui ont des droits d’auteur. Je ne peux pas te les donner, mais tu peux acheter leur fichier et le jouer ici.</p>
   <input id="shop-q" type="search" placeholder="Titre ou artiste" aria-label="Titre ou artiste" autocomplete="off">
   <ul id="shop-list"></ul>
-  <p>Prends toujours le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl), jamais le PDF ni le MP3. Écoute l’extrait avant de payer. Il arrive dans Fichiers, dossier Téléchargements.</p>
+  <p>Le mieux est le fichier <b>MIDI</b> (.mid) ou <b>MusicXML</b> (.mxl) : toutes les notes sont justes. Un <b>PDF</b> marche aussi, je le lis comme une photo. Écoute l’extrait avant de payer. Il arrive dans Fichiers, dossier Téléchargements.</p>
   <p>Le fichier est pour toi : ne le donne pas et ne le revends pas. Ces boutiques sont indépendantes de Lexo Piano, et leurs prix peuvent changer.</p>
   <button type="button" class="big wide" id="shop-add">J’ai mon fichier, l’ajouter</button>
   <button class="plain" value="no">Fermer</button>

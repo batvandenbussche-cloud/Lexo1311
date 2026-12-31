@@ -249,6 +249,7 @@ legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 .heard { height: 150px; border-radius: 22px; background: var(--up2); position: relative; overflow: hidden; display: grid; place-items: center; }
 .heard i { position: absolute; inset: auto 0 0; height: var(--v, 0%); background: #1c6b4a; transition: height .08s; }
 .heard b { position: relative; font: 700 60px Gabarito, Figtree, sans-serif; }
+#scan-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; } #scan-list li { display: grid; gap: 4px; justify-items: center; } #scan-list img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: #fff; } #scan-list button { min-height: 44px; padding: 0 14px; font-size: 15px; color: var(--soft); }
 .choices .cover { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; }
 .known form { text-align: center; justify-items: center; }
 .known img { width: min(240px, 34vh); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 22px; }

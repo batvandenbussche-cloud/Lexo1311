@@ -112,7 +112,7 @@ const TERMS = [
   ['doigte|doigtes|chiffre|chiffres|numero|numeros', 'Les chiffres sont les doigts : 1 le pouce, 2 l’index, 3 le majeur, 4 l’annulaire, 5 le petit doigt. C’est pareil pour les deux mains.'],
   ['couleur|couleurs|rose|bleu|bleue', 'Rose, c’est la main droite. Bleu, c’est la main gauche. Vert, c’est une note déjà jouée.'],
   ['metronome', 'Le métronome bat les temps pour jouer régulièrement. Il aide surtout quand tu connais déjà tes notes.'],
-  ['midi', 'Un fichier MIDI contient les notes d’un morceau, pas le son. C’est ce format, ou le MusicXML, qu’il faut pour ajouter une partition ici.'],
+  ['midi', 'Un fichier MIDI contient les notes d’un morceau, pas le son. C’est le plus sûr pour ajouter une partition ici, avec le MusicXML. Une photo ou un PDF marchent aussi.'],
 ];
 // ces boutons parlent à la place de la personne : la réponse dit ce qui a changé
 const FADE = { label: 'Effacer l’aide peu à peu', say: 'Je veux jouer sans l’aide de l’écran' }, LIT = { label: 'Garder tout affiché', say: 'Garde l’aide de l’écran' };
@@ -334,5 +334,5 @@ ${ctx.title ? `Morceau ouvert : ${ctx.title}${ctx.by ? ` (${ctx.by})` : ''}, ${c
 Ce qui revient dans tous ses morceaux : ${ctx.habits?.length ? ctx.habits.slice(0, 3).map((h) => `${habitName(h)} (geste ${h.kind}, main ${h.hand || 'les deux'})`).join(', ') : 'pas encore assez joué pour le dire'}.
 Morceaux disponibles (identifiant : titre, auteur, niveau de 1 à 4) :
 ${(ctx.songs || []).map((s) => `${s.id} : ${s.title}${s.by ? `, ${s.by}` : ''}${s.lv ? `, ${s.lv}` : ''}`).join('\n')}
-Un autre morceau ne peut être ajouté que par la personne, avec un fichier MIDI ou MusicXML.`;
+Un autre morceau ne peut être ajouté que par la personne, avec un fichier MIDI ou MusicXML, ou en scannant sa partition (photo ou PDF).`;
 }

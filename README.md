@@ -5,6 +5,7 @@ Application web gratuite pour travailler le piano avec ses propres partitions.
 - **Choisir** parmi 74 morceaux célèbres, libres de droits ou sous licence libre, du débutant à l'avancé : classique, airs connus, musiques de TikTok, de films et de jeux, chacun avec sa pochette
 - **Débuter de zéro** : un cours de 26 petites leçons, du premier Do au premier vrai morceau. Trouver les touches, compter, lire les deux clés, jouer à deux mains, faire des accords. L'application parle, montre, écoute, et attend chaque note ; le piano de l'application accompagne les mélodies
 - **Importer** un fichier MIDI (`.mid`) ou MusicXML (`.musicxml`, `.mxl`)
+- **Scanner sa partition**, en photo ou en PDF : elle est lue sur l'appareil, n'en sort pas, et n'est visible que par la personne qui l'a scannée
 - **Trouver un morceau** : où acheter le fichier d'une chanson récente. Un fichier d'orchestre est réduit à sa partie de piano, ou à la mélodie et la basse (`js/tracks.js`)
 - **Regarder et écouter** chaque morceau en entier : notes lumineuses qui tombent sur le clavier, partition au-dessus
 - **Être guidé** : le morceau est découpé en phrases d'une quinzaine de secondes. Chaque main, puis les rendez-vous des deux mains, puis une main avec l'essentiel de l'autre, puis les deux, sans vitesse, jusqu'à ce que les notes viennent sans les chercher. Les notes avancent ensuite à la vitesse de la personne, un peu plus vite à chaque fois, mais s'arrêtent toujours pour l'attendre. Un passage qui ne passe pas est laissé de côté et revient après le suivant. Une note jouée en avance compte
@@ -40,6 +41,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 | --- | --- |
 | `js/midi-file.js`, `js/musicxml.js` | lecture des partitions |
 | `js/song.js` | mains (croisements compris), mesures, tempo, niveaux |
+| `js/scan-pages.js`, `js/scan-worker.js`, `js/scan-eye.js`, `js/scan.js`, `assets/scan` | la partition scannée : ouvrir les photos et les PDF, redresser la page, reconnaître les signes, en faire des mesures et des notes |
 | `js/ear.js`, `js/ear-worker.js`, `assets/ear.bin` | l'oreille du micro : un petit réseau de neurones (23 000 poids) qui dit, toutes les 20 ms, quelles touches viennent d'être frappées. Il s'accorde tout seul aux pianos un peu faux |
 | `js/listen.js` | ce que l'application décide de ce que l'oreille entend : une frappe par note, pas de note inventée |
 | `js/inputs.js` | le câble MIDI et le micro |
@@ -68,6 +70,7 @@ Aucune compilation. `npm start`, ou n'importe quel serveur de fichiers statiques
 
 - Sons : Salamander Grand Piano V3, Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), convertis en MP3 et raccourcis
 - Oreille du micro : entraînée avec Salamander Grand Piano et [YDP Grand Piano](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (FreePats, Zenph Studios), CC BY 3.0 ; [Upright Piano KW](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) (FreePats), CC0 ; [notes de piano de l'université de l'Iowa](https://theremin.music.uiowa.edu/MISpiano.html) ; bruits de [FSD50K](https://zenodo.org/records/4060432), extraits CC0 et CC BY seulement ; voix de [Multilingual LibriSpeech](https://www.openslr.org/94/), CC BY 4.0 ; acoustique de pièces de [RIRS Noises](https://www.openslr.org/28/), Apache 2.0. Vérifiée avec un piano qu'elle n'a jamais entendu : K18 Upright Piano, Rudi Fiasco, CC BY 4.0. Aucun de ces enregistrements n'est dans l'application
+- Lecture des partitions scannées : réseau « copista-2m » de [KobiMusic](https://kobi.music) et [PDF.js](https://mozilla.github.io/pdf.js/) de Mozilla, licence Apache 2.0 (`assets/scan/NOTICE.txt`)
 - Polices : Bravura (Steinberg, réduite aux signes utilisés), Gabarito, Figtree et Bodoni Moda, [SIL Open Font License 1.1](https://openfontlicense.org)
 - Voix : [Piper](https://github.com/OHF-Voice/piper1-gpl), voix `fr_FR-siwis-medium`, corpus [SIWIS](https://datashare.is.ed.ac.uk/handle/10283/2353), CC BY 4.0
 - Partitions : [Mutopia Project](https://www.mutopiaproject.org), converties au format de l'application. Le graveur et la licence de chacune sont dans `js/catalog.js` et sur la page d'accueil. Les partitions sous CC BY-SA restent sous cette licence dans `assets/pieces`.

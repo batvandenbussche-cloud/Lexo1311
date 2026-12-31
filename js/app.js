@@ -5,6 +5,7 @@ import { Piano } from './audio.js';
 import { instrument, shops, waysToPlay } from './tracks.js';
 import { decode as decodeSound, isSound, knower, LIMIT, passages, record, toPiece } from './recording.js';
 import { looks, shapeOf, Tape } from './airs.js';
+import { isPage, open as openPages, toNotes } from './scan-pages.js';
 import { MidiInput, MicInput, micTrouble, midiSupported } from './inputs.js';
 import { Pitch, fromC, pitchText } from './listen.js';
 import { Engine } from './engine.js';
@@ -90,6 +91,7 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 const models = new Map();
 async function parse(kind, data) {
   if (kind === 'ear') return { ...JSON.parse(new TextDecoder().decode(data)), heard: true }; // un morceau écrit à l'écoute
+  if (kind === 'scan') return JSON.parse(new TextDecoder().decode(data)); // lu sur une photo ou un PDF
   const h = new Uint8Array(data, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return kind === 'mid' ? parseMidi(data) : parseMusicXml(data);
@@ -356,6 +358,9 @@ async function keepPiece(rec) {
 }
 async function importFiles(files) {
   let last = null, heard = false;
+  // des photos : les pages d'une même partition. Chaque PDF est un morceau
+  const shots = files.filter((f) => isPage(f) && !/pdf/i.test(f.type + f.name));
+  if (shots.length) { await scanPages(shots); files = files.filter((f) => !shots.includes(f)); if (!files.length) return; }
   for (const f of files) {
     let rec;
     if (/\.json$/i.test(f.name)) { await takeBackup(f); continue; }
@@ -365,7 +370,7 @@ async function importFiles(files) {
       if (!data.byteLength) throw new Error('il est vide. Télécharge-le de nouveau.');
       const head = String.fromCharCode(...new Uint8Array(data.slice(0, 5)));
       if (isSound(f, head) && !head.startsWith('MThd')) { const got = await fromSound(data, nameOf(f), files.length === 1); if (got) { last = got; heard = true; } continue; }
-      if (head.startsWith('%PDF') || /^image\//.test(f.type)) { await ask({ title: 'C’est l’image de la partition', text: `« ${f.name} » montre la partition, mais l’application a besoin des notes elles-mêmes. Télécharge la version MIDI (.mid) du même morceau : sur MuseScore, elle est dans le même menu que le PDF, sauf pour les partitions « officielles ».`, no: null }); continue; }
+      if (isPage(f, head)) { const got = await fromScan([f], nameOf(f), files.length === 1); if (got) { last = got; heard = true; } continue; }
       if (/\.msc[zx]$/i.test(f.name)) throw new Error('c’est le format interne de MuseScore. Choisis plutôt MIDI ou MusicXML au téléchargement.');
       const kind = head.startsWith('MThd') || head.startsWith('RIFF') ? 'mid' : 'xml';
       if (kind === 'xml' && !head.startsWith('PK') && !/[<\ufeff]|ÿþ|þÿ|ï»¿/.test(head)) throw new Error('ce n’est ni du MIDI ni du MusicXML.');
@@ -386,6 +391,7 @@ async function importFiles(files) {
 // --- ajouter un morceau : une musique qu'on fait écouter, ou un fichier ---
 const ADDS = [
   ['hear', 'Faire écouter un piano', 'Je l’écoute, puis ses notes tombent', '#5cb3ff', 'M4 10v4M8 6.5v11M12 3.5v17M16 7.5v9M20 10v4'],
+  ['scan', 'Scanner ma partition', 'En photo ou en PDF. Elle reste sur ton appareil', '#7be0a3', 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 9.5h8M8 12h8M8 14.5h8'],
   ['file', 'Choisir un fichier', 'MIDI, MusicXML ou un enregistrement', '#ff9b54', 'M6 3h8l4 4v14H6zM14 3v4h4'],
   ['shop', 'Trouver une chanson', 'Où acheter le fichier d’une chanson d’aujourd’hui', '#ffd84d', 'M11 17a6 6 0 100-12 6 6 0 000 12zM15.5 15.5L20 20'],
 ];
@@ -395,7 +401,7 @@ function openAdd() {
     const b = el('button', { type: 'button' }, i, el('span', {}, el('b', { textContent: t }), el('small', { textContent: d })));
     b.dataset.k = k;
     // le fichier et le micro doivent être demandés dans le toucher lui-même
-    b.onclick = () => { $('add').close('ok'); if (k === 'file') $('file').click(); else if (k === 'hear') hearMusic(); else openShop(); };
+    b.onclick = () => { $('add').close('ok'); if (k === 'file') $('file').click(); else if (k === 'scan') $('pages').click(); else if (k === 'hear') hearMusic(); else openShop(); };
     return b;
   }));
   sheet($('add'));
@@ -507,6 +513,51 @@ async function fromSound(data, title, one = true) {
   else if (one && !soon) await ask({ title: 'Ses notes sont prêtes', text: title, ok: 'Voir les notes tomber', no: null });
   rec ||= { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, kind: 'ear', added: Date.now(), stats: {} };
   Object.assign(rec, { title, data: bytes(got.raw), opt: lightOpt(got.raw) });
+  await keepPiece(rec);
+  return rec;
+}
+
+// --- scanner une partition : des photos, page par page, ou un PDF ---
+let shots = [];
+function drawShots() {
+  for (const i of $('scan-list').querySelectorAll('img')) URL.revokeObjectURL(i.src);
+  $('scan-list').replaceChildren(...shots.map((f, i) => {
+    const b = el('button', { type: 'button', textContent: 'Retirer' }); b.setAttribute('aria-label', `Retirer la page ${i + 1}`);
+    b.onclick = () => { shots.splice(i, 1); drawShots(); if (!shots.length) $('scan').close('no'); };
+    return el('li', {}, el('img', { src: URL.createObjectURL(f), alt: `Page ${i + 1}` }), b);
+  }));
+  $('scan-go').textContent = shots.length > 1 ? `Lire ces ${shots.length} pages` : 'Lire cette page';
+}
+async function scanPages(files) {
+  shots.push(...files); drawShots();
+  if ($('scan').open) return;
+  const said = await sheet($('scan')), pages = shots; shots = []; $('scan-list').replaceChildren();
+  if (said !== 'ok' || !pages.length) return;
+  const rec = await fromScan(pages, '');
+  if (rec) { await home(); S.queue = null; listenTo(rec, 'song', 'keys'); }
+}
+$('scan-more').onclick = () => $('pages').click();
+$('pages').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; if (!f.length) return; if (f.some((x) => !isPage(x))) { importFiles(f); return; } if ($('scan').open && f.every((x) => !/pdf/i.test(x.type + x.name))) scanPages(f); else { if ($('scan').open) $('scan').close('no'); importFiles(f); } };
+// une partition devient un morceau, gardé sur l'appareil. title : le nom du fichier, si le PDF ne dit pas le sien
+async function fromScan(files, title, one = true) {
+  const halt = new AbortController(), has = window.caches && await caches.match('assets/scan/regard.onnx').catch(() => null);
+  let lock = null, bad = null, got = null, book = null;
+  const show = (p, i, n) => { $('writing-bar').style.setProperty('--p', `${Math.round(p * 100)}%`); $('writing-line').textContent = `${n > 1 ? `Page ${i} sur ${n}. ` : ''}Garde cette page ouverte.${has ? '' : ' La première fois, je télécharge 24 Mo.'}`; };
+  $('writing-title').textContent = 'Je lis ta partition'; $('writing-now').hidden = true; show(0.02, 1, 1);
+  const shut = sheet($('writing')).then((x) => { if (x !== 'done') halt.abort(); });
+  navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
+  try {
+    book = await openPages(files); let top = 0.02;
+    got = await toNotes(book, { signal: halt.signal, team: isApple || /Android/.test(navigator.userAgent) || (navigator.deviceMemory || 8) < 8 || (navigator.hardwareConcurrency || 2) < 4 ? 1 : 2, progress: (p, i, n) => { top = Math.max(top, p); show(top, i, n); } });
+  } catch (e) { if (e.name !== 'AbortError') bad = e; }
+  lock?.release().catch(() => {});
+  if (halt.signal.aborted) return null;
+  $('writing').close('done'); await shut;
+  if (bad) { await ask({ title: 'Je n’ai pas pu lire cette partition', text: bad.message.charAt(0).toUpperCase() + bad.message.slice(1), no: null }); return null; }
+  if (one) $('a-ok').addEventListener('click', () => { ready(); }, { once: true }); // le son doit partir d'un toucher
+  const said = await ask({ title: 'Ta partition est lue', text: `${got.bars > 1 ? `${got.bars} mesures.` : 'Une mesure.'} Il peut rester une note fausse par endroits : ta partition a toujours raison. Quel est le titre ?`, ok: one ? 'Voir les notes tomber' : 'Garder ce morceau', input: book.title || title });
+  if (said === null) return null;
+  const rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title: said || book.title || title || 'Mon morceau', kind: 'scan', data: new TextEncoder().encode(JSON.stringify(got.raw)).buffer, added: Date.now(), stats: {}, opt: got.raw.tracks.length === 2 ? { tracks: ['R', 'L'] } : {} };
   await keepPiece(rec);
   return rec;
 }

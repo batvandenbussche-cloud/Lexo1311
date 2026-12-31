@@ -115,3 +115,21 @@ test('un morceau écouté tient dans deux mains : les doigts se relèvent, le so
   const tune = Array.from({ length: 40 }, (_, i) => ({ midi: [69, 71, 73, 71][i % 4], t: 1 + i * 0.26, end: 1.24 + i * 0.26, vel: 90 })), fast = { ...toScore(tune), heard: true }; assert.equal(buildSong(fast, { level: 'medium' }).notes.length, buildSong(fast).notes.length);
   assert.ok(crowded(raw)); assert.ok(!crowded(toScore(N.filter((n) => n.midi >= 68))));
 });
+
+test('version moyenne d’un morceau entendu : l’accompagnement ne va pas et vient, et aucune basse ne se perd', () => {
+  const has = (l, n) => l.some((x) => x.midi === n.midi && Math.abs(x.t - n.t) < 0.02), at = (N) => { const raw = { ...toScore(N), heard: true }; return [buildSong(raw).notes, buildSong(raw, { level: 'medium' }).notes]; };
+  // un air à la main droite, une note répétée entre chaque note de l'air : d'un bout à l'autre, la même règle
+  for (const step of [0.302, 0.274]) {
+    const N = []; for (let i = 0; i < 90; i++) { const t = 1 + i * step; N.push({ midi: [69, 71, 72, 71, 69, 72, 71, 67][i % 8], t, end: t + step, vel: 84 }, { midi: 52, t: t + step / 2, end: t + step, vel: 62 }); if (i % 6 === 0 && (i < 30 || i >= 54)) N.push({ midi: 45 + (i / 6) % 3, t, end: t + 1, vel: 70 }); }
+    // les basses se taisent au milieu : la note répétée ne doit ni revenir ni partir pour autant
+    const [full, mid] = at(N), pulse = full.filter((n) => n.midi === 52).map((n) => (has(mid, n) ? 1 : 0)), runs = []; for (let i = 6; i + 12 < pulse.length - 6; i += 6) runs.push(pulse.slice(i, i + 12).reduce((a, v) => a + v, 0));
+    assert.ok(Math.max(...runs) - Math.min(...runs) <= 3, `${step} : ${runs}`);
+    for (const n of full.filter((x) => x.midi > 60 || x.midi < 50)) assert.ok(has(mid, n), `${step} : ${n.midi} à ${n.t.toFixed(2)}`);
+  }
+  // une valse rapide et chargée : la basse de chaque temps reste, et chaque main n'a que deux touches à la fois
+  const W = []; for (let i = 0; i < 60; i++) { const t = 1 + i * 0.32; if (i % 3 === 0) W.push({ midi: 32 + (i / 3) % 5, t, end: t + 0.9, vel: 60 }, { midi: 44 + (i / 3) % 5, t, end: t + 0.9, vel: 74 }); else W.push({ midi: 55, t, end: t + 0.3, vel: 60 }, { midi: 60, t, end: t + 0.3, vel: 60 }, { midi: 63, t, end: t + 0.3, vel: 60 }); W.push({ midi: 77 + (i % 4), t, end: t + 0.3, vel: 90 }, { midi: 68, t: t + 0.16, end: t + 0.3, vel: 70 }); }
+  const [full, mid] = at(W); assert.ok(mid.length < full.length);
+  for (let i = 0; i < 60; i += 3) { const t = full[0].t + i * 0.32; assert.ok(mid.some((n) => n.midi < 50 && Math.abs(n.t - t) < 0.06), `basse ${i / 3}`); }
+  for (const n of full.filter((x) => x.midi > 76)) assert.ok(has(mid, n), `air à ${n.t.toFixed(2)}`);
+  for (const n of mid) for (const h of ['L', 'R']) assert.ok(mid.filter((x) => x.hand === h && Math.abs(x.t - n.t) < 0.02).length <= 2);
+});

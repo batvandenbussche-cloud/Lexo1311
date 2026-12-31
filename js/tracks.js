@@ -50,6 +50,6 @@ export const shops = (q = '') => {
   return [
     { name: 'midifiles.com', what: 'En français, plus de 40 000 titres. Choisis « MIDI », pas « MP3 ». Environ 16 € le titre.', url: s ? `https://midifiles.com/fr/songs?q=${s}` : 'https://midifiles.com/fr/songs' },
     { name: 'Geerdes', what: 'En anglais. Souvent moins cher, environ 6 € le titre. Écris le titre dans leur recherche.', url: 'https://geerdes.media/apps/shop' },
-    { name: 'MuseScore', what: 'Des arrangements écrits pour le piano. Il faut un abonnement pour la plupart. Les partitions « officielles » ne donnent que le PDF, qui ne marche pas ici.', url: s ? `https://musescore.com/sheetmusic?text=${s}` : 'https://musescore.com/sheetmusic' },
+    { name: 'MuseScore', what: 'Des arrangements écrits pour le piano. Il faut un abonnement pour la plupart. Les partitions « officielles » ne donnent que le PDF : ajoute-le ici, je le lirai.', url: s ? `https://musescore.com/sheetmusic?text=${s}` : 'https://musescore.com/sheetmusic' },
   ];
 };

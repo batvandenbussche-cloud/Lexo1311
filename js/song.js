@@ -104,6 +104,56 @@ export function defaultHands(raw) {
   return out;
 }
 
+// --- morceaux écrits à l'écoute ---
+// Avec la pédale, une note sonne longtemps après que le doigt a quitté la touche. À l'écran, les doigts se relèvent :
+// une main ne tient que ce qu'elle peut tenir, une octave et quatre notes. Le son, lui, dure comme il a été entendu
+const HOLD = 12, FINGERS = 4;
+function lift(notes) {
+  for (const hand of ['R', 'L']) {
+    let down = [];
+    for (const n of notes) {
+      if (n.hand !== hand) continue;
+      n.rings ??= n.dur; n.dur = n.rings;
+      down = down.filter((x) => x.beat + x.dur > n.beat + 0.02);
+      const at = (x) => n.beat - x.beat < 0.03; // frappées ensemble : elles restent ensemble
+      while (down.some((x) => !at(x)) && (span([...down, n]) > HOLD || down.length >= FINGERS)) {
+        const far = down.filter((x) => !at(x)).sort((a, b) => Math.abs(b.midi - n.midi) - Math.abs(a.midi - n.midi) || a.beat - b.beat)[0];
+        far.dur = n.beat - far.beat; down.splice(down.indexOf(far), 1);
+      }
+      down.push(n);
+    }
+  }
+  return notes;
+}
+// Alléger : toute la mélodie, les basses, et entre les deux un accompagnement régulier, sans les répétitions rapides qu'un arrangement
+// pour virtuose empile. Le morceau reste reconnaissable, et il tient dans deux mains
+function lighten(notes) {
+  const G = chordsOf(notes), top = G.map((g) => g.all[g.all.length - 1].midi), last = new Map(), out = [];
+  let low = -9, voice = null;
+  G.forEach((g, i) => {
+    let high = 0; for (let d = -1; d <= 1; d += 2) for (let k = i + d; G[k] && Math.abs(G[k].beat - g.beat) < 0.8; k += d) high = Math.max(high, top[k]);
+    const sung = top[i] >= 60 && top[i] >= high - 7, even = Math.abs(g.beat * 2 - Math.round(g.beat * 2)) < 0.06, keep = [];
+    g.all.forEach((n, x) => {
+      // une note du milieu qui tremble pendant que la mélodie se tait n'est pas la mélodie
+      const lead = sung && x === g.all.length - 1 && (!voice || g.beat - voice.beat > 0.3 || (n.midi !== voice.midi && n.midi > 71)) && g.beat - (last.get(n.midi) ?? -9) > 0.3, bass = x === 0 && n.midi < 52 && g.beat - low > 0.45;
+      if (bass) low = g.beat;
+      if (lead) voice = { beat: g.beat, midi: n.midi };
+      if (lead || bass || (even && g.beat - (last.get(n.midi) ?? -9) > 0.7)) { keep.push(n); last.set(n.midi, g.beat); }
+    });
+    // au plus une basse, une note au milieu et la mélodie, doublée à l'octave si le pianiste la double
+    while (keep.length > 4) { const mid = keep.slice(1, -1).sort((a, b) => a.vel - b.vel)[0]; keep.splice(keep.indexOf(mid), 1); }
+    out.push(...keep);
+  });
+  return out;
+}
+
+// dans la version allégée, une main ne s'étire jamais au-delà d'une neuvième : la note du dehors reste, celles d'en face s'en vont
+function near(notes) {
+  const off = new Set();
+  for (const g of chordsOf(notes)) for (const h of ['R', 'L']) { const p = part(g, h), key = h === 'R' ? Math.max(...p.map((n) => n.midi)) : Math.min(...p.map((n) => n.midi)); for (const n of p) if (Math.abs(n.midi - key) > HOLD + 2) off.add(n); }
+  return off.size ? notes.filter((n) => !off.has(n)) : notes;
+}
+
 function simplify(notes, level) {
   if (level === 'full') return notes;
   const keep = [];
@@ -132,6 +182,9 @@ function simplify(notes, level) {
   return keep.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
 }
 
+// plus de six notes par seconde : trop chargé pour apprendre, la version allégée s'ouvre d'abord
+export const crowded = (raw) => { const s = buildSong({ ...raw, heard: true }); return s.notes.length > 40 && s.notes.length / Math.max(1, s.notes[s.notes.length - 1].t - s.notes[0].t) > 6; };
+
 export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {}) {
   // carte des tempos
   const tempos = [{ beat: 0, spq: 0.5 }];
@@ -148,12 +201,14 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
   raw.tracks.forEach((tr, i) => {
     const h = hands[i] ?? 'none';
     if (h === 'none') return;
-    const copy = tr.notes.map((n) => ({ ...n, hand: h }));
+    let copy = tr.notes.map((n) => ({ ...n, hand: h }));
+    if (raw.heard && level !== 'full') copy = lighten(copy.sort((a, b) => a.beat - b.beat || a.midi - b.midi));
     if (h === 'auto') splitHands(copy);
     notes.push(...copy);
   });
   notes.sort((a, b) => a.beat - b.beat || a.midi - b.midi);
   notes = notes.filter((n, i) => !notes.slice(Math.max(0, i - 12), i).some((o) => o.midi === n.midi && o.hand === n.hand && n.beat - o.beat < 0.03));
+  if (raw.heard) lift(notes);
   if (!raw.sure) crossHands(notes);
   const lastBeat = notes.reduce((a, n) => Math.max(a, n.beat + n.dur), 0);
 
@@ -186,6 +241,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     if ((((low - 9 - measures[a].fifths * 7) % 12) + 12) % 12 === 0) for (let m = a; m < b; m++) minor.add(m);
   }
   notes = simplify(notes, level);
+  if (raw.heard) { if (level !== 'full') notes = near(notes); lift(notes); }
   notes.forEach((n, id) => {
     n.id = id;
     if (level !== 'full') delete n.f0;
@@ -202,7 +258,7 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     const e = n.beat + n.dur;
     let on = false, off = null;
     for (const p of ped) { if (p.ch !== n.ch) continue; if (p.beat <= e) on = p.on; else if (on && !p.on) { off = p.beat; break; } else if (!on) break; }
-    n.ring = on && off !== null ? toSec(off) : n.end;
+    n.ring = on && off !== null ? toSec(off) : n.rings ? toSec(n.beat + n.rings) : n.end;
   });
 
   // clics du métronome

@@ -6,7 +6,7 @@ import { agree, alone, pulse, toScore, transcribe } from '../js/transcribe.js';
 import { Engine } from '../js/engine.js';
 import { cut, join, lift, notes, pieces, total } from '../js/transcribe-fine.js';
 import { isSound, third } from '../js/recording.js';
-import { buildSong } from '../js/song.js';
+import { buildSong, crowded } from '../js/song.js';
 import { piece } from './piece.js';
 
 const file = fs.readFileSync(new URL('../assets/ear.bin', import.meta.url)), weights = file.buffer.slice(file.byteOffset, file.byteOffset + file.length), RATE = 48000;
@@ -98,4 +98,18 @@ test('à l’écoute, un morceau écrit d’après un son garde le toucher et le
   assert.ok(eng.sound.every((n) => n.end > n.t && n.id !== undefined && (n.hand === 'R' || n.hand === 'L')));
   assert.equal(eng.sound.length, song.notes.length); assert.ok(eng.sound.every((n, i, l) => !i || n.t >= l[i - 1].t));
   const a = eng.sound.filter((n) => n.midi === 76)[3], b = eng.sound.filter((n) => n.midi === 52)[3]; assert.ok(b.t - a.t > 0.015 && b.t - a.t < 0.045, `${b.t - a.t}`);
+});
+
+test('un morceau écouté tient dans deux mains : les doigts se relèvent, le son continue, et la version moyenne allège', () => {
+  // un arrangement très chargé, à la pédale : une basse, un milieu qui se répète, une mélodie en octaves
+  const N = []; for (let i = 0; i < 96; i++) { const t = 1 + i * 0.14; N.push({ midi: [56, 61, 64][i % 3], t, end: t + 2.5, vel: 60 }); if (i % 12 === 0) N.push({ midi: 40, t, end: t + 3, vel: 80 }); if (i % 6 === 0) N.push({ midi: 80 + (i / 6) % 5, t, end: t + 1.5, vel: 95 }, { midi: 68 + (i / 6) % 5, t, end: t + 1.5, vel: 90 }); }
+  const raw = { ...toScore(N), heard: true };
+  for (const level of ['full', 'medium', 'easy']) {
+    const s = buildSong(raw, { level }).notes;
+    for (const n of s) for (const h of ['L', 'R']) { const on = s.filter((x) => x.hand === h && x.t <= n.t + 0.005 && x.end > n.t + 0.03).map((x) => x.midi); assert.ok(on.length <= 5, `${level} ${n.t} : ${on}`); if (level === 'medium' && on.length) assert.ok(Math.max(...on) - Math.min(...on) <= 16, `${level} ${n.t} : ${on}`); }
+  }
+  const full = buildSong(raw).notes, mid = buildSong(raw, { level: 'medium' }).notes, has = (l, n) => l.some((x) => x.midi === n.midi && Math.abs(x.beat - n.beat) < 0.01);
+  assert.ok(full.some((n) => n.ring > n.end + 0.5), 'le son dure plus que l’appui'); assert.ok(mid.length < full.length * 0.7, `${mid.length} sur ${full.length}`);
+  for (const n of full.filter((x) => x.midi >= 80 || x.midi === 40)) assert.ok(has(mid, n), `${n.midi} à ${n.beat}`);
+  assert.ok(crowded(raw)); assert.ok(!crowded(toScore(N.filter((n) => n.midi >= 68))));
 });

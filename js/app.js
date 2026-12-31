@@ -1,6 +1,6 @@
 import { parseMidi } from './midi-file.js';
 import { parseMusicXml } from './musicxml.js';
-import { buildSong, defaultHands, nameFr, spell } from './song.js';
+import { buildSong, crowded, defaultHands, nameFr, spell } from './song.js';
 import { Piano } from './audio.js';
 import { instrument, shops, waysToPlay } from './tracks.js';
 import { decode as decodeSound, isSound, knower, LIMIT, passages, record, toPiece } from './recording.js';
@@ -451,6 +451,7 @@ async function hearMusic() {
   if (rec) { await home(); S.queue = null; listenTo(rec, 'song', 'keys'); }
 }
 // un son devient un morceau, gardé sur l'appareil
+const lightOpt = (raw) => (crowded(raw) ? { level: 'medium' } : {});
 async function fromSound(data, title, one = true) {
   const halt = new AbortController(); let lock = null, p = 0, from = performance.now(), searching = !!title;
   const has = window.caches && await caches.match('assets/ecoute/rnn.onnx').catch(() => null), line = () => {
@@ -490,7 +491,7 @@ async function fromSound(data, title, one = true) {
       quick: async (raw, solo) => {
         if (!solo) { const said = await notAlone(); if (said !== true) { shop = said === 'alt'; halt.abort(); $('writing').close('no'); throw new DOMException('arrêté', 'AbortError'); } }
         first = raw; $('writing-now').hidden = false;
-        rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title: title || 'Mon morceau', kind: 'ear', data: bytes(raw), added: Date.now(), stats: {}, opt: {} }; store.prefs.set('heavy-tries', tries + 1); await store.put(rec);
+        rec = { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, title: title || 'Mon morceau', kind: 'ear', data: bytes(raw), added: Date.now(), stats: {}, opt: lightOpt(raw) }; store.prefs.set('heavy-tries', tries + 1); await store.put(rec);
       },
     });
   } catch (e) { if (e.name !== 'AbortError') bad = e; }
@@ -504,8 +505,8 @@ async function fromSound(data, title, one = true) {
   if (one) $('a-ok').addEventListener('click', () => { ready(); }, { once: true }); // le son doit partir d'un toucher
   if (!title) title = (await ask({ title: 'Comment s’appelle ce morceau ?', ok: 'Voir les notes tomber', no: null, input: '' })) || 'Mon morceau';
   else if (one && !soon) await ask({ title: 'Ses notes sont prêtes', text: title, ok: 'Voir les notes tomber', no: null });
-  rec ||= { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, kind: 'ear', added: Date.now(), stats: {}, opt: {} };
-  Object.assign(rec, { title, data: bytes(got.raw) });
+  rec ||= { id: `s${Date.now()}${Math.floor(Math.random() * 1e4)}`, kind: 'ear', added: Date.now(), stats: {} };
+  Object.assign(rec, { title, data: bytes(got.raw), opt: lightOpt(got.raw) });
   await keepPiece(rec);
   return rec;
 }
@@ -588,7 +589,7 @@ function songPage() {
   $('song-by').textContent = info(rec) ? `${info(rec).by}, ${LEVELS[info(rec).lv].toLowerCase()}, ${clock(m.song.duration)}` : clock(m.song.duration);
   setBg($('song-bg'), rec);
   $('add-cover').hidden = !!rec.cover || rec.kind === 'ex';
-  setVersion(m.level); $('level-line').textContent = rec.kind === 'ear' && m.level === 'full' ? 'Notes trouvées à l’écoute : quelques-unes peuvent être fausses.' : VERSIONS[m.level];
+  setVersion(m.level); $('level-line').textContent = rec.kind === 'ear' && m.level !== 'easy' ? m.level === 'full' ? 'Tout ce que j’ai entendu. Quelques notes peuvent être fausses.' : 'Allégée pour deux mains : la mélodie, les basses et l’essentiel.' : VERSIONS[m.level];
   map($('song-segs'), m, S.sel);
   $('p-title').textContent = `Passage ${S.sel + 1}`;
   const twin = p.same !== null;

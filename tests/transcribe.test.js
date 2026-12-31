@@ -111,5 +111,7 @@ test('un morceau écouté tient dans deux mains : les doigts se relèvent, le so
   const full = buildSong(raw).notes, mid = buildSong(raw, { level: 'medium' }).notes, has = (l, n) => l.some((x) => x.midi === n.midi && Math.abs(x.beat - n.beat) < 0.01);
   assert.ok(full.some((n) => n.ring > n.end + 0.5), 'le son dure plus que l’appui'); assert.ok(mid.length < full.length * 0.7, `${mid.length} sur ${full.length}`);
   for (const n of full.filter((x) => x.midi >= 80 || x.midi === 40)) assert.ok(has(mid, n), `${n.midi} à ${n.beat}`);
+  // une mélodie qui file en croches rapides reste entière
+  const tune = Array.from({ length: 40 }, (_, i) => ({ midi: [69, 71, 73, 71][i % 4], t: 1 + i * 0.26, end: 1.24 + i * 0.26, vel: 90 })), fast = { ...toScore(tune), heard: true }; assert.equal(buildSong(fast, { level: 'medium' }).notes.length, buildSong(fast).notes.length);
   assert.ok(crowded(raw)); assert.ok(!crowded(toScore(N.filter((n) => n.midi >= 68))));
 });

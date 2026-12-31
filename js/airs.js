@@ -137,12 +137,14 @@ export function rank(Q, index, keep = 14) {
   return [...best].map(([id, score]) => ({ id, score })).sort((x, y) => y.score - x.score);
 }
 // plusieurs passages écoutés, le premier de tant de secondes : { best, sure, near }. Plus on en a entendu, moins il faut d'avance pour être sûr.
-const LEAD = [0, 0.055, 0.045, 0.035], HASTE = 0.07;
+const LEAD = [0, 0.06, 0.06, 0.05], HASTE = 0.07;
+// les accords du Canon sont ceux d'innombrables chansons d'aujourd'hui : pour lui, il faut une avance bien plus nette
+const LOOPED = { canon: 0.09 };
 export function verdict(heard, secs = 20) {
   if (!heard.length || !heard[0].length) return { best: null, sure: false, near: [] };
   const ids = new Set(heard.flat().map((x) => x.id)), all = [...ids].map((id) => ({ id, score: heard.reduce((a, l) => a + (l.find((x) => x.id === id)?.score ?? l[l.length - 1].score - 0.01), 0) / heard.length })).sort((x, y) => y.score - x.score);
   const near = all.filter((x, i) => all.findIndex((y) => tune(y.id) === tune(x.id)) === i), lead = near.length > 1 ? near[0].score - near[1].score : 1;
-  return { best: near[0].id, sure: near[0].score > FLOOR && lead > (secs < 19 ? HASTE : LEAD[Math.min(3, heard.length)]), near: near.slice(0, 3).map((x) => x.id), lead, score: near[0].score };
+  return { best: near[0].id, sure: near[0].score > FLOOR && lead > Math.max(LOOPED[near[0].id] || 0, secs < 19 ? HASTE : LEAD[Math.min(3, heard.length)]), near: near.slice(0, 3).map((x) => x.id), lead, score: near[0].score };
 }
 const FLOOR = 0.55; // en dessous, ce n'est sans doute pas de la musique connue
 

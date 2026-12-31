@@ -33,6 +33,8 @@ test('un air absent, du bruit ou le silence ne sont jamais donnés pour sûrs', 
   assert.equal(hear(new Float32Array(20 * RATE).map(() => rnd() - 0.5)).sure, false);
   assert.equal(shape(spectra(new Float32Array(20 * RATE), RATE)), null);
   const l = [{ id: 'a', score: 0.7 }, { id: 'b', score: 0.638 }]; assert.equal(verdict([l]).sure, true); assert.equal(verdict([l], 15).sure, false); // peu entendu : on attend
+  // une chanson pop sur les accords du Canon n'est pas le Canon ; le vrai Canon a une avance bien plus nette
+  const c = (score) => [{ id: 'canon', score }, { id: 'b', score: 0.65 }]; assert.equal(verdict([c(0.725), c(0.725)], 30).sure, false); assert.equal(verdict([c(0.76), c(0.76)], 30).sure, true);
   assert.equal(verdict([]).sure, false); assert.equal(verdict([[]]).best, null);
 });
 test('une partition ajoutée se reconnaît aussi', () => {

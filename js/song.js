@@ -135,7 +135,7 @@ function lighten(notes) {
     const sung = top[i] >= 60 && top[i] >= high - 7, even = Math.abs(g.beat * 2 - Math.round(g.beat * 2)) < 0.06, keep = [];
     g.all.forEach((n, x) => {
       // une note du milieu qui tremble pendant que la mélodie se tait n'est pas la mélodie
-      const lead = sung && x === g.all.length - 1 && (!voice || g.beat - voice.beat > 0.3 || (n.midi !== voice.midi && n.midi > 71)) && g.beat - (last.get(n.midi) ?? -9) > 0.3, bass = x === 0 && n.midi < 52 && g.beat - low > 0.45;
+      const lead = sung && x === g.all.length - 1 && (!voice || g.beat - voice.beat > 0.2 || (n.midi !== voice.midi && n.midi > 71)) && g.beat - (last.get(n.midi) ?? -9) > 0.2, bass = x === 0 && n.midi < 52 && g.beat - low > 0.45;
       if (bass) low = g.beat;
       if (lead) voice = { beat: g.beat, midi: n.midi };
       if (lead || bass || (even && g.beat - (last.get(n.midi) ?? -9) > 0.7)) { keep.push(n); last.set(n.midi, g.beat); }

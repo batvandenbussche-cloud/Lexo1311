@@ -71,7 +71,7 @@ export function agree(fine, on, rate) {
     if (n.sure <= 0.8) {
       let m = 0; const c = Math.round((n.t - lag) * FPS);
       for (let t = c - 4; t <= c + 4; t++) m = Math.max(m, on[t * KEYS + n.midi - 21] || 0);
-      if (m <= 0.1 + Math.max(0, 0.5 - n.sure) * 0.5) continue;
+      if (m <= (n.sure < 0.6 ? 0.5 : 0.1)) continue; // hésitante pour l'une, presque muette pour l'autre : une fausse note
     }
     // deux attaques de la même touche en moins d'un dixième de seconde : c'est une seule note, comptée deux fois
     const p = last.get(n.midi);
@@ -132,7 +132,7 @@ export function toScore(notes) {
   for (const n of N.sort((a, b) => a.beat - b.beat || b.vel - a.vel)) {
     if (n.beat < 0) n.beat = 0;
     const key = `${n.midi} ${n.beat.toFixed(3)}`; if (seen.has(key)) continue; seen.add(key);
-    clean.push({ beat: n.beat + shift, dur: Math.max(0.125, Math.round((n.y - n.x) * 4) / 4 || 0.25), midi: n.midi, vel: n.vel, ch: 0 });
+    clean.push({ beat: n.beat + shift, real: +(Math.max(0, n.x) + shift).toFixed(4), dur: Math.max(0.125, Math.round((n.y - n.x) * 4) / 4 || 0.25), midi: n.midi, vel: n.vel, ch: 0 });
   }
   const next = new Map(); for (let i = clean.length - 1; i >= 0; i--) { const n = clean[i], q = next.get(n.midi); if (q !== undefined && n.beat + n.dur > q) n.dur = Math.max(0.1, q - n.beat); next.set(n.midi, n.beat); }
   // un tempo par temps : à l'écoute, on retrouve la respiration de l'interprétation

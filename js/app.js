@@ -89,7 +89,7 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 // --- morceaux -----------------------------------------------------------------
 const models = new Map();
 async function parse(kind, data) {
-  if (kind === 'ear') return JSON.parse(new TextDecoder().decode(data)); // un morceau écrit à l'écoute
+  if (kind === 'ear') return { ...JSON.parse(new TextDecoder().decode(data)), heard: true }; // un morceau écrit à l'écoute
   const h = new Uint8Array(data, 0, 2);
   if (h[0] === 0x1f && h[1] === 0x8b) data = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   return kind === 'mid' ? parseMidi(data) : parseMusicXml(data);

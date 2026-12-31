@@ -11,6 +11,9 @@ const LOST = 3;    // après trois temps manqués de suite, le morceau s'arrête
 const ECHO = [0, 12, 19, 24, 28, 31];
 const HELP = 3.5;  // sans aide : après tant de secondes de blocage, la note revient à l'écran, elle seule
 
+// un morceau écrit à l'écoute : le son garde les instants du pianiste, l'écran montre la mesure
+const asHeard = (l, from) => (l.some((n) => n.at !== undefined) ? l.map((n) => (n.at === undefined ? n : { midi: n.midi, vel: n.vel, amp: n.amp, t: Math.max(from, n.at), ring: n.at + n.ring - n.t })).sort((a, b) => a.t - b.t) : l);
+
 export class Engine {
   constructor(piano, on = {}) {
     this.piano = piano;
@@ -50,7 +53,7 @@ export class Engine {
     const inside = (n) => n.t >= this.startT - 0.02 && n.t < this.endT - 0.02;
     this.mine = s.notes.filter((n) => mine(n) && inside(n));
     this.others = s.notes.filter((n) => !mine(n) && inside(n));
-    this.sound = this.opt.mode === 'listen' ? this.mine : this.opt.accomp && this.opt.mode !== 'follow' ? this.others : [];
+    this.sound = this.opt.mode === 'listen' ? asHeard(this.mine, this.startT) : this.opt.accomp && this.opt.mode !== 'follow' ? this.others : [];
     const duo = this.opt.duo && s.duo ? s.duo.filter(inside) : [], waits = this.opt.mode === 'learn';
     this.duo = waits ? duo : [];
     if (duo.length && !waits) this.sound = [...this.sound, ...duo].sort((a, b) => a.t - b.t);
@@ -218,7 +221,7 @@ export class Engine {
     const at = (t) => this.t0 + (t - this.a0) / r, lim = this.pos + AHEAD * r;
     for (; this.sIdx < this.sound.length && this.sound[this.sIdx].t < lim; this.sIdx++) {
       const n = this.sound[this.sIdx];
-      this.piano.note(n.midi, n.vel * (this.opt.soft && this.opt.mode !== 'listen' ? 0.6 : 1), at(n.t), (n.ring - n.t) / r);
+      this.piano.note(n.midi, n.vel * (this.opt.soft && this.opt.mode !== 'listen' ? 0.6 : 1), at(n.t), (n.ring - n.t) / r, this.opt.mode === 'listen' ? n.amp : undefined);
     }
     const cl = this.song.clicks;
     for (; this.cIdx < cl.length && cl[this.cIdx].t < Math.min(lim, this.endT - 0.01); this.cIdx++) if (this.opt.metro || this.opt.mode === 'follow') this.tick(cl[this.cIdx], at(cl[this.cIdx].t));

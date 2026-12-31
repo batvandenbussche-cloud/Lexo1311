@@ -96,12 +96,11 @@ export class Piano {
   }
   setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v; }
 
-  note(midi, vel = 80, when = 0, dur = 1) {
+  note(midi, vel = 80, when = 0, dur = 1, amp = 0.3 + 0.7 * (vel / 127) ** 1.2) {
     // son arrêté : des notes posées maintenant sonneraient toutes d'un coup à son retour
     if (!this.ctx || this.stuck) return null;
     midi += this.shift; // un piano accordé plus bas : l'application joue avec lui, pas à côté
     const ctx = this.ctx, t = Math.max(when - this.base, ctx.currentTime), g = ctx.createGain();
-    const amp = 0.3 + 0.7 * (vel / 127) ** 1.2;
     let k = null;
     for (const x of this.buf.keys()) if (k === null || Math.abs(x - midi) < Math.abs(k - midi)) k = x;
     let src;

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { agree, alone, pulse, toScore, transcribe } from '../js/transcribe.js';
+import { Engine } from '../js/engine.js';
 import { cut, join, lift, notes, pieces, total } from '../js/transcribe-fine.js';
 import { isSound, third } from '../js/recording.js';
 import { buildSong } from '../js/song.js';
@@ -49,6 +50,8 @@ test('une note douteuse ne reste que si les deux oreilles l’ont entendue', () 
   const on = new Float32Array(200 * 88), at = Math.round((1 - (16384 / RATE - 0.115)) * 50); on[at * 88 + 60 - 21] = 0.7;
   const n = (midi, sure) => ({ midi, t: 1, end: 2, vel: 60, sure });
   assert.deepEqual(agree([n(60, 0.5), n(72, 0.5), n(64, 0.95)], on, RATE).map((x) => x.midi), [60, 64]);
+  on[at * 88 + 60 - 21] = 0.4; assert.deepEqual(agree([n(60, 0.5), n(60, 0.7)].slice(0, 1), on, RATE), [], 'hésitante pour l’une, faible pour l’autre');
+  assert.equal(agree([n(60, 0.7)], on, RATE).length, 1);
 });
 test('une note comptée deux fois n’en fait qu’une, une vraie répétition reste', () => {
   const on = new Float32Array(200 * 88), n = (t, sure, end = t + 0.05) => ({ midi: 60, t, end, vel: 60, sure });
@@ -82,4 +85,15 @@ test('un piano seul se distingue d’une voix ou d’un groupe', () => {
   assert.ok(make((i) => (i % 5 ? 0.95 : 0.4), (i) => (i % 3 ? 0.95 : 0.5)), 'des attaques franches');
   assert.ok(!make((i) => (i % 4 ? 0.35 : 0.7), () => 0.5), 'que des hésitations');
   assert.ok(!make((i) => (i % 2 ? 0.9 : 0.4), () => 0.6), 'des attaques, mais tout est flou');
+});
+
+test('à l’écoute, un morceau écrit d’après un son garde le toucher et les instants du pianiste', () => {
+  const heard = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [{ midi: 76, t: 1 + i * 0.6, end: 1.5 + i * 0.6, vel: 96 }, { midi: 52, t: 1.03 + i * 0.6, end: 1.5 + i * 0.6, vel: 40 }]);
+  const raw = toScore(heard), song = buildSong({ ...raw, heard: true }), plain = buildSong(toScore(heard)), up = song.notes.filter((n) => n.midi === 76), low = song.notes.filter((n) => n.midi === 52);
+  assert.ok(up[3].amp / low[3].amp > 3, `${up[3].amp} ${low[3].amp}`); assert.ok(plain.notes.every((n) => n.amp === undefined && n.at === undefined));
+  assert.equal(up[3].beat, low[3].beat, 'à l’écran, un seul accord');
+  const played = [], piano = { time: 0, start: async () => {}, note: (m, v, t, d, amp) => { played.push({ m, t, amp }); }, stopAll() {}, click() {} }, eng = new Engine(piano);
+  eng.load(song); eng.set({ mode: 'listen' });
+  assert.equal(eng.sound.length, song.notes.length); assert.ok(eng.sound.every((n, i, l) => !i || n.t >= l[i - 1].t));
+  const a = eng.sound.filter((n) => n.midi === 76)[3], b = eng.sound.filter((n) => n.midi === 52)[3]; assert.ok(b.t - a.t > 0.015 && b.t - a.t < 0.045, `${b.t - a.t}`);
 });

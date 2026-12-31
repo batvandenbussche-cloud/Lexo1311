@@ -197,6 +197,8 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     n.d = diatonic(n);
     n.t = toSec(n.beat);
     n.end = toSec(n.beat + n.dur);
+    const late = raw.heard && n.real !== undefined ? toSec(n.real) - n.t : 0;
+    if (late && Math.abs(late) < 0.25) n.at = n.t + Math.max(-0.12, Math.min(0.12, late)); // l'instant vraiment entendu, avant la mise en mesure
     const e = n.beat + n.dur;
     let on = false, off = null;
     for (const p of ped) { if (p.ch !== n.ch) continue; if (p.beat <= e) on = p.on; else if (on && !p.on) { off = p.beat; break; } else if (!on) break; }
@@ -212,8 +214,16 @@ export function buildSong(raw, { hands = defaultHands(raw), level = 'full' } = {
     const u = pulse(m);
     for (let b = 0; b < m.len - 0.05; b += u) clicks.push({ t: toSec(m.beat + b), gap: toSec(m.beat + b + u) - toSec(m.beat + b), split: u === 1.5 ? 3 : 2, accent: b === 0 });
   }
-  const nuanced = shape(notes, measures);
+  const nuanced = !!raw.heard || shape(notes, measures);
+  if (raw.heard && notes.length) touch(notes);
   return { notes, measures, clicks, pulse, toSec, toBeat, measureAt, duration: toSec(end.beat + end.len), bpm, nuanced };
+}
+
+// Un morceau écrit à l'écoute garde le toucher du pianiste : l'accompagnement reste loin derrière la mélodie, et les aigus sont plus fins.
+// Sans cela, une note à peine effleurée s'entend autant que les autres, comme une fausse note
+function touch(notes) {
+  const v = notes.map((n) => n.vel).sort((a, b) => a - b), top = Math.max(40, v[Math.floor(v.length * 0.9)]);
+  for (const n of notes) n.amp = Math.max(0.03, Math.min(1, 0.85 * (n.vel / top) ** 1.7 * 10 ** (-0.075 * Math.max(-2, (n.midi - 64) / 12))));
 }
 
 // Beaucoup de fichiers donnent la même force à toutes les notes : à l'écoute, c'est mécanique. On fait alors chanter la mélodie au-dessus

@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne : réseau d'abord pour le code, cache d'abord pour les sons et polices.
-const CACHE = 'lexo-31';
+const CACHE = 'lexo-32';
 const HEAVY = 'lexo-ecoute-1'; // l'écoute précise : 55 Mo, chargés à la première demande et gardés d'une version à l'autre
 const CORE = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'assets/fonts/figtree.woff2', 'assets/fonts/bravura-subset.woff2', 'assets/fonts/gabarito.woff2', 'assets/fonts/bodoni.woff2', 'assets/icon-180.png', 'assets/ear.bin', 'assets/airs.bin',
   ...['airs', 'airs-worker', 'app', 'audio', 'beauty', 'catalog', 'catalog-format', 'chat', 'coach', 'course', 'cover', 'dsp', 'ear', 'ear-worker', 'engine', 'feedback', 'find', 'fingers', 'gym', 'inputs', 'lesson', 'lesson-art', 'lessons', 'level', 'listen', 'merge', 'midi-file', 'musicxml', 'prof', 'prof-level', 'profile', 'recording', 'rhythm', 'session', 'song', 'store', 'tracks', 'transcribe', 'transcribe-fine', 'transcribe-worker', 'view', 'voice'].map((f) => `js/${f}.js`),

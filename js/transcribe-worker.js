@@ -10,7 +10,7 @@ self.onmessage = async ({ data }) => {
       ort.env.wasm.wasmPaths = at; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
       fine = await listener(ort, data.cnn, data.rnn);
       self.postMessage({ ok: true });
-    } else if (data.bit) { const r = await fine(data.bit); self.postMessage({ r }, Object.values(r).map((v) => v.buffer)); }
+    } else if (data.bit) { const r = await fine(data.bit, data.again); self.postMessage({ r }, Object.values(r).map((v) => v.buffer)); }
     else if (data.tuned === undefined) self.postMessage({ tuned: pitchOf(data.x, data.rate, data.weights) });
     else { const r = hearPart(data.x, data.rate, data.weights, data.tuned, data.a, data.b, (tick) => self.postMessage({ tick })); self.postMessage(r, [r.on.buffer, r.up.buffer]); }
   } catch (e) { self.postMessage({ error: String(e?.message || e) }); }

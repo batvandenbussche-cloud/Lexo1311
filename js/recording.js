@@ -1,6 +1,6 @@
 // Un son (fichier ou micro) devient un morceau. Ici, tout ce qui touche à l'appareil : décoder, télécharger, répartir le travail.
 import { agree, alone, frames, notesOf, ready, toScore } from './transcribe.js';
-import { cut, join, notes, pieces, total, RATE } from './transcribe-fine.js';
+import { cut, join, lift, notes, pieces, total, RATE } from './transcribe-fine.js';
 import { loadEar } from './inputs.js';
 import { spots, verdict } from './airs.js';
 
@@ -72,10 +72,11 @@ export async function toPiece({ x, low }, { progress = () => {}, signal, quick =
       let got = 0; const tell = (d) => { got += d; progress(0.2 + 0.1 * got / (CNN + RNN)); };
       const cnn = await big('cnn.onnx', CNN, tell), rnn = await big('rnn.onnx', RNN, tell);
       stop();
+      let loud = 0; for (let i = 0; i < low.length; i++) loud = Math.max(loud, Math.abs(low[i])); const again = lift(loud);
       const P = pieces(low), parts = new Array(P), team = Array.from({ length: Math.min(P, most) }, open); let next = 0, done = 0;
       await Promise.all(team.map(async (k, i) => {
         if (i === team.length - 1) await ask(k, { cnn, rnn }, [cnn, rnn]); else await ask(k, { cnn: cnn.slice(0), rnn: rnn.slice(0) });
-        while (next < P) { const i = next++, bit = cut(low, i); parts[i] = (await ask(k, { bit }, [bit.buffer])).r; progress(0.3 + 0.7 * ++done / P); }
+        while (next < P) { const i = next++, bit = cut(low, i); parts[i] = (await ask(k, { bit, again }, [bit.buffer])).r; progress(0.3 + 0.7 * ++done / P); }
       }));
       const L = total(low); found = toScore(agree(notes(join(parts, L), L), on, HEAR));
     } catch (e) { if (e.name === 'AbortError') throw e; } // pas de connexion, ou appareil trop juste : on garde la première écoute

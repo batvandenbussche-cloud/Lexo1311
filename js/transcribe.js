@@ -66,13 +66,19 @@ export function transcribe(x, rate, weights) { const y = ready(x, rate), { on, u
 // Deux oreilles se vérifient l'une l'autre. Le grand réseau trouve presque tout, mais ajoute des échos : on ne garde
 // que ce dont il est sûr, ou que l'oreille du micro a entendu aussi. on : ce que cette oreille a entendu
 export function agree(fine, on, rate) {
-  const lag = LONGEST / rate - 0.115;
-  return fine.filter((n) => {
-    if (n.sure > 0.8) return true;
-    let m = 0; const c = Math.round((n.t - lag) * FPS);
-    for (let t = c - 4; t <= c + 4; t++) m = Math.max(m, on[t * KEYS + n.midi - 21] || 0);
-    return m > 0.1 + Math.max(0, 0.5 - n.sure) * 0.5;
-  }).map(({ midi, t, end, vel }) => ({ midi, t, end, vel }));
+  const lag = LONGEST / rate - 0.115, last = new Map(), out = [];
+  for (const n of fine) {
+    if (n.sure <= 0.8) {
+      let m = 0; const c = Math.round((n.t - lag) * FPS);
+      for (let t = c - 4; t <= c + 4; t++) m = Math.max(m, on[t * KEYS + n.midi - 21] || 0);
+      if (m <= 0.1 + Math.max(0, 0.5 - n.sure) * 0.5) continue;
+    }
+    // deux attaques de la même touche en moins d'un dixième de seconde : c'est une seule note, comptée deux fois
+    const p = last.get(n.midi);
+    if (p && n.t - p.t < 0.1) { if (n.sure > p.sure + 0.15) Object.assign(p, { t: n.t, vel: n.vel, sure: n.sure }); p.end = Math.max(p.end, n.end); continue; }
+    const q = { ...n }; last.set(n.midi, q); out.push(q);
+  }
+  return out.map(({ midi, t, end, vel }) => ({ midi, t, end, vel })).sort((a, b) => a.t - b.t || a.midi - b.midi);
 }
 
 // la pulsation : le pas le plus régulier, puis le chemin qui passe au mieux par les attaques, même si le tempo respire

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import { agree, alone, pulse, toScore, transcribe } from '../js/transcribe.js';
-import { cut, join, notes, pieces, total } from '../js/transcribe-fine.js';
+import { cut, join, lift, notes, pieces, total } from '../js/transcribe-fine.js';
 import { isSound, third } from '../js/recording.js';
 import { buildSong } from '../js/song.js';
 import { piece } from './piece.js';
@@ -49,6 +49,12 @@ test('une note douteuse ne reste que si les deux oreilles l’ont entendue', () 
   const on = new Float32Array(200 * 88), at = Math.round((1 - (16384 / RATE - 0.115)) * 50); on[at * 88 + 60 - 21] = 0.7;
   const n = (midi, sure) => ({ midi, t: 1, end: 2, vel: 60, sure });
   assert.deepEqual(agree([n(60, 0.5), n(72, 0.5), n(64, 0.95)], on, RATE).map((x) => x.midi), [60, 64]);
+});
+test('une note comptée deux fois n’en fait qu’une, une vraie répétition reste', () => {
+  const on = new Float32Array(200 * 88), n = (t, sure, end = t + 0.05) => ({ midi: 60, t, end, vel: 60, sure });
+  const got = agree([n(1, 0.9), n(1.07, 0.85, 1.9), n(2.1, 0.9), n(2.25, 0.9)], on, RATE);
+  assert.deepEqual(got.map((x) => x.t), [1, 2.1, 2.25]); assert.equal(got[0].end, 1.9);
+  assert.ok(lift(0.8) < 0 && lift(0.02) > 0, 'un son fort est réécouté moins fort, un son faible plus fort');
 });
 test('les bouts se recollent sans trou, et chaque sommet donne une note', () => {
   const x = new Float32Array(16000 * 25), P = pieces(x), T = total(x);

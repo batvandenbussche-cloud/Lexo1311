@@ -53,12 +53,21 @@ export function cut(x, i) {
   for (let j = 0; j < out.length; j++) { let k = from + j; if (k < 0) k = -k; else if (k >= L) k = 2 * L - 2 - k; out[j] = x[k] || 0; }
   return out;
 }
-// ort : onnxruntime-web. cnn, rnn : les deux moitiés du réseau. Rend une fonction qui écoute un bout de son
+// Le réseau n'entend pas les mêmes fausses notes à tous les volumes : on écoute deux fois et on fait la moyenne.
+// Un son fort est réécouté 20 dB plus bas, un son faible 15 dB plus haut
+export const lift = (top) => (top > 0.06 ? -20 : 15);
+// ort : onnxruntime-web. cnn, rnn : les deux moitiés du réseau. Rend une fonction qui écoute un bout de son ; again : l'écart de la deuxième écoute, en dB
 export async function listener(ort, cnn, rnn) {
   const kit = { bank: mels(), fft: spectrum() }, A = await ort.InferenceSession.create(cnn), B = await ort.InferenceSession.create(rnn);
-  return async (x) => {
-    const mid = await A.run({ logmel: new ort.Tensor('float32', picture(x, kit), [1, SEG, MELS]) }), r = await B.run(mid), keep = (t) => t.data.slice(EDGE * KEYS, (EDGE + STEP) * KEYS);
+  const once = async (mel) => {
+    const r = await B.run(await A.run({ logmel: new ort.Tensor('float32', mel, [1, SEG, MELS]) })), keep = (t) => t.data.slice(EDGE * KEYS, (EDGE + STEP) * KEYS);
     return { onset: keep(r.onset), offset: keep(r.offset), frame: keep(r.frame), velocity: keep(r.velocity) };
+  };
+  return async (x, again = 0) => {
+    const mel = picture(x, kit), r = await once(mel); if (!again) return r;
+    const s = await once(mel.map((v) => Math.max(-100, v + again)));
+    for (const k in r) for (let i = 0; i < r[k].length; i++) r[k][i] = (r[k][i] + s[k][i]) / 2;
+    return r;
   };
 }
 // réunit les bouts, dans l'ordre
@@ -69,7 +78,7 @@ export function join(parts, T) {
 }
 
 // des courbes vers les notes : une attaque est un sommet franc, et la note dure jusqu'à ce que le son s'éteigne ou soit étouffé
-export function notes({ onset, offset, frame, velocity }, T, min = 0.3) {
+export function notes({ onset, offset, frame, velocity }, T, min = 0.2) {
   const out = [];
   for (let k = 0; k < KEYS; k++) {
     const at = (a, t) => a[t * KEYS + k];
